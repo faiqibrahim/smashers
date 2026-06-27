@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import type { Config } from "@/types";
+import { useMemo, useState } from "react";
+import type { Config, Session } from "@/types";
 import { useBookings } from "@/lib/hooks";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView } from "@/lib/grid";
@@ -12,10 +12,11 @@ import { EventsTodayStrip } from "./EventsTodayStrip";
 import { TimeControls } from "./TimeControls";
 import { BookingGrid } from "./BookingGrid";
 import { BookingSummary } from "./BookingSummary";
+import { BookingModal } from "../modals/BookingModal";
 
 const DOWS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-/** The booking the grid has assembled — handed to the confirm modal. */
+/** The booking the grid has assembled — snapshotted for the confirm modal. */
 export interface BookingPending {
   tables: number[];
   dateISO: string;
@@ -24,6 +25,10 @@ export interface BookingPending {
   durLabel: string;
   total: number;
   players: number;
+  /** Display labels captured at confirm time so the modal stays consistent. */
+  tableLabel: string;
+  sumDate: string;
+  rangeLabel: string;
 }
 
 /**
@@ -35,20 +40,23 @@ export interface BookingPending {
  */
 export function BookingSection({
   config,
-  isUser,
-  onConfirm,
+  session,
   onViewBookings,
+  onRequestLogin,
 }: {
   config: Config;
-  isUser: boolean;
-  onConfirm: (pending: BookingPending) => void;
+  session: Session | null;
   onViewBookings: () => void;
+  onRequestLogin: () => void;
 }) {
   const { data: bookingsData } = useBookings();
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
 
   const count = slotCount(config.openFrom, config.openTo);
   const draft = useBookingDraft(count);
+  const [pending, setPending] = useState<BookingPending | null>(null);
+  const [bookOpen, setBookOpen] = useState(false);
+  const isUser = !!session;
 
   const days = useMemo(() => {
     const today = todayISO();
@@ -78,7 +86,7 @@ export function BookingSection({
 
   const handleConfirm = () => {
     if (!view.valid) return;
-    onConfirm({
+    setPending({
       tables: view.activeTables,
       dateISO: selected.iso,
       startMin: view.startMin,
@@ -86,7 +94,16 @@ export function BookingSection({
       durLabel: view.durLabel,
       total: view.total,
       players: draft.players,
+      tableLabel: view.tableLabel,
+      sumDate,
+      rangeLabel: view.rangeLabel,
     });
+    setBookOpen(true);
+  };
+
+  const handlePlaced = () => {
+    setBookOpen(false);
+    draft.setConfirmed(true);
   };
 
   return (
@@ -133,11 +150,24 @@ export function BookingSection({
           onIncPlayers={draft.incPlayers}
           onDecPlayers={draft.decPlayers}
           confirmed={draft.confirmed}
+          placed={pending}
           isUser={isUser}
           onConfirm={handleConfirm}
           onViewBookings={onViewBookings}
         />
       </div>
+
+      <BookingModal
+        open={bookOpen}
+        onClose={() => setBookOpen(false)}
+        session={session}
+        pending={pending}
+        onPlaced={handlePlaced}
+        onRequestLogin={() => {
+          setBookOpen(false);
+          onRequestLogin();
+        }}
+      />
     </section>
   );
 }

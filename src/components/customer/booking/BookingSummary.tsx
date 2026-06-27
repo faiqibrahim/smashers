@@ -1,10 +1,12 @@
 import type { BookingView } from "@/lib/grid";
+import type { BookingPending } from "./BookingSection";
 import { money } from "@/lib/format";
 
 /**
  * Sticky summary: live tables/day/time/duration/players, the applicable rate +
- * total, a warning when nothing is picked, and the confirm CTA. The success
- * block shows after a booking is placed (wired with the modal in checkpoint 3).
+ * total, a warning when nothing is picked, and the confirm CTA. After a booking
+ * is placed the success block shows — driven by the `placed` snapshot, not the
+ * live `view` (which has reset, since the booked table is now occupied).
  */
 export function BookingSummary({
   view,
@@ -13,6 +15,7 @@ export function BookingSummary({
   onIncPlayers,
   onDecPlayers,
   confirmed,
+  placed,
   isUser,
   onConfirm,
   onViewBookings,
@@ -23,6 +26,8 @@ export function BookingSummary({
   onIncPlayers: () => void;
   onDecPlayers: () => void;
   confirmed: boolean;
+  /** The booking just placed — snapshotted at confirm time for the success block. */
+  placed: BookingPending | null;
   isUser: boolean;
   onConfirm: () => void;
   onViewBookings: () => void;
@@ -84,12 +89,12 @@ export function BookingSummary({
         {view.valid ? "Confirm booking" : "Select a table"}
       </button>
 
-      {confirmed && (
+      {confirmed && placed && (
         <div className="mt-4 rounded-xl border border-[rgba(198,255,0,0.3)] bg-[rgba(198,255,0,0.1)] px-[15px] py-[13px]">
           <div className="flex items-center gap-2.5 text-[13.5px] leading-[1.45] text-[#dfffa0]">
             <span className="text-lg">✓</span>
             <span>
-              {view.tableLabel} booked for {sumDate}, {view.rangeLabel}. Pay at the arena.
+              {placed.tableLabel} booked for {placed.sumDate}, {placed.rangeLabel}. Pay at the arena.
             </span>
           </div>
           {isUser && (

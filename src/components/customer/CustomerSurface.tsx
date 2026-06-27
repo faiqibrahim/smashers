@@ -1,20 +1,22 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { useConfig } from "@/lib/hooks/useConfig";
 import { useSession } from "@/lib/hooks/useSession";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import { isOpenNow } from "@/lib/time";
-import { ToastProvider, useToast } from "@/components/ui";
+import { ToastProvider } from "@/components/ui";
 import { NoiseOverlay } from "./NoiseOverlay";
 import { SiteNav } from "./SiteNav";
 import { Hero } from "./Hero";
 import { Marquee } from "./Marquee";
 import { RatesSection } from "./RatesSection";
-import { SectionPlaceholder } from "./SectionPlaceholder";
 import { CTABand } from "./CTABand";
 import { SiteFooter } from "./SiteFooter";
 import { BookingSection } from "./booking/BookingSection";
+import { EventsSection } from "./events/EventsSection";
+import { AuthModal } from "./modals/AuthModal";
+import { AccountModal } from "./modals/AccountModal";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -39,7 +41,17 @@ function CustomerContent() {
   const { data: sessionData } = useSession();
   const config = configData ?? DEFAULT_CONFIG;
   const session = sessionData ?? null;
-  const { toast } = useToast();
+
+  // Modal state: the auth modal (with its initial tab) and the account modal.
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  const openAuth = useCallback((tab: "login" | "register" = "login") => {
+    setAuthTab(tab);
+    setAuthOpen(true);
+  }, []);
+  const openAccount = useCallback(() => setAccountOpen(true), []);
 
   // Live open/closed state from the real clock. `useSyncExternalStore` keeps the
   // server render (default open) and client hydration in sync, then refreshes
@@ -51,29 +63,41 @@ function CustomerContent() {
   }, [config.openFrom, config.openTo]);
   const openNow = useSyncExternalStore(subscribeToClock, getOpenNow, () => true);
 
-  // Placeholder handlers until the modals land in checkpoint 3.
-  const handleConfirm = () =>
-    toast("Booking confirmation opens in the next step", "info");
-  const handleAccount = () => toast("Your account view is coming next", "info");
-
   return (
     <>
       <NoiseOverlay />
-      <SiteNav openNow={openNow} session={session} onAccount={handleAccount} onLogin={handleAccount} />
+      <SiteNav
+        openNow={openNow}
+        session={session}
+        onAccount={openAccount}
+        onLogin={() => openAuth("login")}
+      />
       <main>
         <Hero config={config} />
         <Marquee />
         <RatesSection config={config} />
         <BookingSection
           config={config}
-          isUser={!!session}
-          onConfirm={handleConfirm}
-          onViewBookings={handleAccount}
+          session={session}
+          onViewBookings={openAccount}
+          onRequestLogin={() => openAuth("login")}
         />
-        <SectionPlaceholder id="events" index="03" eyebrow="What's on" title="Tournaments, leagues & nights." />
+        <EventsSection
+          events={config.events}
+          session={session}
+          onRequestLogin={() => openAuth("login")}
+        />
         <CTABand />
       </main>
       <SiteFooter config={config} openNow={openNow} />
+
+      <AuthModal open={authOpen} initialTab={authTab} onClose={() => setAuthOpen(false)} />
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        session={session}
+        events={config.events}
+      />
     </>
   );
 }

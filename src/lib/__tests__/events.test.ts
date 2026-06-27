@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { ArenaEvent, Booking, Registration, Session } from "@/types";
+import {
+  bookingTitle,
+  buildAccountView,
+  buildEventsView,
+  isoLabel,
+} from "@/lib/events";
+
+const EVENTS: ArenaEvent[] = [
+  {
+    id: "e1", title: "Friday Night Smash", desc: "Knockout.", day: "03", month: "JUL",
+    color: "#ff5e1a", time: "FRI · 7PM", price: "Rs 500", public: true, capacity: 2,
+    tables: [1, 2], startMin: 1140, endMin: 1320, days: [5], dateISO: null,
+  },
+  {
+    id: "e2", title: "Corporate League", desc: "Teams.", day: "12", month: "JUL",
+    color: "#2f86d8", time: "SAT · 5PM", price: "Team", public: false, capacity: 0,
+    tables: [1], startMin: 1020, endMin: 1140, days: [6], dateISO: null,
+  },
+  {
+    id: "e3", title: "Ladies' Night", desc: "Round robin.", day: "18", month: "JUL",
+    color: "#7b2ff7", time: "THU · 6PM", price: "Free", public: true, capacity: 0,
+    tables: [5], startMin: 1080, endMin: 1260, days: [4], dateISO: null,
+  },
+];
+
+const SESSION: Session = { role: "user", phone: "0300", firstName: "Ali", lastName: "Khan" };
+
+function reg(over: Partial<Registration>): Registration {
+  return { id: "r", phone: "0300", name: "Ali Khan", eventName: "e1", createdAt: "2026-06-20", status: "confirmed", ...over };
+}
+
+describe("bookingTitle", () => {
+  it("formats single vs multiple tables", () => {
+    expect(bookingTitle([3])).toBe("Table 03");
+    expect(bookingTitle([2, 3])).toBe("Tables 02, 03");
+  });
+});
+
+describe("isoLabel", () => {
+  it("renders a compact day/date/month label", () => {
+    expect(isoLabel("2026-06-30")).toBe("Tue 30 Jun");
+  });
+});
+
+describe("buildEventsView", () => {
+  it("invite-only events are teams-only with no registration", () => {
+    const [, corp] = buildEventsView({ events: EVENTS, registrations: [], session: null });
+    expect(corp.state).toBe("teams");
+    expect(corp.tag).toBe("INVITE ONLY");
+    expect(corp.tagPublic).toBe(false);
+    expect(corp.regNote).toBe("Invite / teams only");
+    expect(corp.canRegister).toBe(false);
+  });
+
+  it("public, uncapped events are always open", () => {
+    const ladies = buildEventsView({ events: EVENTS, registrations: [], session: null })[2];
+    expect(ladies.regNote).toBe("Open registration");
+    expect(ladies.btnLabel).toBe("Register");
+    expect(ladies.canRegister).toBe(true);
+  });
+
+  it("counts confirmed registrations by event id and sells out at capacity", () => {
+    const regs = [reg({ id: "a", phone: "0300" }), reg({ id: "b", phone: "0999" })];
+    const smash = buildEventsView({ events: EVENTS, registrations: regs, session: null })[0];
+    expect(smash.state).toBe("soldout");
+    expect(smash.regNote).toBe("Sold out");
+    expect(smash.canRegister).toBe(false);
+  });
+
+  it("ignores cancelled registrations in the capacity count", () => {
+    const regs = [reg({ id: "a", phone: "0300", status: "cancelled" }), reg({ id: "b", phone: "0999" })];
+    const smash = buildEventsView({ events: EVENTS, registrations: regs, session: null })[0];
+    expect(smash.regNote).toBe("1 of 2 spots left");
+    expect(smash.state).toBe("register");
+  });
+
+  it("marks the current user's own registration as Registered", () => {
+    const smash = buildEventsView({ events: EVENTS, registrations: [reg({})], session: SESSION })[0];
+    expect(smash.state).toBe("registered");
+    expect(smash.btnLabel).toBe("Registered ✓");
+    expect(smash.canRegister).toBe(false);
+  });
+});
+
+describe("buildAccountView", () => {
+  const today = "2026-06-28";
+  function booking(over: Partial<Booking>): Booking {
+    return {
+      id: "b", phone: "0300", firstName: "Ali", lastName: "Khan", tables: [4],
+      dateISO: today, startMin: 1080, endMin: 1140, durLabel: "1 hr", players: 2,
+      total: 900, status: "confirmed", ...over,
+    };
+  }
+
+  it("returns empty sections when logged out", () => {
+    const v = buildAccountView({ bookings: [booking({})], registrations: [reg({})], events: EVENTS, session: null, today });
+    expect(v).toEqual({ upcoming: [], past: [], regs: [] });
+  });
+
+  it("splits upcoming (asc) and past (desc) and flags cancel eligibility", () => {
+    const bookings = [
+      booking({ id: "future", dateISO: "2026-07-02" }),
+      booking({ id: "today", dateISO: today }),
+      booking({ id: "old", dateISO: "2026-06-10" }),
+      booking({ id: "cx", dateISO: "2026-07-05", status: "cancelled", cancelledBy: "admin" }),
+    ];
+    const v = buildAccountView({ bookings, registrations: [], events: EVENTS, session: SESSION, today });
+    expect(v.upcoming.map((r) => r.id)).toEqual(["today", "future", "cx"]);
+    expect(v.past.map((r) => r.id)).toEqual(["old"]);
+    // today + future confirmed → cancellable; the cancelled one is not.
+    expect(v.upcoming.find((r) => r.id === "today")?.canCancel).toBe(true);
+    const cx = v.upcoming.find((r) => r.id === "cx")!;
+    expect(cx.canCancel).toBe(false);
+    expect(cx.statusLabel).toBe("Cancelled by staff");
+    expect(cx.ok).toBe(false);
+  });
+
+  it("resolves registration titles from event ids", () => {
+    const v = buildAccountView({
+      bookings: [], registrations: [reg({ eventName: "e3" }), reg({ id: "x", eventName: "gone" })],
+      events: EVENTS, session: SESSION, today,
+    });
+    expect(v.regs.map((r) => r.name)).toEqual(["Ladies' Night", "gone"]);
+  });
+});

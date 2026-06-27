@@ -9,14 +9,40 @@ surfaces, one shared data layer:
   customers, flexible pricing, table/maintenance control, and a settings/CMS for
   all customer-facing content.
 
-> **Status:** this repo currently holds the **imported design** and its
-> documentation. The production app (a **Next.js frontend**, backend TBD) has not
-> been built yet — see the [port plan](./docs/10-port-plan.md). Work here should
-> follow the docs below.
+> **Status:** the **Next.js frontend is being ported** from the imported design.
+> Done so far: project scaffold (Next 16 + React 19 + TypeScript + Tailwind v4 +
+> React Query) and the pure, unit-tested **domain layer** (`src/lib`, `src/types`).
+> The customer/staff UIs are next — see the [port plan](./docs/10-port-plan.md).
+> Backend is still out of scope.
+
+## Tech stack
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 ·
+TanStack React Query · Vitest. **Node ≥ 20** (use `nvm use default`).
+
+## Running
+
+```bash
+nvm use default     # Node 20+
+npm install
+npm run dev         # http://localhost:3000  (/ = customer, /staff = portal)
+npm test            # domain unit tests (Vitest)
+npm run typecheck   # tsc --noEmit
+npm run lint        # eslint
+npm run build       # production build
+```
 
 ## Repository layout
 
 ```
+src/
+  app/
+    (customer)/     ← dark-theme customer site (route group → /)
+    staff/          ← light-theme staff portal (route group → /staff)
+    layout.tsx      ← root: fonts + React Query provider
+    globals.css     ← Tailwind v4 + design tokens (brand + per-theme palettes)
+  lib/              ← pure domain layer (time, pricing, occupancy, config, format)
+    __tests__/      ← Vitest unit tests (reproduce the design's results)
+  types/            ← shared entity types (Config, Booking, Event, …)
 docs/               ← read this first (architecture, data model, features, plan)
 design-reference/   ← the original imported design (read-only source of truth)
   Smashers.dc.html         customer single-page app

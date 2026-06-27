@@ -1,0 +1,139 @@
+import { describe, it, expect } from "vitest";
+import {
+  eventOn,
+  isTableAvailable,
+  unavailabilityReason,
+} from "@/lib/occupancy";
+import { DEFAULT_CONFIG, clone } from "@/lib/config";
+import type { ArenaEvent, Booking, Config, Weekday } from "@/types";
+
+const FRI: Weekday = 5;
+const MON: Weekday = 1;
+
+const friNightSmash = DEFAULT_CONFIG.events[0]; // recurs Fridays, tables 1-8, 19:00–22:00
+
+describe("eventOn", () => {
+  it("recurs on listed weekdays when dateISO is null", () => {
+    expect(eventOn(friNightSmash, "2026-07-03", FRI)).toBe(true);
+    expect(eventOn(friNightSmash, "2026-07-06", MON)).toBe(false);
+  });
+
+  it("matches a specific dateISO and ignores weekday recurrence", () => {
+    const e: ArenaEvent = { ...clone(friNightSmash), dateISO: "2026-07-10", days: [] };
+    expect(eventOn(e, "2026-07-10", FRI)).toBe(true);
+    expect(eventOn(e, "2026-07-03", FRI)).toBe(false);
+  });
+
+  it("never occurs when it holds no tables", () => {
+    const e: ArenaEvent = { ...clone(friNightSmash), tables: [] };
+    expect(eventOn(e, "2026-07-03", FRI)).toBe(false);
+  });
+});
+
+function query(over: Partial<Parameters<typeof isTableAvailable>[0]> = {}) {
+  return {
+    config: DEFAULT_CONFIG,
+    bookings: [] as Booking[],
+    table: 1,
+    dateISO: "2026-07-06", // a Monday — no default events hold
+    dow: MON,
+    startMin: 1140,
+    endMin: 1200,
+    ...over,
+  };
+}
+
+describe("unavailabilityReason / isTableAvailable", () => {
+  it("is available when nothing blocks", () => {
+    expect(unavailabilityReason(query())).toBeNull();
+    expect(isTableAvailable(query())).toBe(true);
+  });
+
+  it("blocks when an event holds the table at an overlapping time", () => {
+    // Friday 19:00–19:30, table 1 → held by Friday Night Smash (19:00–22:00)
+    const q = query({ dateISO: "2026-07-03", dow: FRI, startMin: 1140, endMin: 1170 });
+    expect(unavailabilityReason(q)).toBe("event");
+  });
+
+  it("does not block outside the event's time window", () => {
+    // Friday 10:00–10:30 — before Friday Night Smash starts
+    const q = query({ dateISO: "2026-07-03", dow: FRI, startMin: 600, endMin: 630 });
+    expect(unavailabilityReason(q)).toBeNull();
+  });
+
+  it("blocks a dated maintenance only on that date; null date blocks every day", () => {
+    const dated: Config = clone(DEFAULT_CONFIG);
+    dated.maintenance = [{ id: "m1", table: 1, dateISO: "2026-07-06", note: "Net" }];
+    expect(unavailabilityReason(query({ config: dated }))).toBe("maintenance");
+    expect(
+      unavailabilityReason(query({ config: dated, dateISO: "2026-07-07", dow: 2 })),
+    ).toBeNull();
+
+    const everyDay: Config = clone(DEFAULT_CONFIG);
+    everyDay.maintenance = [{ id: "m2", table: 1, dateISO: null, note: "Out" }];
+    expect(unavailabilityReason(query({ config: everyDay }))).toBe("maintenance");
+  });
+
+  it("blocks when a confirmed booking overlaps, but ignores cancelled / no-show", () => {
+    const base: Booking = {
+      id: "b1",
+      phone: "0300",
+      firstName: "A",
+      lastName: "B",
+      tables: [1],
+      dateISO: "2026-07-06",
+      startMin: 1170,
+      endMin: 1230,
+      durLabel: "1 hr",
+      players: 2,
+      total: 900,
+      status: "confirmed",
+    };
+    expect(unavailabilityReason(query({ bookings: [base] }))).toBe("booking");
+    expect(
+      unavailabilityReason(query({ bookings: [{ ...base, status: "cancelled" }] })),
+    ).toBeNull();
+    expect(
+      unavailabilityReason(query({ bookings: [{ ...base, status: "no-show" }] })),
+    ).toBeNull();
+  });
+
+  it("ignores the booking being edited (ignoreBookingId)", () => {
+    const b: Booking = {
+      id: "edit-me",
+      phone: "0300",
+      firstName: "A",
+      lastName: "B",
+      tables: [1],
+      dateISO: "2026-07-06",
+      startMin: 1140,
+      endMin: 1200,
+      durLabel: "30 min",
+      players: 2,
+      total: 450,
+      status: "confirmed",
+    };
+    expect(unavailabilityReason(query({ bookings: [b] }))).toBe("booking");
+    expect(
+      unavailabilityReason(query({ bookings: [b], ignoreBookingId: "edit-me" })),
+    ).toBeNull();
+  });
+
+  it("does not block a different table", () => {
+    const b: Booking = {
+      id: "b2",
+      phone: "0300",
+      firstName: "A",
+      lastName: "B",
+      tables: [2],
+      dateISO: "2026-07-06",
+      startMin: 1140,
+      endMin: 1200,
+      durLabel: "30 min",
+      players: 2,
+      total: 450,
+      status: "confirmed",
+    };
+    expect(unavailabilityReason(query({ bookings: [b] }))).toBeNull();
+  });
+});

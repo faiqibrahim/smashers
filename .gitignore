@@ -8,6 +8,11 @@ node_modules/
 out/
 build/
 dist/
+next-env.d.ts
+*.tsbuildinfo
+
+# Test / coverage
+coverage/
 
 # Env
 .env*.local

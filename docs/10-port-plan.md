@@ -5,14 +5,21 @@ is out of scope** for now; every step keeps the data-access seam
 ([02-architecture.md](./02-architecture.md)) clean so a REST API attaches later
 as an adapter swap. Nothing here is built yet — this is the roadmap.
 
-## Phase 0 — Scaffold
+## Phase 0 — Scaffold ✅ done
 - Init Next.js (App Router) + TypeScript + the styling choice (Tailwind
   recommended, tokens from [08-design-system.md](./08-design-system.md)).
 - Add fonts (Anton, Space Grotesk, Space Mono).
 - Drop the logo (`public/assets/smashers-logo.webp`) in place.
 - Set up route groups: `(customer)` and `staff`.
 
-## Phase 1 — Domain layer (no UI)
+> **Built:** Next.js 16 (App Router, Turbopack) + React 19 + TypeScript +
+> **Tailwind v4** + **React Query**. Tokens live in `src/app/globals.css` as a
+> shared brand `@theme` plus `.theme-customer` (dark) / `.theme-staff` (light)
+> token sets applied by each route-group layout. Fonts wired via `next/font`.
+> Placeholder pages render at `/` (customer) and `/staff`. Run with Node ≥ 20
+> (`nvm use default`); scripts: `dev`, `build`, `lint`, `typecheck`, `test`.
+
+## Phase 1 — Domain layer (no UI) ✅ done
 Port `smashers-data.js` into pure, **unit-tested** TS:
 - `types/` — Config, Event, Booking, User, Registration, Session.
 - `lib/time.ts` — day-minute helpers, slot math, labels (`hourLabel`, `minLabel`).
@@ -22,6 +29,15 @@ Port `smashers-data.js` into pure, **unit-tested** TS:
 - `lib/config.ts` — `DEFAULT_CONFIG`, deep-merge `loadConfig`.
 - `lib/format.ts` — `money`, `moneyShort`.
 - ✅ *Gate:* tests reproduce the design's pricing/occupancy results exactly.
+
+> **Built:** `src/types/index.ts` + `src/lib/{time,pricing,occupancy,config,format}.ts`,
+> **35 passing tests** in `src/lib/__tests__/`. The deep-merge lives in
+> `mergeConfig` (pure); the `localStorage` read it used to wrap moves to the
+> data-access seam in Phase 2. Occupancy is unified behind
+> `unavailabilityReason` / `isTableAvailable` (interval overlap; a 30-min slot is
+> just `[slotMin, slotMin+30)`). One design quirk surfaced and is covered by a
+> test: the legacy `pricing.offPeak` backfill never fires because defaults always
+> supply `defaultRate` ([11-observations.md](./11-observations.md)).
 
 ## Phase 2 — Data-access seam
 - `lib/data` repository interface (config/bookings/users/regs CRUD + auth).
@@ -58,8 +74,10 @@ When the API is designed: implement `restAdapter`, move credential handling and
 authz server-side, replace the passcode gate with real staff auth, switch event
 registrations to link by **id**, and add realtime for cross-surface sync.
 
-## Decisions to confirm with the product owner
-- Styling: **Tailwind** vs CSS Modules vs other. *(recommend Tailwind)*
-- Data fetching: **React Query** now vs waiting for server actions. *(recommend React Query for the standalone frontend)*
+## Decisions
+- Styling: **Tailwind v4** — ✅ confirmed.
+- Data fetching: **React Query** now — ✅ confirmed.
+
+### Still open with the product owner
 - Whether the standalone (no-backend) build ships to anyone, or is dev-only.
 - Multi-staff roles in future (affects how strict `lib/auth` should be now).

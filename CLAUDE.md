@@ -2,10 +2,17 @@
 
 ## What this project is
 Smashers Arena: a two-surface web product (public **customer site** + **staff
-portal**) for a table-tennis arena in Lahore, sharing one data layer. Right now
-the repo contains the **imported design** + docs; the production **Next.js
-frontend** is **not built yet**. Backend is **not designed** — do not invent or
-implement one unless asked.
+portal**) for a table-tennis arena in Lahore, sharing one data layer. The
+production **Next.js frontend is being ported** from the imported design: the
+scaffold and the pure domain layer (`src/lib`, `src/types`) exist; the UIs are in
+progress (see [`docs/10-port-plan.md`](./docs/10-port-plan.md)). Backend is **not
+designed** — do not invent or implement one unless asked.
+
+## Stack & commands
+Next 16 (App Router, Turbopack) · React 19 · TS · Tailwind v4 · React Query ·
+Vitest. **Requires Node ≥ 20** — run `nvm use default` first (the system Node is
+18). Then: `npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` /
+`npm run build`. Keep `npm test` + `npm run typecheck` green.
 
 ## Read these before doing anything substantial
 Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:

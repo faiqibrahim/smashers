@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/*
+  Design tokens — see docs/08-design-system.md.
+  Brand accent + fonts are shared. Surface/text tokens are theme-scoped:
+  `.theme-customer` (dark) and `.theme-staff` (light) are applied by each route
+  group's layout, so components reference semantic vars (e.g. var(--surface))
+  and adapt automatically.
+*/
+
+@theme {
+  /* Brand (shared) */
+  --color-orange: #ff5e1a;
+  --color-orange-2: #ff7a33;
+  --color-acid: #c6ff00;
+
+  /* Event preset colors */
+  --color-event-orange: #ff5e1a;
+  --color-event-blue: #2f86d8;
+  --color-event-purple: #7b2ff7;
+  --color-event-green: #0f9d58;
+  --color-event-amber: #e0a400;
+
+  /* Fonts (wired to next/font CSS variables in the root layout) */
+  --font-display: var(--font-anton);
+  --font-sans: var(--font-space-grotesk);
+  --font-mono: var(--font-space-mono);
+
+  /* Radii */
+  --radius-card: 18px;
+  --radius-control: 10px;
+  --radius-pill: 7px;
+}
+
+/* Customer — dark/energetic */
+.theme-customer {
+  --bg: #0a0a0c;
+  --surface: #141418;
+  --surface-raised: #16161b;
+  --text: #f4f4f2;
+  --text-muted: #c8c8cf;
+  --text-faint: #6b6b74;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --cell-booked: #26262d;
+  --cell-maintenance: #3a3b42;
+}
+
+/* Staff — light/utilitarian */
+.theme-staff {
+  --bg: #eef0f3;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --text: #1b212b;
+  --text-muted: #687180;
+  --text-faint: #9aa1ad;
+  --hairline: #e4e7ec;
+  --sidebar: #14171c;
+}
+
+html,
+body {
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  background: var(--bg, #0a0a0c);
+  color: var(--text, #f4f4f2);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

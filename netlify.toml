@@ -1,0 +1,14 @@
+# Netlify build configuration for the Smashers Next.js app.
+# The official Next.js runtime (@netlify/plugin-nextjs) is auto-installed from the
+# plugins block below — it wires SSR / server routes / image optimization, so no
+# manual `publish` dir or function config is needed. Node is pinned to match
+# .nvmrc (Next 16 requires >= 20; local dev uses `nvm use default`).
+
+[build]
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

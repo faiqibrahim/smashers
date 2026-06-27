@@ -21,6 +21,7 @@ Read in order, or jump to what you need:
 | [09-components.md](./09-components.md) | Proposed React component inventory |
 | [10-port-plan.md](./10-port-plan.md) | Phased migration plan to Next.js |
 | [11-observations.md](./11-observations.md) | Quirks, dead code, and conflicts to decide on |
+| [12-deploy.md](./12-deploy.md) | Netlify hosting: connect, custom domain, env vars |
 
 ## Reference material
 - [`../design-reference/`](../design-reference/) — the original imported design

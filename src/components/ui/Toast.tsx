@@ -1,0 +1,80 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { cn } from "@/lib/cn";
+
+export type ToastIntent = "success" | "warn" | "error" | "info";
+
+interface Toast {
+  id: number;
+  message: string;
+  intent: ToastIntent;
+}
+
+interface ToastContextValue {
+  /** Show a transient toast. Defaults to `success`. */
+  toast: (message: string, intent?: ToastIntent) => void;
+}
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+const intentStyles: Record<ToastIntent, string> = {
+  success: "border-l-[var(--acid)]",
+  warn: "border-l-[var(--orange)]",
+  error: "border-l-[#d8453d]",
+  info: "border-l-[#2f6fdb]",
+};
+
+/** Wrap a surface to enable `useToast()`. One provider per route group is fine. */
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextId = useRef(1);
+
+  const toast = useCallback((message: string, intent: ToastIntent = "success") => {
+    const id = nextId.current++;
+    setToasts((t) => [...t, { id, message, intent }]);
+    setTimeout(() => {
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, 3200);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ toast }}>
+      {children}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                role="status"
+                className={cn(
+                  "pointer-events-auto min-w-56 max-w-sm rounded-[var(--radius-control)] border border-[var(--hairline)]",
+                  "border-l-4 bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] shadow-[0_20px_60px_rgba(0,0,0,0.35)]",
+                  "animate-[sm-rise_0.18s_ease-out]",
+                  intentStyles[t.intent],
+                )}
+              >
+                {t.message}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error("useToast must be used within a <ToastProvider>");
+  return ctx;
+}

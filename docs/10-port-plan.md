@@ -57,9 +57,18 @@ Port `smashers-data.js` into pure, **unit-tested** TS:
 > 50 total. Credentials stay plaintext in this adapter **only** — they move
 > server-side in the REST adapter (Phase 7).
 
-## Phase 3 — Design system primitives
+## Phase 3 — Design system primitives ✅ done
 Build `components/ui/` and wire tokens/themes (dark for customer, light for
 staff). Storybook or a `/kitchen-sink` route to verify each primitive.
+
+> **Built:** `src/components/ui/` — `Button` (primary/ghost/subtle + loading),
+> `Card`, `Eyebrow`, `StatBlock`, `Badge`, `StatusPill` + `LiveDot` (pulsing dot),
+> `Field`/`Input`/`Textarea`/`Select`/`LabeledInput`, `Stepper`, `SegmentedTabs`,
+> `ChipToggleGroup`, `Modal` (portal, backdrop blur, click-outside/Escape,
+> scroll-lock), `ToastProvider`/`useToast` (intent-colored). All token-driven and
+> theme-aware via the CSS-var palettes; brand keyframes (`sm-pulse`, `sm-marquee`,
+> `sm-rise`) + reduced-motion guard in `globals.css`. Verify at **`/kitchen-sink`**
+> (renders every primitive in both themes; dev-only, not a product surface).
 
 ## Phase 4 — Customer site
 Build sections in order: shell → Hero/Marquee/Rates → **Booking** (grid +

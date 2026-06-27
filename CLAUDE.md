@@ -1,0 +1,58 @@
+# CLAUDE.md — guidance for agents working in this repo
+
+## What this project is
+Smashers Arena: a two-surface web product (public **customer site** + **staff
+portal**) for a table-tennis arena in Lahore, sharing one data layer. Right now
+the repo contains the **imported design** + docs; the production **Next.js
+frontend** is **not built yet**. Backend is **not designed** — do not invent or
+implement one unless asked.
+
+## Read these before doing anything substantial
+Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:
+- [`docs/03-data-model.md`](./docs/03-data-model.md) — entities, config schema,
+  **pricing & occupancy engine**. The domain core. Read first for any logic work.
+- [`docs/02-architecture.md`](./docs/02-architecture.md) — design runtime vs the
+  target Next.js architecture and the **data-access seam**.
+- [`docs/07-feature-map.md`](./docs/07-feature-map.md) — how the two surfaces are
+  linked through shared state (check ripple effects here).
+- [`docs/06-user-roles.md`](./docs/06-user-roles.md) — Guest/Customer/Staff
+  permissions (the authz spec).
+- [`docs/10-port-plan.md`](./docs/10-port-plan.md) — phased build sequence.
+- [`docs/11-observations.md`](./docs/11-observations.md) — known quirks/conflicts;
+  check before "fixing" something that looks odd.
+
+## Source of truth
+- **Behavior** is defined by the design in [`design-reference/`](./design-reference/)
+  (`Smashers.dc.html`, `Smashers Staff.dc.html`, `smashers-data.js`). When porting,
+  match this behavior. **`support.js` is the design runtime — reference only, never
+  build on it.**
+- The brand logo is `public/assets/smashers-logo.webp`.
+
+## Working agreements
+- **Keep the data-access seam strict.** UI must never import `localStorage` or
+  `fetch` directly — go through `lib/data` (see architecture doc). This is what
+  lets the future backend attach as an adapter swap.
+- **Port the domain helpers as pure, unit-tested TS** (`lib/pricing`, `lib/time`,
+  `lib/occupancy`, `lib/config`, `lib/format`) before building UI on top.
+- **Don't re-introduce the design's known issues** — real current date (not the
+  hard-coded 2026-06-27), link event registrations by **id** not title, no
+  client-side plaintext credentials. Full list in `docs/11-observations.md`.
+- **Match the design system** ([`docs/08-design-system.md`](./docs/08-design-system.md)):
+  customer = dark theme, staff = light theme, shared orange `#ff5e1a` brand accent,
+  fonts Anton / Space Grotesk / Space Mono.
+- **Two route groups**: `(customer)` (dark marketing + booking) and `staff`
+  (light dashboard). Component inventory in
+  [`docs/09-components.md`](./docs/09-components.md).
+
+## Domain quick-reference
+- Times = **day-minutes from midnight** (1020 = 17:00); booking grid is 30-min
+  slots from `config.openFrom` to `config.openTo` (can exceed 24, e.g. 25 = 1 AM).
+- Weekdays: `0=Sun..6=Sat`. Currency: PKR (`Rs 7,500` / `Rs 7.5k`).
+- Identity = **phone number**. Booking status: `confirmed | cancelled | no-show`.
+- A table slot is unavailable if an event holds it, a maintenance block covers it,
+  or a confirmed booking overlaps it.
+
+## When unsure
+Prefer asking over guessing on product decisions (the open questions in
+`docs/10-port-plan.md` and `docs/11-observations.md`). Keep docs in sync when you
+change behavior or make a decision an agent would otherwise re-litigate.

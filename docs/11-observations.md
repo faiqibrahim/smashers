@@ -1,0 +1,75 @@
+# Observations, Quirks & Conflicts
+
+Things found while analyzing the design that the port should consciously decide
+about. None are blockers; several are easy wins. Grouped by severity.
+
+## Must fix in the port
+
+1. **Hard-coded "today".** The design freezes the date for deterministic
+   screenshots:
+   - Customer calendar base `new Date(2026, 5, 27)` (Sat 27 Jun 2026); `TODAY = '2026-06-27'`.
+   - Staff `TODAY = '2026-06-27'`; booking composer defaults to `'2026-06-28'`;
+     header reads "SAT 27 JUN 2026"; walk-in `createdAt` hard-coded `'2026-06-28'`.
+   → Replace all with the real current date. This affects day pickers,
+   upcoming/past filtering, cancel-eligibility, dashboard "today/this week".
+
+2. **Event registrations link by title, not id.** `regs[].eventName` matches
+   `event.title`. Renaming an event silently orphans its registrations and breaks
+   capacity counts. → Link by `event.id` in the port.
+
+3. **Plaintext credentials.** `user.password` and `config.staffPass` are stored
+   in plaintext in `localStorage`. Acceptable for a design prototype only.
+   → Credentials move server-side; never persist them client-side.
+
+## Should reconcile
+
+4. **Two occupancy implementations.** The customer grid checks availability
+   per-30-min-slot (`realBooked`/`occAt`); the staff composer uses interval
+   overlap (`_occupied`). They agree in practice but are duplicated. → One shared
+   `isTableAvailable` helper ([10-port-plan.md](./10-port-plan.md) Phase 1).
+
+5. **Rates cards vs the pricing engine.** The customer "Rates" section shows a
+   fixed 4-card layout (Off-peak / Peak / Membership / Coaching). "Off-peak" =
+   `pricing.defaultRate` and "Peak" = **the first price window only**
+   (`rules[0].price` + `rules[0].from`). But the engine supports *many* windows
+   scoped by table/day. So a staff member who adds a second window, or a
+   table/day-specific window, won't see it reflected in the marketing cards (only
+   in the live booking total). → Decide: keep cards as a curated summary, or
+   derive them from the rules. Document whichever you pick.
+
+6. **Dead code: `privAt`.** The customer component computes a pseudo-random
+   "private/occupied" function `privAt(table, r)` that is **never used** by
+   `occAt` (occupancy comes from real bookings + events + maintenance). → Drop it.
+
+7. **Hard-coded hero stats.** "2K+ MEMBERS" and "4.9★ PLAYER RATED" in the hero
+   are literals, not data. → Either make them config-driven or accept them as
+   static marketing copy (and say so).
+
+## Minor / cosmetic
+
+8. **`day`/`month`/`time`/`price` on events are display-only.** Real scheduling
+   uses `dateISO`/`days` + `startMin`/`endMin`. A staff member could set the badge
+   "03 JUL" while the recurrence says Fridays — they won't agree. → Consider
+   deriving the badge from the schedule, or validate consistency.
+
+9. **`openTo` can exceed 24** (25 = 1 AM). Handled via `% 24` in labels. Keep
+   this convention; just don't assume `endMin <= 1440` anywhere.
+
+10. **Tables clamp 1–16** in staff but the marketing/hero copy says "Eight pro
+    tables". Hero tables count *is* config-driven (`heroTables`), but surrounding
+    prose ("Eight tournament-grade tables", marquee) is static. → Mind static
+    copy when the table count changes.
+
+11. **No email anywhere.** Identity is the phone number only. Fine, but note it
+    for any future notifications/auth design.
+
+12. **`baseTotal` only set by staff-created/edited bookings.** Customer-created
+    bookings store `total` but not `baseTotal`. → Normalize (always record both)
+    so discount reporting is consistent.
+
+## Open product questions (surfaced, not decided)
+- Should guests really be able to book without an account? (Design allows it.)
+- Should the customer site ever show *other* people's bookings as "booked" cells?
+  (It does — availability is global, which is correct for a booking system.)
+- Cancellation policy / windows (design lets a customer cancel any own upcoming
+  booking with no cutoff).

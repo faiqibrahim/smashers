@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<script src="smashers-data.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#eef0f3;color:#1b212b;font-family:'Space Grotesk',sans-serif;-webkit-font-smoothing:antialiased}
+  ::selection{background:#ff5e1a;color:#fff}
+  input,select,textarea,button{font-family:inherit}
+  input:focus,select:focus,textarea:focus{border-color:#ff7a33 !important}
+  ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#cfd4db;border-radius:6px}
+</style>
+</helmet>
+
+<sc-if value="{{ needLogin }}" hint-placeholder-val="{{ true }}">
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(700px 500px at 50% -10%,#fff,transparent),#eef0f3">
+    <div style="width:100%;max-width:380px;background:#fff;border:1px solid #e4e7ec;border-radius:18px;padding:34px;box-shadow:0 20px 60px rgba(20,30,50,.1)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+        <div style="width:34px;height:34px;border-radius:9px;background:#14171c;display:flex;align-items:center;justify-content:center;color:#ff7a33;font-weight:700;font-family:'Space Mono'">S</div>
+        <div style="font-weight:700;font-size:17px">Smashers <span style="color:#687180;font-weight:500">Staff</span></div>
+      </div>
+      <p style="color:#687180;font-size:13.5px;margin:14px 0 20px;line-height:1.5">Enter the staff passcode to manage bookings, events and arena settings.</p>
+      <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Passcode</label>
+      <input value="{{ passInput }}" onInput="{{ setPass }}" type="password" placeholder="••••••••" style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #d7dbe2;background:#fff;color:#1b212b;font-size:15px;outline:none"/>
+      <sc-if value="{{ authErr }}" hint-placeholder-val="">
+        <div style="margin-top:10px;color:#d8453d;font-size:13px">{{ authErr }}</div>
+      </sc-if>
+      <button onClick="{{ login }}" style="width:100%;margin-top:16px;cursor:pointer;font-weight:700;font-size:15px;color:#fff;background:#ff5e1a;border:none;padding:13px;border-radius:11px">Sign in</button>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid #eceef2;font-family:'Space Mono',monospace;font-size:11px;color:#97a0ad">DEMO PASSCODE · smash123</div>
+      <a href="Smashers.dc.html" style="display:block;margin-top:14px;text-align:center;font-size:12.5px;color:#687180;text-decoration:none">← Back to the public site</a>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ authed }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;min-height:100vh;flex-direction:{{ shellDir }}">
+    <aside style="background:#14171c;color:#c7ccd4;flex-shrink:0;width:{{ sidebarW }};display:flex;flex-direction:{{ navDir }};{{ sidebarExtra }}">
+      <div style="display:flex;align-items:center;gap:10px;padding:18px 20px;flex-shrink:0">
+        <div style="width:32px;height:32px;border-radius:9px;background:#ff5e1a;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-family:'Space Mono'">S</div>
+        <div style="font-weight:700;font-size:15px;color:#fff">Smashers <span style="color:#7d8593;font-weight:500;font-size:12px">STAFF</span></div>
+      </div>
+      <div style="display:flex;flex-direction:{{ navDir }};gap:3px;padding:6px 12px;{{ navScroll }}flex:1">
+        <button onClick="{{ goDashboard }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navDashFg }};background:{{ navDashBg }};border:none;padding:11px 14px;border-radius:9px">Dashboard</button>
+        <button onClick="{{ goBookings }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navBkFg }};background:{{ navBkBg }};border:none;padding:11px 14px;border-radius:9px">Bookings</button>
+        <button onClick="{{ goEvents }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navEvFg }};background:{{ navEvBg }};border:none;padding:11px 14px;border-radius:9px">Events</button>
+        <button onClick="{{ goCustomers }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navCustFg }};background:{{ navCustBg }};border:none;padding:11px 14px;border-radius:9px">Customers</button>
+        <button onClick="{{ goRates }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navRatesFg }};background:{{ navRatesBg }};border:none;padding:11px 14px;border-radius:9px">Rates</button>
+        <button onClick="{{ goTables }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navTablesFg }};background:{{ navTablesBg }};border:none;padding:11px 14px;border-radius:9px">Tables</button>
+        <button onClick="{{ goSettings }}" style="cursor:pointer;text-align:left;white-space:nowrap;font-size:14px;font-weight:600;color:{{ navSetFg }};background:{{ navSetBg }};border:none;padding:11px 14px;border-radius:9px">Settings</button>
+      </div>
+      <button onClick="{{ signOut }}" style="cursor:pointer;margin:10px 16px;flex-shrink:0;font-size:13px;font-weight:600;color:#c7ccd4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);padding:10px;border-radius:9px;{{ signOutHide }}">Sign out</button>
+    </aside>
+
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <header style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 26px;background:#fff;border-bottom:1px solid #e4e7ec;position:sticky;top:0;z-index:20">
+        <div>
+          <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.12em;color:#97a0ad">{{ todayLabel }}</div>
+          <h1 style="font-size:21px;font-weight:700;margin-top:2px">{{ sectionTitle }}</h1>
+        </div>
+        <button onClick="{{ openWalk }}" style="cursor:pointer;font-weight:700;font-size:13.5px;color:#fff;background:#ff5e1a;border:none;padding:11px 16px;border-radius:10px;white-space:nowrap">+ Walk-in booking</button>
+      </header>
+
+      <div style="padding:24px 26px;flex:1">
+
+        <sc-if value="{{ isDash }}" hint-placeholder-val="{{ true }}">
+          <div style="display:grid;grid-template-columns:{{ statCols }};gap:14px;margin-bottom:22px">
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:18px">
+              <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.08em;color:#97a0ad">BOOKINGS TODAY</div>
+              <div style="font-size:30px;font-weight:700;margin-top:8px">{{ statBookings }}</div>
+            </div>
+            <div style="background:#14171c;border-radius:14px;padding:18px">
+              <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.08em;color:#8b93a1">REVENUE TODAY</div>
+              <div style="font-size:30px;font-weight:700;margin-top:8px;color:#fff">{{ statRevenue }}</div>
+              <div style="font-size:12px;color:#7d8593;margin-top:3px">{{ statRevenueWeek }} this week</div>
+            </div>
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:18px">
+              <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.08em;color:#97a0ad">PLAYERS TODAY</div>
+              <div style="font-size:30px;font-weight:700;margin-top:8px">{{ statPlayers }}</div>
+            </div>
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:18px">
+              <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.08em;color:#97a0ad">TABLES ONLINE</div>
+              <div style="font-size:30px;font-weight:700;margin-top:8px">{{ statTables }}</div>
+              <div style="font-size:12px;color:#97a0ad;margin-top:3px">{{ statBlocked }}</div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:{{ dashCols }};gap:18px">
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:20px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+                <h2 style="font-size:15px;font-weight:700">Today's schedule</h2>
+                <span style="font-family:'Space Mono',monospace;font-size:11px;color:#97a0ad">{{ statBookings }} bookings</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:9px">
+                <sc-for list="{{ todaySchedule }}" as="b" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:13px;padding:11px 13px;border:1px solid #eceef2;border-radius:11px;opacity:{{ b.dim }}">
+                    <div style="font-family:'Space Mono',monospace;font-size:12px;color:#1b212b;width:74px;flex-shrink:0">{{ b.start }}</div>
+                    <div style="flex:1;min-width:0">
+                      <div style="font-weight:600;font-size:14px">{{ b.who }}</div>
+                      <div style="font-size:12px;color:#687180">{{ b.tables }} · {{ b.dur }} · {{ b.players }}p</div>
+                    </div>
+                    <span style="font-family:'Space Mono',monospace;font-size:10px;padding:4px 9px;border-radius:20px;background:{{ b.badgeBg }};color:{{ b.badgeColor }}">{{ b.statusLabel }}</span>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ noToday }}" hint-placeholder-val="{{ false }}">
+                  <div style="text-align:center;color:#97a0ad;font-size:13.5px;padding:18px;border:1px dashed #e0e3e9;border-radius:11px">No bookings today yet.</div>
+                </sc-if>
+              </div>
+            </div>
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:20px">
+              <h2 style="font-size:15px;font-weight:700;margin-bottom:14px">Upcoming events</h2>
+              <div style="display:flex;flex-direction:column;gap:9px">
+                <sc-for list="{{ eventsView }}" as="e" hint-placeholder-count="3">
+                  <div style="display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid #eceef2;border-left:3px solid {{ e.color }};border-radius:10px">
+                    <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13.5px">{{ e.title }}</div><div style="font-size:11.5px;color:#687180">{{ e.time }}</div></div>
+                    <span style="font-family:'Space Mono',monospace;font-size:9.5px;padding:3px 8px;border-radius:20px;background:{{ e.pubBg }};color:{{ e.pubColor }}">{{ e.pubLabel }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isBookings }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+            <sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+              <button onClick="{{ f.onClick }}" style="cursor:pointer;font-size:13px;font-weight:600;padding:8px 15px;border-radius:20px;border:1px solid {{ f.border }};background:{{ f.bg }};color:{{ f.color }}">{{ f.label }}</button>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <sc-for list="{{ bookingsView }}" as="b" hint-placeholder-count="5">
+              <div style="background:#fff;border:1px solid #e4e7ec;border-radius:13px;padding:15px 17px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;opacity:{{ b.dim }}">
+                <div style="flex:1;min-width:160px">
+                  <div style="font-weight:700;font-size:15px">{{ b.who }} <span style="font-family:'Space Mono',monospace;font-size:11.5px;color:#97a0ad;font-weight:400">{{ b.phone }}</span></div>
+                  <div style="font-size:12.5px;color:#687180;margin-top:3px">{{ b.tables }} · {{ b.date }} · {{ b.start }} → {{ b.end }} · {{ b.dur }} · {{ b.players }}p</div>
+                </div>
+                <div style="text-align:right;min-width:70px"><div style="font-weight:700">{{ b.total }}</div><span style="font-family:'Space Mono',monospace;font-size:10px;padding:3px 9px;border-radius:20px;background:{{ b.badgeBg }};color:{{ b.badgeColor }}">{{ b.statusLabel }}</span></div>
+                <div style="display:flex;gap:7px;flex-wrap:wrap">
+                  <button onClick="{{ b.onEdit }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#1b212b;background:#fff;border:1px solid #d7dbe2;padding:7px 11px;border-radius:8px">Edit</button>
+                  <sc-if value="{{ b.active }}" hint-placeholder-val="{{ true }}">
+                    <button onClick="{{ b.onNoShow }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#c98a00;background:#fbf2dc;border:1px solid #f0e0b0;padding:7px 11px;border-radius:8px">No-show</button>
+                    <button onClick="{{ b.onCancel }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#d8453d;background:#fdeceb;border:1px solid #f6cdca;padding:7px 11px;border-radius:8px">Cancel</button>
+                  </sc-if>
+                  <sc-if value="{{ b.cancelledFlag }}" hint-placeholder-val="{{ false }}">
+                    <button onClick="{{ b.onRestore }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#1f9d57;background:#e7f6ee;border:1px solid #bfe6cf;padding:7px 11px;border-radius:8px">Restore</button>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ noBookings }}" hint-placeholder-val="{{ false }}">
+              <div style="text-align:center;color:#97a0ad;font-size:14px;padding:30px;border:1px dashed #e0e3e9;border-radius:13px;background:#fff">No bookings match this filter.</div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isEvents }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:14px">
+            <button onClick="{{ newEvent }}" style="cursor:pointer;font-weight:700;font-size:13.5px;color:#fff;background:#ff5e1a;border:none;padding:10px 16px;border-radius:10px">+ New event</button>
+          </div>
+          <div style="display:grid;grid-template-columns:{{ cardCols }};gap:14px">
+            <sc-for list="{{ eventsManage }}" as="e" hint-placeholder-count="4">
+              <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;overflow:hidden">
+                <div style="height:8px;background:{{ e.color }}"></div>
+                <div style="padding:16px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                    <h3 style="font-size:15.5px;font-weight:700">{{ e.title }}</h3>
+                    <span style="font-family:'Space Mono',monospace;font-size:11px;color:#687180;white-space:nowrap">{{ e.day }} {{ e.month }}</span>
+                  </div>
+                  <p style="font-size:12.5px;color:#687180;line-height:1.5;margin:8px 0 12px">{{ e.desc }}</p>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:13px">
+                    <span style="font-family:'Space Mono',monospace;font-size:12px;color:#1b212b">{{ e.time }}</span>
+                    <span style="font-size:13px;font-weight:600;color:#ff5e1a">{{ e.price }}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid #eceef2">
+                    <button onClick="{{ e.onToggle }}" style="cursor:pointer;font-size:11.5px;font-weight:600;padding:6px 11px;border-radius:20px;border:1px solid {{ e.pubBorder }};background:{{ e.pubBg }};color:{{ e.pubColor }}">{{ e.pubLabel }}</button>
+                    <div style="display:flex;gap:7px">
+                      <button onClick="{{ e.onEdit }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#1b212b;background:#fff;border:1px solid #d7dbe2;padding:6px 11px;border-radius:8px">Edit</button>
+                      <button onClick="{{ e.onDelete }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#d8453d;background:#fdeceb;border:1px solid #f6cdca;padding:6px 11px;border-radius:8px">Delete</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isCustomers }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <sc-for list="{{ customersView }}" as="c" hint-placeholder-count="4">
+              <div style="background:#fff;border:1px solid #e4e7ec;border-radius:13px;padding:15px 17px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+                <div style="width:42px;height:42px;border-radius:50%;background:#fff0e9;color:#ff5e1a;display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0">{{ c.initials }}</div>
+                <div style="flex:1;min-width:150px">
+                  <div style="font-weight:700;font-size:15px">{{ c.name }} <span style="font-size:11px;font-weight:600;color:{{ c.tagColor }};background:{{ c.tagBg }};padding:2px 8px;border-radius:20px;margin-left:4px">{{ c.tag }}</span></div>
+                  <div style="font-family:'Space Mono',monospace;font-size:12px;color:#687180;margin-top:3px">{{ c.phone }}</div>
+                </div>
+                <div style="text-align:right;min-width:90px"><div style="font-weight:700;font-size:15px">{{ c.spend }}</div><div style="font-size:11.5px;color:#97a0ad">{{ c.visits }} visits</div></div>
+                <button onClick="{{ c.onEdit }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#1b212b;background:#fff;border:1px solid #d7dbe2;padding:8px 13px;border-radius:8px">Edit</button>
+              </div>
+            </sc-for>
+            <sc-if value="{{ noCustomers }}" hint-placeholder-val="{{ false }}">
+              <div style="text-align:center;color:#97a0ad;font-size:14px;padding:30px;border:1px dashed #e0e3e9;border-radius:13px;background:#fff">No customers yet.</div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isRates }}" hint-placeholder-val="{{ false }}">
+          <div style="max-width:760px;display:flex;flex-direction:column;gap:18px">
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+              <h2 style="font-size:16px;font-weight:700;margin-bottom:4px">Standard pricing</h2>
+              <p style="color:#687180;font-size:13px;margin-bottom:20px">The default rate applies whenever no price window matches. Changes are instant on the public site.</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+                <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Default rate (Rs / hr / table)</label><input value="{{ cfg.pricing.defaultRate }}" onInput="{{ setDefaultRate }}" type="number" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"/></div>
+                <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Membership (Rs / month)</label><input value="{{ cfg.pricing.membership }}" onInput="{{ setMembership }}" type="number" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"/></div>
+                <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Coaching (Rs / hr)</label><input value="{{ cfg.pricing.coaching }}" onInput="{{ setCoaching }}" type="number" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"/></div>
+              </div>
+            </div>
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+                <h2 style="font-size:16px;font-weight:700">Price windows</h2>
+                <button onClick="{{ addRule }}" style="cursor:pointer;font-weight:700;font-size:13px;color:#fff;background:#ff5e1a;border:none;padding:9px 14px;border-radius:9px">+ Add window</button>
+              </div>
+              <p style="color:#687180;font-size:13px;margin-bottom:18px">Charge a different rate for specific times. Each window can apply to selected tables and days — leave those empty to apply to all.</p>
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <sc-for list="{{ rulesView }}" as="r" hint-placeholder-count="1">
+                  <div style="border:1px solid #e4e7ec;border-radius:12px;padding:14px;background:#fafbfc">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
+                      <div style="flex:1;min-width:130px"><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">Name</label><input value="{{ r.label }}" onInput="{{ r.setLabel }}" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"/></div>
+                      <div><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">From</label><select value="{{ r.from }}" onChange="{{ r.setFrom }}" style="padding:9px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"><sc-for list="{{ r.timeOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.val }}">{{ o.label }}</option></sc-for></select></div>
+                      <div><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">To</label><select value="{{ r.to }}" onChange="{{ r.setTo }}" style="padding:9px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"><sc-for list="{{ r.timeOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.val }}">{{ o.label }}</option></sc-for></select></div>
+                      <div style="width:84px"><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">Rs / hr</label><input value="{{ r.price }}" onInput="{{ r.setPrice }}" type="number" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"/></div>
+                      <button onClick="{{ r.onDelete }}" style="cursor:pointer;width:38px;height:38px;border-radius:8px;background:#fdeceb;border:1px solid #f6cdca;color:#d8453d;font-size:14px">✕</button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px">
+                      <span style="font-family:'Space Mono',monospace;font-size:10.5px;letter-spacing:.04em;color:#97a0ad;width:104px">TABLES · {{ r.tableScope }}</span>
+                      <sc-for list="{{ r.tableBtns }}" as="t" hint-placeholder-count="8"><button onClick="{{ t.onClick }}" style="cursor:pointer;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;width:34px;height:30px;border-radius:7px;border:1px solid #d7dbe2;background:{{ t.bg }};color:{{ t.color }}">{{ t.label }}</button></sc-for>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                      <span style="font-family:'Space Mono',monospace;font-size:10.5px;letter-spacing:.04em;color:#97a0ad;width:104px">DAYS · {{ r.dayScope }}</span>
+                      <sc-for list="{{ r.dayBtns }}" as="d" hint-placeholder-count="7"><button onClick="{{ d.onClick }}" style="cursor:pointer;font-size:11.5px;font-weight:700;width:34px;height:30px;border-radius:7px;border:1px solid #d7dbe2;background:{{ d.bg }};color:{{ d.color }}">{{ d.label }}</button></sc-for>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <div style="font-family:'Space Mono',monospace;font-size:11.5px;color:#1f9d57">✓ All changes saved automatically</div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isTables }}" hint-placeholder-val="{{ false }}">
+          <div style="display:grid;grid-template-columns:{{ dashCols }};gap:18px">
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+              <h2 style="font-size:16px;font-weight:700;margin-bottom:4px">Tables</h2>
+              <p style="color:#687180;font-size:13px;margin-bottom:18px">Number of tables available for booking.</p>
+              <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Total tables</label>
+              <div style="display:flex;align-items:center;gap:0;width:160px;border:1px solid #d7dbe2;border-radius:10px;overflow:hidden">
+                <button onClick="{{ tablesDown }}" style="cursor:pointer;width:44px;height:44px;border:none;background:#f3f4f6;font-size:20px">−</button>
+                <div style="flex:1;text-align:center;font-weight:700;font-size:18px">{{ cfg.tables }}</div>
+                <button onClick="{{ tablesUp }}" style="cursor:pointer;width:44px;height:44px;border:none;background:#f3f4f6;font-size:20px">+</button>
+              </div>
+            </div>
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+              <h2 style="font-size:16px;font-weight:700;margin-bottom:4px">Maintenance / blocked tables</h2>
+              <p style="color:#687180;font-size:13px;margin-bottom:16px">Block a table so it can't be booked. Leave date empty to block it every day.</p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px">
+                <div><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Table</label><select value="{{ blockTable }}" onChange="{{ setBlockTable }}" style="padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"><sc-for list="{{ tableOptions }}" as="t" hint-placeholder-count="8"><option value="{{ t.val }}">{{ t.label }}</option></sc-for></select></div>
+                <div><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Date (optional)</label><input value="{{ blockDate }}" onInput="{{ setBlockDate }}" type="date" style="padding:9px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"/></div>
+                <div style="flex:1;min-width:140px"><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Note</label><input value="{{ blockNote }}" onInput="{{ setBlockNote }}" placeholder="e.g. net replacement" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none"/></div>
+                <button onClick="{{ addBlock }}" style="cursor:pointer;font-weight:700;font-size:13px;color:#fff;background:#14171c;border:none;padding:11px 16px;border-radius:9px">Block</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <sc-for list="{{ maintList }}" as="m" hint-placeholder-count="1">
+                  <div style="display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid #eceef2;border-radius:10px">
+                    <span style="font-family:'Space Mono',monospace;font-size:12px;font-weight:700;color:#d8453d">T{{ m.tableLabel }}</span>
+                    <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">{{ m.when }}</div><div style="font-size:12px;color:#687180">{{ m.note }}</div></div>
+                    <button onClick="{{ m.onRemove }}" style="cursor:pointer;font-size:12px;font-weight:600;color:#687180;background:#f3f4f6;border:1px solid #e0e3e9;padding:7px 11px;border-radius:8px">Remove</button>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ noMaint }}" hint-placeholder-val="{{ true }}"><div style="text-align:center;color:#97a0ad;font-size:13px;padding:14px;border:1px dashed #e0e3e9;border-radius:10px">No tables blocked.</div></sc-if>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+          <div style="display:grid;grid-template-columns:{{ dashCols }};gap:18px">
+            <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+              <h2 style="font-size:16px;font-weight:700;margin-bottom:16px">Arena content</h2>
+              <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Hero eyebrow</label>
+              <input value="{{ cfg.heroEyebrow }}" onInput="{{ setHeroEyebrow }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none;margin-bottom:14px"/>
+              <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Hero subtitle</label>
+              <textarea value="{{ cfg.heroSub }}" onInput="{{ setHeroSub }}" rows="3" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none;margin-bottom:14px;resize:vertical"></textarea>
+              <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Footer blurb</label>
+              <textarea value="{{ cfg.footerBlurb }}" onInput="{{ setFooterBlurb }}" rows="3" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;background:#fff;font-size:14px;outline:none;resize:vertical"></textarea>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:18px">
+              <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+                <h2 style="font-size:16px;font-weight:700;margin-bottom:16px">Hours & contact</h2>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+                  <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Weekday hours</label><input value="{{ cfg.hoursWeekday }}" onInput="{{ setHoursWeekday }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+                  <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Weekend hours</label><input value="{{ cfg.hoursWeekend }}" onInput="{{ setHoursWeekend }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+                  <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Phone</label><input value="{{ cfg.contactPhone }}" onInput="{{ setPhone }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+                  <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Email</label><input value="{{ cfg.contactEmail }}" onInput="{{ setEmail }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+                </div>
+                <label style="font-size:12px;font-weight:600;color:#687180;margin:14px 0 6px;display:block">Address</label>
+                <textarea value="{{ cfg.address }}" onInput="{{ setAddress }}" rows="2" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;resize:vertical"></textarea>
+              </div>
+              <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:24px">
+                <h2 style="font-size:16px;font-weight:700;margin-bottom:14px">Staff passcode</h2>
+                <input value="{{ cfg.staffPass }}" onInput="{{ setStaffPass }}" style="width:100%;max-width:240px;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:16px;font-family:'Space Mono',monospace;font-size:11.5px;color:#1f9d57">✓ All changes saved automatically</div>
+        </sc-if>
+
+      </div>
+    </main>
+  </div>
+</sc-if>
+
+<sc-if value="{{ compOpen }}" hint-placeholder-val="{{ false }}">
+  <div onClick="{{ closeComp }}" style="position:fixed;inset:0;z-index:200;display:flex;align-items:flex-start;justify-content:center;background:rgba(20,23,28,.45);backdrop-filter:blur(4px);padding:40px 20px;overflow:auto">
+    <div onClick="{{ stop }}" style="width:100%;max-width:500px;background:#fff;border-radius:18px;padding:26px;box-shadow:0 30px 80px rgba(20,30,50,.25);position:relative">
+      <button onClick="{{ closeComp }}" style="position:absolute;top:16px;right:16px;cursor:pointer;width:30px;height:30px;border-radius:8px;background:#f3f4f6;border:none;font-size:16px">×</button>
+      <h2 style="font-size:19px;font-weight:700;margin-bottom:16px">{{ compTitle }}</h2>
+      <div style="display:flex;gap:10px;margin-bottom:12px">
+        <input value="{{ comp.firstName }}" onInput="{{ setCompFirst }}" placeholder="First name" style="flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+        <input value="{{ comp.lastName }}" onInput="{{ setCompLast }}" placeholder="Last name" style="flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+      </div>
+      <input value="{{ comp.phone }}" onInput="{{ onCompPhone }}" list="sm-phones" placeholder="Phone — existing customers autofill" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;margin-bottom:14px"/>
+      <datalist id="sm-phones"><sc-for list="{{ phoneList }}" as="p" hint-placeholder-count="2"><option value="{{ p.phone }}">{{ p.label }}</option></sc-for></datalist>
+      <div style="display:flex;gap:10px;margin-bottom:12px">
+        <div style="flex:1"><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Date</label><input type="date" value="{{ comp.dateISO }}" onInput="{{ setCompDate }}" style="width:100%;padding:9px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+        <div style="width:96px"><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Players</label><select value="{{ comp.players }}" onChange="{{ setCompPlayers }}" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:14px">
+        <div style="flex:1"><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Start</label><select value="{{ comp.startSlot }}" onChange="{{ setCompStart }}" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"><sc-for list="{{ compStarts }}" as="s" hint-placeholder-count="6"><option value="{{ s.val }}">{{ s.label }}</option></sc-for></select></div>
+        <div style="flex:1"><label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:5px;display:block">Duration</label><select value="{{ comp.durSlots }}" onChange="{{ setCompDur }}" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"><sc-for list="{{ compDurs }}" as="d" hint-placeholder-count="6"><option value="{{ d.val }}">{{ d.label }}</option></sc-for></select></div>
+      </div>
+      <label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:8px;display:block">Tables</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+        <sc-for list="{{ compTables }}" as="t" hint-placeholder-count="8">
+          <button onClick="{{ t.onClick }}" style="cursor:{{ t.cursor }};font-family:'Space Mono',monospace;font-size:13px;font-weight:700;width:46px;height:42px;border-radius:9px;border:1px solid {{ t.border }};background:{{ t.bg }};color:{{ t.color }}">{{ t.label }}</button>
+        </sc-for>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#f7f8fa;border-radius:11px;margin-bottom:12px">
+        <span style="font-size:13px;color:#687180">{{ compRateLabel }} · {{ compTablesCount }} · base {{ compBaseStr }}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+        <label style="font-size:13px;font-weight:600;color:#1b212b;white-space:nowrap">Final charge (Rs)</label>
+        <input value="{{ comp.finalPrice }}" onInput="{{ setCompFinal }}" type="number" placeholder="{{ compBaseStr }}" style="flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+      </div>
+      <sc-if value="{{ compDiscounted }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-bottom:12px;font-size:12.5px;color:#1f9d57;font-weight:600">Discount applied — charging {{ compFinalStr }} (was {{ compBaseStr }})</div>
+      </sc-if>
+      <sc-if value="{{ compIsEdit }}" hint-placeholder-val="{{ false }}">
+        <label style="font-size:11.5px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Status</label>
+        <select value="{{ comp.status }}" onChange="{{ setCompStatus }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;margin-bottom:16px"><option value="confirmed">Confirmed</option><option value="no-show">No-show</option><option value="cancelled">Cancelled</option></select>
+      </sc-if>
+      <sc-if value="{{ compErr }}" hint-placeholder-val="">
+        <div style="margin-bottom:12px;color:#d8453d;font-size:13px">{{ compErr }}</div>
+      </sc-if>
+      <div style="display:flex;gap:10px">
+        <sc-if value="{{ compIsEdit }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ delComposer }}" style="cursor:pointer;font-weight:600;font-size:13.5px;color:#d8453d;background:#fdeceb;border:1px solid #f6cdca;padding:13px 16px;border-radius:11px">Delete</button>
+        </sc-if>
+        <button onClick="{{ saveComposer }}" style="flex:1;cursor:pointer;font-weight:700;font-size:15px;color:#fff;background:#ff5e1a;border:none;padding:13px;border-radius:11px">Save booking</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ eventOpen }}" hint-placeholder-val="{{ false }}">
+  <div onClick="{{ closeEvent }}" style="position:fixed;inset:0;z-index:200;display:flex;align-items:flex-start;justify-content:center;background:rgba(20,23,28,.45);backdrop-filter:blur(4px);padding:40px 20px;overflow:auto">
+    <div onClick="{{ stop }}" style="width:100%;max-width:460px;background:#fff;border-radius:18px;padding:26px;box-shadow:0 30px 80px rgba(20,30,50,.25);position:relative">
+      <button onClick="{{ closeEvent }}" style="position:absolute;top:16px;right:16px;cursor:pointer;width:30px;height:30px;border-radius:8px;background:#f3f4f6;border:none;font-size:16px">×</button>
+      <h2 style="font-size:18px;font-weight:700;margin-bottom:18px">{{ eventTitle }}</h2>
+      <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Event name</label>
+      <input value="{{ ev.title }}" onInput="{{ setEvTitle }}" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;margin-bottom:14px"/>
+      <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Description</label>
+      <textarea value="{{ ev.desc }}" onInput="{{ setEvDesc }}" rows="2" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;resize:vertical;margin-bottom:14px"></textarea>
+      <div style="display:flex;gap:10px;margin-bottom:14px">
+        <div style="width:80px"><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Day</label><input value="{{ ev.day }}" onInput="{{ setEvDay }}" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+        <div style="width:90px"><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Month</label><input value="{{ ev.month }}" onInput="{{ setEvMonth }}" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+        <div style="flex:1"><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">When</label><input value="{{ ev.time }}" onInput="{{ setEvTime }}" placeholder="FRI · 7PM" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:16px;align-items:flex-end">
+        <div style="flex:1"><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Price / entry</label><input value="{{ ev.price }}" onInput="{{ setEvPrice }}" placeholder="Rs 500 entry" style="width:100%;padding:10px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/></div>
+        <div><label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Colour</label><div style="display:flex;gap:6px"><sc-for list="{{ evColors }}" as="c" hint-placeholder-count="5"><button onClick="{{ c.onClick }}" style="cursor:pointer;width:30px;height:30px;border-radius:8px;background:{{ c.color }};border:2px solid {{ c.ring }}"></button></sc-for></div></div>
+      </div>
+      <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Hold tables (blocks them from booking)</label>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:#97a0ad;width:96px">{{ evTableScope }}</span>
+        <sc-for list="{{ evTableBtns }}" as="t" hint-placeholder-count="8"><button onClick="{{ t.onClick }}" style="cursor:pointer;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;width:34px;height:30px;border-radius:7px;border:1px solid #d7dbe2;background:{{ t.bg }};color:{{ t.color }}">{{ t.label }}</button></sc-for>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:12px">
+        <div style="flex:1"><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">From</label><select value="{{ ev.startMin }}" onChange="{{ setEvStart }}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"><sc-for list="{{ evTimeOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.val }}">{{ o.label }}</option></sc-for></select></div>
+        <div style="flex:1"><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">To</label><select value="{{ ev.endMin }}" onChange="{{ setEvEnd }}" style="width:100%;padding:9px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"><sc-for list="{{ evTimeOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.val }}">{{ o.label }}</option></sc-for></select></div>
+        <div style="width:92px"><label style="font-size:11px;font-weight:600;color:#687180;margin-bottom:4px;display:block">Capacity</label><input value="{{ ev.capacity }}" onInput="{{ setEvCap }}" type="number" placeholder="0 = none" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid #d7dbe2;font-size:13.5px;outline:none"/></div>
+      </div>
+      <label style="font-size:12px;font-weight:600;color:#687180;margin-bottom:6px;display:block">Repeat on days</label>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:#97a0ad;width:96px">{{ evDayScope }}</span>
+        <sc-for list="{{ evDayBtns }}" as="d" hint-placeholder-count="7"><button onClick="{{ d.onClick }}" style="cursor:pointer;font-size:11.5px;font-weight:700;width:34px;height:30px;border-radius:7px;border:1px solid #d7dbe2;background:{{ d.bg }};color:{{ d.color }}">{{ d.label }}</button></sc-for>
+      </div>
+      <label style="display:flex;align-items:center;gap:10px;margin-bottom:20px;cursor:pointer"><input type="checkbox" checked="{{ ev.public }}" onChange="{{ toggleEvPublic }}" style="width:18px;height:18px;accent-color:#ff5e1a"/><span style="font-size:14px;font-weight:600">Open for public registration</span></label>
+      <button onClick="{{ saveEvent }}" style="width:100%;cursor:pointer;font-weight:700;font-size:15px;color:#fff;background:#ff5e1a;border:none;padding:13px;border-radius:11px">Save event</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ custOpen }}" hint-placeholder-val="{{ false }}">
+  <div onClick="{{ closeCust }}" style="position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(20,23,28,.45);backdrop-filter:blur(4px);padding:24px">
+    <div onClick="{{ stop }}" style="width:100%;max-width:400px;background:#fff;border-radius:18px;padding:26px;box-shadow:0 30px 80px rgba(20,30,50,.25);position:relative">
+      <button onClick="{{ closeCust }}" style="position:absolute;top:16px;right:16px;cursor:pointer;width:30px;height:30px;border-radius:8px;background:#f3f4f6;border:none;font-size:16px">×</button>
+      <h2 style="font-size:18px;font-weight:700;margin-bottom:18px">Edit customer</h2>
+      <div style="display:flex;gap:10px;margin-bottom:12px">
+        <input value="{{ cust.firstName }}" onInput="{{ setCustFirst }}" placeholder="First name" style="flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+        <input value="{{ cust.lastName }}" onInput="{{ setCustLast }}" placeholder="Last name" style="flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none"/>
+      </div>
+      <input value="{{ cust.phone }}" onInput="{{ setCustPhone }}" placeholder="Phone" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid #d7dbe2;font-size:14px;outline:none;margin-bottom:20px"/>
+      <button onClick="{{ saveCust }}" style="width:100%;cursor:pointer;font-weight:700;font-size:15px;color:#fff;background:#ff5e1a;border:none;padding:13px;border-radius:11px">Save</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:300;display:flex;align-items:center;gap:10px;background:#14171c;border-radius:11px;padding:12px 20px;box-shadow:0 16px 44px rgba(20,30,50,.3)">
+    <span style="width:8px;height:8px;border-radius:50%;background:{{ toastColor }}"></span>
+    <span style="font-size:14px;font-weight:600;color:#fff">{{ toastMsg }}</span>
+  </div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{}">
+class Component extends DCLogic {
+  state = {
+    authed: false, passInput: '', authErr: '',
+    section: 'dashboard', bkFilter: 'today',
+    config: null, bookings: [], users: [], regs: [], loaded: false, vw: 1200,
+    comp: { open: false, mode: 'new', id: null, firstName: '', lastName: '', phone: '', dateISO: '2026-06-28', startSlot: 18, durSlots: 2, players: 2, tables: [], status: 'confirmed', finalPrice: '', err: '' },
+    eventOpen: false, ev: null, evIsNew: false,
+    custOpen: false, cust: null,
+    blockTable: 1, blockDate: '', blockNote: '',
+    toast: null
+  };
+
+  componentDidMount() {
+    const boot = () => {
+      const SD = window.SmashersData;
+      if (!SD) { this._b = setTimeout(boot, 30); return; }
+      const config = SD.loadConfig();
+      const bookings = SD.read('smashers_bookings', []);
+      const users = SD.read('smashers_users', []);
+      const regs = SD.read('smashers_regs', []);
+      const authed = SD.read('smashers_staff_auth', false) === true;
+      this.setState({ config, bookings, users, regs, authed, loaded: true, vw: window.innerWidth });
+    };
+    boot();
+    this._onResize = () => this.setState({ vw: window.innerWidth });
+    window.addEventListener('resize', this._onResize);
+  }
+  componentWillUnmount() { if (this._onResize) window.removeEventListener('resize', this._onResize); clearTimeout(this._b); }
+
+  SD() { return window.SmashersData; }
+  saveConfig(config) { this.SD().saveConfig(config); this.setState({ config }); }
+  saveBookings(bookings) { this.SD().write('smashers_bookings', bookings); this.setState({ bookings }); }
+  saveUsers(users) { this.SD().write('smashers_users', users); this.setState({ users }); }
+  toast(msg, color) { this.setState({ toast: { msg, color: color || '#c6ff00' } }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: null }), 2800); }
+
+  login() {
+    const cfg = this.state.config || this.SD().DEFAULT_CONFIG;
+    if (this.state.passInput === cfg.staffPass) { this.SD().write('smashers_staff_auth', true); this.setState({ authed: true, passInput: '', authErr: '' }); }
+    else this.setState({ authErr: 'Incorrect passcode.' });
+  }
+  signOut() { this.SD().write('smashers_staff_auth', false); this.setState({ authed: false }); }
+
+  cfgSet(key) { return (e) => { const v = e && e.target ? e.target.value : e; const c = this.SD().clone(this.state.config); c[key] = v; this.saveConfig(c); }; }
+  priceSet(key) { return (e) => { const v = parseInt(e.target.value, 10) || 0; const c = this.SD().clone(this.state.config); c.pricing[key] = v; this.saveConfig(c); }; }
+  addRule() { const c = this.SD().clone(this.state.config); c.pricing.rules.push({ id: 'pr' + Date.now(), label: 'New price window', from: 1020, to: 1500, price: 800, tables: [], days: [] }); this.saveConfig(c); this.toast('Price window added', '#ff7a33'); }
+  delRule(id) { const c = this.SD().clone(this.state.config); c.pricing.rules = c.pricing.rules.filter(r => r.id !== id); this.saveConfig(c); }
+  ruleSet(id, key, num) { return (e) => { const v = num ? (parseInt(e.target.value, 10) || 0) : (e && e.target ? e.target.value : e); const c = this.SD().clone(this.state.config); const r = c.pricing.rules.find(x => x.id === id); if (r) r[key] = v; this.saveConfig(c); }; }
+  ruleToggleTable(id, t) { const c = this.SD().clone(this.state.config); const r = c.pricing.rules.find(x => x.id === id); if (r) { const i = r.tables.indexOf(t); if (i >= 0) r.tables.splice(i, 1); else r.tables.push(t); } this.saveConfig(c); }
+  ruleToggleDay(id, d) { const c = this.SD().clone(this.state.config); const r = c.pricing.rules.find(x => x.id === id); if (r) { const i = r.days.indexOf(d); if (i >= 0) r.days.splice(i, 1); else r.days.push(d); } this.saveConfig(c); }
+  tablesStep(d) { const c = this.SD().clone(this.state.config); c.tables = Math.max(1, Math.min(16, c.tables + d)); this.saveConfig(c); }
+
+  // bookings
+  setStatus(id, status) { const by = 'admin'; const bookings = this.state.bookings.map(b => b.id === id ? { ...b, status, cancelledBy: status === 'cancelled' ? by : b.cancelledBy } : b); this.saveBookings(bookings); this.toast(status === 'cancelled' ? 'Booking cancelled' : status === 'no-show' ? 'Marked no-show' : 'Booking restored', status === 'confirmed' ? '#15c46a' : '#ff7a33'); }
+  openComposer(mode, b) {
+    const cfg = this.state.config;
+    if (mode === 'edit' && b) {
+      const startSlot = Math.round((b.startMin - cfg.openFrom * 60) / 30);
+      const durSlots = Math.round((b.endMin - b.startMin) / 30);
+      this.setState({ comp: { open: true, mode: 'edit', id: b.id, firstName: b.firstName, lastName: b.lastName, phone: b.phone, dateISO: b.dateISO, startSlot, durSlots, players: b.players, tables: [...(b.tables || [b.table])], status: b.status, finalPrice: String(b.total), err: '' } });
+    } else {
+      this.setState({ comp: { open: true, mode: 'new', id: null, firstName: '', lastName: '', phone: '', dateISO: '2026-06-28', startSlot: 18, durSlots: 2, players: 2, tables: [], status: 'confirmed', finalPrice: '', err: '' } });
+    }
+  }
+  compSet(key, num) { return (e) => { const v = num ? parseInt(e.target.value, 10) : (e && e.target ? e.target.value : e); this.setState(s => ({ comp: { ...s.comp, [key]: v, err: '' } })); }; }
+  compPhone(e) { const phone = e.target.value; const u = this.state.users.find(x => x.phone === phone.trim()); this.setState(s => ({ comp: { ...s.comp, phone, firstName: u ? u.firstName : s.comp.firstName, lastName: u ? u.lastName : s.comp.lastName, err: '' } })); }
+  compToggleTable(t) { this.setState(s => { const has = s.comp.tables.includes(t); return { comp: { ...s.comp, tables: has ? s.comp.tables.filter(x => x !== t) : [...s.comp.tables, t], err: '' } }; }); }
+  _compBase() { const c = this.state.comp, cfg = this.state.config; const startMin = cfg.openFrom * 60 + c.startSlot * 30; const dow = new Date(c.dateISO + 'T00:00:00').getDay(); return this.SD().computeTotal(cfg, c.tables, startMin, c.durSlots, dow); }
+  saveComposer() {
+    const c = this.state.comp, cfg = this.state.config;
+    if (!c.firstName.trim() || !c.phone.trim()) { this.setState(s => ({ comp: { ...s.comp, err: 'Enter a name and phone number.' } })); return; }
+    if (!c.tables.length) { this.setState(s => ({ comp: { ...s.comp, err: 'Pick at least one table.' } })); return; }
+    const startMin = cfg.openFrom * 60 + c.startSlot * 30, endMin = startMin + c.durSlots * 30;
+    const clash = c.tables.filter(t => this._occupied(t, c.dateISO, startMin, endMin, c.id));
+    if (clash.length) { this.setState(s => ({ comp: { ...s.comp, err: 'Table ' + clash.map(t => (t < 10 ? '0' : '') + t).join(', ') + ' is busy then.' } })); return; }
+    const tm = c.durSlots * 30, dh = Math.floor(tm / 60), dm = tm % 60;
+    const durLabel = ((dh ? dh + ' hr' : '') + (dh && dm ? ' ' : '') + (dm ? dm + ' min' : '')) || '0 min';
+    const base = this._compBase();
+    const total = (c.finalPrice !== '' && !isNaN(parseInt(c.finalPrice, 10))) ? parseInt(c.finalPrice, 10) : base;
+    const tables = [...c.tables].sort((a, b) => a - b);
+    if (c.mode === 'edit') {
+      const bookings = this.state.bookings.map(b => b.id === c.id ? { ...b, firstName: c.firstName.trim(), lastName: c.lastName.trim(), phone: c.phone.trim(), tables, dateISO: c.dateISO, startMin, endMin, durLabel, players: c.players, status: c.status, total, baseTotal: base } : b);
+      this.saveBookings(bookings); this.toast('Booking updated');
+    } else {
+      if (!this.state.users.some(u => u.phone === c.phone.trim())) this.saveUsers([...this.state.users, { firstName: c.firstName.trim(), lastName: c.lastName.trim(), phone: c.phone.trim(), password: null, walkIn: true }]);
+      const booking = { id: 'b' + Date.now(), phone: c.phone.trim(), firstName: c.firstName.trim(), lastName: c.lastName.trim(), tables, dateISO: c.dateISO, startMin, endMin, durLabel, players: c.players, total, baseTotal: base, status: 'confirmed', source: 'walk-in', createdAt: '2026-06-28' };
+      this.saveBookings([...this.state.bookings, booking]); this.toast('Booking created');
+    }
+    this.setState(s => ({ comp: { ...s.comp, open: false } }));
+  }
+  delComposer() { const id = this.state.comp.id; this.saveBookings(this.state.bookings.filter(b => b.id !== id)); this.setState(s => ({ comp: { ...s.comp, open: false } })); this.toast('Booking deleted', '#ff7a6b'); }
+
+  // events
+  newEvent() { this.setState({ eventOpen: true, evIsNew: true, ev: { id: 'e' + Date.now(), title: '', desc: '', day: '01', month: 'JUL', color: '#ff5e1a', time: '', price: '', public: true, capacity: 0, tables: [], startMin: 1080, endMin: 1200, days: [], dateISO: null } }); }
+  openEvent(e) { this.setState({ eventOpen: true, evIsNew: false, ev: Object.assign({ capacity: 0, tables: [], startMin: 1080, endMin: 1200, days: [], dateISO: null }, this.SD().clone(e)) }); }
+  evSet(key, num) { return (e) => { const v = num ? (parseInt(e.target.value, 10) || 0) : (e && e.target ? e.target.value : e); this.setState(s => ({ ev: { ...s.ev, [key]: v } })); }; }
+  evToggleTable(t) { this.setState(s => { const tb = s.ev.tables || []; const i = tb.indexOf(t); return { ev: { ...s.ev, tables: i >= 0 ? tb.filter(x => x !== t) : [...tb, t] } }; }); }
+  evToggleDay(d) { this.setState(s => { const db = s.ev.days || []; const i = db.indexOf(d); return { ev: { ...s.ev, days: i >= 0 ? db.filter(x => x !== d) : [...db, d] } }; }); }
+  saveEvent() { const ev = this.state.ev; if (!ev.title.trim()) { this.toast('Add an event name', '#ff7a6b'); return; } const c = this.SD().clone(this.state.config); const i = c.events.findIndex(x => x.id === ev.id); if (i >= 0) c.events[i] = ev; else c.events.push(ev); this.saveConfig(c); this.setState({ eventOpen: false }); this.toast('Event saved'); }
+  deleteEvent(id) { const c = this.SD().clone(this.state.config); c.events = c.events.filter(e => e.id !== id); this.saveConfig(c); this.toast('Event deleted', '#ff7a6b'); }
+  togglePublic(id) { const c = this.SD().clone(this.state.config); const e = c.events.find(x => x.id === id); if (e) e.public = !e.public; this.saveConfig(c); }
+
+  // customers
+  openCust(u) { this.setState({ custOpen: true, cust: this.SD().clone(u) }); }
+  custSet(key) { return (e) => { const v = e.target.value; this.setState(s => ({ cust: { ...s.cust, [key]: v } })); }; }
+  saveCust() { const cu = this.state.cust; const users = this.state.users.map(u => u.phone === cu._orig ? { firstName: cu.firstName, lastName: cu.lastName, phone: cu.phone, password: u.password } : u); this.saveUsers(users); this.setState({ custOpen: false }); this.toast('Customer updated'); }
+
+  // maintenance
+  addBlock() { const c = this.SD().clone(this.state.config); c.maintenance.push({ id: 'm' + Date.now(), table: parseInt(this.state.blockTable, 10), dateISO: this.state.blockDate || null, note: this.state.blockNote || 'Maintenance' }); this.saveConfig(c); this.setState({ blockNote: '' }); this.toast('Table blocked', '#ff7a33'); }
+  removeBlock(id) { const c = this.SD().clone(this.state.config); c.maintenance = c.maintenance.filter(m => m.id !== id); this.saveConfig(c); }
+
+  _baseDate() { return new Date(2026, 5, 27); }
+  _occupied(table, dateISO, startMin, endMin, exceptId) {
+    const cfg = this.state.config;
+    if (!cfg) return false;
+    const maint = (cfg.maintenance || []).some(m => m.table === table && (!m.dateISO || m.dateISO === dateISO));
+    if (maint) return true;
+    return this.state.bookings.some(b => b.status === 'confirmed' && b.id !== exceptId && b.dateISO === dateISO && (b.tables || [b.table]).includes(table) && startMin < b.endMin && endMin > b.startMin);
+  }
+
+  renderVals() {
+    const SD = window.SmashersData;
+    const cfg = this.state.config || (SD ? SD.DEFAULT_CONFIG : { pricing: {}, social: {}, events: [], maintenance: [], tables: 8, openFrom: 9, openTo: 25 });
+    const money = SD ? SD.money : (n) => 'Rs ' + n;
+    const hourLabel = SD ? SD.hourLabel : (h) => h + ':00';
+    const fmt = (min) => { const h24 = Math.floor(min / 60) % 24, m = min % 60; const ap = h24 >= 12 ? 'PM' : 'AM'; let h = h24 % 12; if (h === 0) h = 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; };
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const isoLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; };
+    const TODAY = '2026-06-27';
+    const vw = this.state.vw || 1200;
+    const mobile = vw < 860;
+    const tablesN = cfg.tables;
+
+    const tbls = (b) => b.tables || [b.table];
+    const tlabel = (arr) => arr.length === 1 ? 'Table ' + (arr[0] < 10 ? '0' : '') + arr[0] : 'Tables ' + arr.map(t => (t < 10 ? '0' : '') + t).join(', ');
+    const badge = (st) => st === 'cancelled' ? { bg: '#fdeceb', color: '#d8453d', label: 'Cancelled' } : st === 'no-show' ? { bg: '#fbf2dc', color: '#c98a00', label: 'No-show' } : { bg: '#e7f6ee', color: '#1f9d57', label: 'Confirmed' };
+
+    // dashboard
+    const todayB = this.state.bookings.filter(b => b.dateISO === TODAY);
+    const todayConf = todayB.filter(b => b.status === 'confirmed');
+    const revenueToday = todayConf.reduce((s, b) => s + b.total, 0);
+    const weekStart = '2026-06-21';
+    const revenueWeek = this.state.bookings.filter(b => b.status === 'confirmed' && b.dateISO >= weekStart && b.dateISO <= TODAY).reduce((s, b) => s + b.total, 0);
+    const playersToday = todayConf.reduce((s, b) => s + b.players, 0);
+    const blockedToday = (cfg.maintenance || []).filter(m => !m.dateISO || m.dateISO === TODAY).length;
+    const todaySchedule = [...todayB].sort((a, b) => a.startMin - b.startMin).map(b => { const bd = badge(b.status); return { start: fmt(b.startMin), who: b.firstName + ' ' + b.lastName, tables: tlabel(tbls(b)), dur: b.durLabel, players: b.players, statusLabel: bd.label, badgeBg: bd.bg, badgeColor: bd.color, dim: b.status === 'cancelled' ? '0.5' : '1' }; });
+
+    const evDash = cfg.events.map(e => ({ title: e.title, time: e.time, color: e.color, pubLabel: e.public ? 'PUBLIC' : 'PRIVATE', pubBg: e.public ? '#e7f6ee' : '#eef0f3', pubColor: e.public ? '#1f9d57' : '#687180' }));
+
+    // bookings filtered
+    const flt = this.state.bkFilter;
+    let list = [...this.state.bookings];
+    if (flt === 'today') list = list.filter(b => b.dateISO === TODAY);
+    else if (flt === 'upcoming') list = list.filter(b => b.dateISO >= TODAY);
+    else if (flt === 'past') list = list.filter(b => b.dateISO < TODAY);
+    list.sort((a, b) => (b.dateISO + b.startMin).localeCompare(a.dateISO + a.startMin) || b.startMin - a.startMin);
+    const bookingsView = list.map(b => { const bd = badge(b.status); return {
+      who: b.firstName + ' ' + b.lastName, phone: b.phone, tables: tlabel(tbls(b)), date: isoLabel(b.dateISO),
+      start: fmt(b.startMin), end: fmt(b.endMin), dur: b.durLabel, players: b.players, total: money(b.total),
+      statusLabel: bd.label, badgeBg: bd.bg, badgeColor: bd.color, dim: b.status === 'cancelled' ? '0.55' : '1',
+      active: b.status === 'confirmed', cancelledFlag: b.status === 'cancelled',
+      onEdit: () => this.openComposer('edit', b), onCancel: () => this.setStatus(b.id, 'cancelled'), onNoShow: () => this.setStatus(b.id, 'no-show'), onRestore: () => this.setStatus(b.id, 'confirmed')
+    }; });
+    const mkFilter = (key, label) => ({ label, onClick: () => this.setState({ bkFilter: key }), bg: flt === key ? '#14171c' : '#fff', color: flt === key ? '#fff' : '#1b212b', border: flt === key ? '#14171c' : '#d7dbe2' });
+    const filters = [mkFilter('today', 'Today'), mkFilter('upcoming', 'Upcoming'), mkFilter('past', 'Past'), mkFilter('all', 'All')];
+
+    // events manage
+    const regCount = {}; this.state.regs.forEach(r => { if (r.status !== 'cancelled') regCount[r.eventName] = (regCount[r.eventName] || 0) + 1; });
+    const eventsManage = cfg.events.map(e => { const joined = regCount[e.title] || 0; return { ...e, pubLabel: e.public ? 'Public registration' : 'Private', pubBg: e.public ? '#e7f6ee' : '#eef0f3', pubColor: e.public ? '#1f9d57' : '#687180', pubBorder: e.public ? '#bfe6cf' : '#dfe3e9', capLabel: e.capacity ? joined + ' / ' + e.capacity + ' joined' : (e.public ? joined + ' joined · no cap' : 'Not public'), schedLabel: (e.tables && e.tables.length) ? ((e.tables.length >= tablesN ? 'All tables' : e.tables.length + ' tables') + ' · ' + (SD ? SD.minLabel(e.startMin) + '–' + SD.minLabel(e.endMin) : '')) : 'No table hold', onEdit: () => this.openEvent(e), onDelete: () => this.deleteEvent(e.id), onToggle: () => this.togglePublic(e.id) }; });
+
+    // customers
+    const spendByPhone = {}; const visitsByPhone = {};
+    this.state.bookings.forEach(b => { if (b.status !== 'cancelled') { spendByPhone[b.phone] = (spendByPhone[b.phone] || 0) + b.total; visitsByPhone[b.phone] = (visitsByPhone[b.phone] || 0) + 1; } });
+    const customersView = this.state.users.map(u => ({
+      name: u.firstName + ' ' + u.lastName, phone: u.phone,
+      initials: ((u.firstName || ' ')[0] + (u.lastName || ' ')[0]).toUpperCase(),
+      spend: money(spendByPhone[u.phone] || 0), visits: visitsByPhone[u.phone] || 0,
+      tag: u.walkIn ? 'Walk-in' : 'Member', tagColor: u.walkIn ? '#687180' : '#2f6fdb', tagBg: u.walkIn ? '#eef0f3' : '#e7eefb',
+      onEdit: () => this.openCust({ ...u, _orig: u.phone })
+    }));
+
+    // maintenance list
+    const maintList = (cfg.maintenance || []).map(m => ({ tableLabel: (m.table < 10 ? '0' : '') + m.table, when: m.dateISO ? isoLabel(m.dateISO) : 'Every day', note: m.note, onRemove: () => this.removeBlock(m.id) }));
+    const tableOptions = Array.from({ length: tablesN }, (_, i) => ({ val: i + 1, label: 'Table ' + (i + 1 < 10 ? '0' : '') + (i + 1) }));
+
+    // booking composer derived
+    const c = this.state.comp;
+    const slotCount = (cfg.openTo - cfg.openFrom) * 2;
+    const compStarts = Array.from({ length: slotCount }, (_, i) => ({ val: i, label: fmt(cfg.openFrom * 60 + i * 30) }));
+    const compDurs = Array.from({ length: slotCount }, (_, i) => { const tm = (i + 1) * 30, dh = Math.floor(tm / 60), dm = tm % 60; return { val: i + 1, label: ((dh ? dh + ' hr' : '') + (dh && dm ? ' ' : '') + (dm ? dm + ' min' : '')) }; });
+    const cStartMin = cfg.openFrom * 60 + c.startSlot * 30, cEndMin = cStartMin + c.durSlots * 30;
+    const cDow = new Date(c.dateISO + 'T00:00:00').getDay();
+    const compTables = Array.from({ length: tablesN }, (_, k) => { const t = k + 1; const occ = this._occupied(t, c.dateISO, cStartMin, cEndMin, c.id); const sel = c.tables.includes(t); return { label: (t < 10 ? '0' : '') + t, cursor: occ ? 'not-allowed' : 'pointer', bg: sel ? '#ff5e1a' : occ ? '#f0f1f3' : '#fff', color: sel ? '#fff' : occ ? '#c0c5cd' : '#1b212b', border: sel ? '#ff5e1a' : '#d7dbe2', onClick: occ ? (() => {}) : (() => this.compToggleTable(t)) }; });
+    const compBase = SD.computeTotal(cfg, c.tables, cStartMin, c.durSlots, cDow);
+    const cStartRate = SD.rateAt(cfg, c.tables[0] || 1, cStartMin, cDow);
+    const DOWS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+    const timeOpts = Array.from({ length: slotCount + 1 }, (_, i) => ({ val: cfg.openFrom * 60 + i * 30, label: SD.minLabel(cfg.openFrom * 60 + i * 30) }));
+    const rulesView = (cfg.pricing.rules || []).map(r => ({
+      id: r.id, label: r.label, price: r.price, from: r.from, to: r.to, timeOpts,
+      setLabel: this.ruleSet(r.id, 'label'), setPrice: this.ruleSet(r.id, 'price', true), setFrom: this.ruleSet(r.id, 'from', true), setTo: this.ruleSet(r.id, 'to', true), onDelete: () => this.delRule(r.id),
+      tableScope: r.tables.length === 0 ? 'all tables' : r.tables.length + ' selected',
+      tableBtns: Array.from({ length: tablesN }, (_, k) => { const t = k + 1; const on = r.tables.indexOf(t) >= 0; return { label: (t < 10 ? '0' : '') + t, bg: on ? '#14171c' : '#fff', color: on ? '#fff' : '#687180', onClick: () => this.ruleToggleTable(r.id, t) }; }),
+      dayScope: r.days.length === 0 ? 'every day' : r.days.length + ' days',
+      dayBtns: DOWS.map((d, i) => { const on = r.days.indexOf(i) >= 0; return { label: d, bg: on ? '#ff5e1a' : '#fff', color: on ? '#fff' : '#687180', onClick: () => this.ruleToggleDay(r.id, i) }; })
+    }));
+    const compFinalNum = (c.finalPrice !== '' && !isNaN(parseInt(c.finalPrice, 10))) ? parseInt(c.finalPrice, 10) : compBase;
+    const phoneList = this.state.users.map(u => ({ phone: u.phone, label: u.phone + ' — ' + u.firstName + ' ' + u.lastName }));
+
+    // nav
+    const sec = this.state.section;
+    const nb = (k) => sec === k ? '#ff5e1a' : 'transparent';
+    const nf = (k) => sec === k ? '#fff' : '#c7ccd4';
+    const go = (k) => () => this.setState({ section: k });
+    const titleMap = { dashboard: 'Dashboard', bookings: 'Bookings', events: 'Events', customers: 'Customers', rates: 'Rates & pricing', tables: 'Tables & maintenance', settings: 'Settings' };
+
+    const ev = this.state.ev || {};
+    const evTableBtns = Array.from({ length: tablesN }, (_, k) => { const t = k + 1; const on = (ev.tables || []).indexOf(t) >= 0; return { label: (t < 10 ? '0' : '') + t, bg: on ? '#14171c' : '#fff', color: on ? '#fff' : '#687180', onClick: () => this.evToggleTable(t) }; });
+    const evDayBtns = DOWS.map((d, i) => { const on = (ev.days || []).indexOf(i) >= 0; return { label: d, bg: on ? '#ff5e1a' : '#fff', color: on ? '#fff' : '#687180', onClick: () => this.evToggleDay(i) }; });
+    const evColors = ['#ff5e1a','#2f6fdb','#7b2ff7','#0f9d58','#e0a400'].map(c => ({ color: c, ring: ev.color === c ? '#14171c' : 'transparent', onClick: () => this.setState(s => ({ ev: { ...s.ev, color: c } })) }));
+
+    return {
+      needLogin: !this.state.authed, authed: this.state.authed,
+      passInput: this.state.passInput, setPass: (e) => this.setState({ passInput: e.target.value }), authErr: this.state.authErr, login: () => this.login(),
+      signOut: () => this.signOut(), stop: (e) => e.stopPropagation(),
+      todayLabel: 'SAT 27 JUN 2026', sectionTitle: titleMap[sec],
+      openWalk: () => this.openComposer('new'),
+      goDashboard: go('dashboard'), goBookings: go('bookings'), goEvents: go('events'), goCustomers: go('customers'), goRates: go('rates'), goTables: go('tables'), goSettings: go('settings'),
+      navDashBg: nb('dashboard'), navDashFg: nf('dashboard'), navBkBg: nb('bookings'), navBkFg: nf('bookings'), navEvBg: nb('events'), navEvFg: nf('events'), navCustBg: nb('customers'), navCustFg: nf('customers'), navRatesBg: nb('rates'), navRatesFg: nf('rates'), navTablesBg: nb('tables'), navTablesFg: nf('tables'), navSetBg: nb('settings'), navSetFg: nf('settings'),
+      isDash: sec === 'dashboard', isBookings: sec === 'bookings', isEvents: sec === 'events', isCustomers: sec === 'customers', isRates: sec === 'rates', isTables: sec === 'tables', isSettings: sec === 'settings',
+      // responsive
+      shellDir: mobile ? 'column' : 'row', navDir: mobile ? 'row' : 'column', sidebarW: mobile ? '100%' : '224px',
+      sidebarExtra: mobile ? 'overflow:hidden' : 'position:sticky;top:0;height:100vh',
+      navScroll: mobile ? 'overflow-x:auto;' : '', signOutHide: mobile ? 'display:none' : '',
+      statCols: vw < 640 ? '1fr 1fr' : 'repeat(4,1fr)', dashCols: vw < 920 ? '1fr' : '1fr 1fr', cardCols: vw < 720 ? '1fr' : (vw < 1100 ? '1fr 1fr' : 'repeat(3,1fr)'),
+      // dashboard
+      statBookings: todayB.length, statRevenue: money(revenueToday), statRevenueWeek: money(revenueWeek), statPlayers: playersToday, statTables: tablesN - blockedToday, statBlocked: blockedToday ? blockedToday + ' blocked' : 'all available',
+      todaySchedule, noToday: todayB.length === 0, eventsView: evDash,
+      // bookings
+      filters, bookingsView, noBookings: bookingsView.length === 0,
+      // events
+      eventsManage, newEvent: () => this.newEvent(),
+      // customers
+      customersView, noCustomers: customersView.length === 0,
+      // rates
+      cfg, setDefaultRate: this.priceSet('defaultRate'), setMembership: this.priceSet('membership'), setCoaching: this.priceSet('coaching'),
+      rulesView, addRule: () => this.addRule(), peakFromLabel: hourLabel(cfg.pricing.peakFrom),
+      // tables
+      tablesUp: () => this.tablesStep(1), tablesDown: () => this.tablesStep(-1),
+      tableOptions, blockTable: this.state.blockTable, setBlockTable: (e) => this.setState({ blockTable: e.target.value }),
+      blockDate: this.state.blockDate, setBlockDate: (e) => this.setState({ blockDate: e.target.value }),
+      blockNote: this.state.blockNote, setBlockNote: (e) => this.setState({ blockNote: e.target.value }),
+      addBlock: () => this.addBlock(), maintList, noMaint: maintList.length === 0,
+      // settings
+      setHeroEyebrow: this.cfgSet('heroEyebrow'), setHeroSub: this.cfgSet('heroSub'), setFooterBlurb: this.cfgSet('footerBlurb'),
+      setHoursWeekday: this.cfgSet('hoursWeekday'), setHoursWeekend: this.cfgSet('hoursWeekend'),
+      setPhone: this.cfgSet('contactPhone'), setEmail: this.cfgSet('contactEmail'), setAddress: this.cfgSet('address'), setStaffPass: this.cfgSet('staffPass'),
+      // booking composer
+      compOpen: c.open, compIsEdit: c.mode === 'edit', compTitle: c.mode === 'edit' ? 'Edit booking' : 'New booking',
+      closeComp: () => this.setState(s => ({ comp: { ...s.comp, open: false } })), comp: c, compErr: c.err,
+      setCompFirst: this.compSet('firstName'), setCompLast: this.compSet('lastName'), onCompPhone: (e) => this.compPhone(e),
+      setCompDate: this.compSet('dateISO'), setCompStart: this.compSet('startSlot', true), setCompDur: this.compSet('durSlots', true), setCompPlayers: this.compSet('players', true), setCompStatus: this.compSet('status'), setCompFinal: this.compSet('finalPrice'),
+      compStarts, compDurs, compTables, phoneList,
+      compBaseStr: money(compBase), compRateLabel: 'Rs ' + cStartRate + '/hr at start', compTablesCount: c.tables.length + (c.tables.length === 1 ? ' table' : ' tables'),
+      compDiscounted: compFinalNum < compBase, compFinalStr: money(compFinalNum),
+      saveComposer: () => this.saveComposer(), delComposer: () => this.delComposer(),
+      // event modal
+      eventOpen: this.state.eventOpen, closeEvent: () => this.setState({ eventOpen: false }), ev, eventTitle: this.state.evIsNew ? 'New event' : 'Edit event',
+      setEvTitle: this.evSet('title'), setEvDesc: this.evSet('desc'), setEvDay: this.evSet('day'), setEvMonth: this.evSet('month'), setEvTime: this.evSet('time'), setEvPrice: this.evSet('price'),
+      setEvStart: this.evSet('startMin', true), setEvEnd: this.evSet('endMin', true), setEvCap: this.evSet('capacity', true),
+      evTableBtns, evDayBtns, evTimeOpts: timeOpts,
+      evTableScope: (ev.tables && ev.tables.length) ? (ev.tables.length + ' selected') : 'no tables held',
+      evDayScope: (ev.days && ev.days.length) ? (ev.days.length + ' days') : 'every day',
+      toggleEvPublic: () => this.setState(s => ({ ev: { ...s.ev, public: !s.ev.public } })), evColors, saveEvent: () => this.saveEvent(),
+      // customer modal
+      custOpen: this.state.custOpen, closeCust: () => this.setState({ custOpen: false }), cust: this.state.cust || {},
+      setCustFirst: this.custSet('firstName'), setCustLast: this.custSet('lastName'), setCustPhone: this.custSet('phone'), saveCust: () => this.saveCust(),
+      // toast
+      toast: !!this.state.toast, toastMsg: this.state.toast ? this.state.toast.msg : '', toastColor: this.state.toast ? this.state.toast.color : '#c6ff00'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -70,11 +70,25 @@ staff). Storybook or a `/kitchen-sink` route to verify each primitive.
 > `sm-rise`) + reduced-motion guard in `globals.css`. Verify at **`/kitchen-sink`**
 > (renders every primitive in both themes; dev-only, not a product surface).
 
-## Phase 4 — Customer site
+## Phase 4 — Customer site ✅ done
 Build sections in order: shell → Hero/Marquee/Rates → **Booking** (grid +
 summary, the hardest) → Events → Footer → the three modals. Wire to hooks.
 - ✅ *Gate:* a guest and a logged-in user can complete the full booking + event
   registration flows; "my bookings" cancel works.
+
+> **Built** (3 checkpoints): (1) shell + static sections — `SiteNav`, `Hero`,
+> `Marquee`, `RatesSection`, `CTABand`, `SiteFooter`, `NoiseOverlay`, theme
+> system. (2) live booking — pure `lib/grid` view-model + `useBookingDraft`,
+> `DayPicker`/`EventsTodayStrip`/`TimeControls`/`BookingGrid`/`BookingSummary`
+> under `BookingSection`. (3) `lib/events` view-model + `EventsSection`/`EventCard`
+> and the three modals (`ModalShell` + `AuthModal`/`BookingModal`/`AccountModal`),
+> wired to `useLogin`/`useRegister`/`useCreateBooking`/`useUpdateBooking`/
+> `useCreateRegistration`/`useLogout`. **Decisions:** registrations link by
+> **`event.id`** (obs #2 resolved — `Registration.eventName` holds the id, titles
+> resolved from config); the booking success block reads a **confirm-time
+> snapshot**, not the live summary, so it doesn't inherit the design's
+> reset-selection message bug. Verified across desktop + 4 device viewports with
+> scripted interaction flows; clean console.
 
 ## Phase 5 — Staff portal
 Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Events
@@ -91,8 +105,9 @@ Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Even
 
 ## Phase 7 — Backend handoff (later)
 When the API is designed: implement `restAdapter`, move credential handling and
-authz server-side, replace the passcode gate with real staff auth, switch event
-registrations to link by **id**, and add realtime for cross-surface sync.
+authz server-side, replace the passcode gate with real staff auth, and add
+realtime for cross-surface sync. (Event registrations already link by **id** in
+the port — see Phase 4.)
 
 ## Decisions
 - Styling: **Tailwind v4** — ✅ confirmed.

@@ -16,6 +16,9 @@ about. None are blockers; several are easy wins. Grouped by severity.
 2. **Event registrations link by title, not id.** `regs[].eventName` matches
    `event.title`. Renaming an event silently orphans its registrations and breaks
    capacity counts. → Link by `event.id` in the port.
+   ✅ **Resolved (Phase 4):** the customer surface stores `event.id` in
+   `Registration.eventName`; capacity counts key on id and the account modal
+   resolves display titles from config. Staff portal (Phase 5) must do the same.
 
 3. **Plaintext credentials.** `user.password` and `config.staffPass` are stored
    in plaintext in `localStorage`. Acceptable for a design prototype only.
@@ -66,6 +69,13 @@ about. None are blockers; several are easy wins. Grouped by severity.
 12. **`baseTotal` only set by staff-created/edited bookings.** Customer-created
     bookings store `total` but not `baseTotal`. → Normalize (always record both)
     so discount reporting is consistent.
+
+13. **Confirmation message re-reads live state.** The design's booking success
+    text (`confirmMsg`) is computed from the *current* selection, which has reset
+    by the time it shows (the just-booked table is now occupied → "Select tables
+    booked for…", Rs 0). ✅ The port snapshots the booking at confirm time and
+    renders the success block from that snapshot. Apply the same pattern to the
+    staff `BookingComposer` confirm (Phase 5).
 
 ## Open product questions (surfaced, not decided)
 - Should guests really be able to book without an account? (Design allows it.)

@@ -32,6 +32,17 @@
   --radius-pill: 7px;
 }
 
+/*
+  Short-name aliases for the shared brand accents. `@theme` exposes these as
+  `--color-orange` etc.; components reference the ergonomic `var(--orange)` form,
+  so alias them once here (single source of truth stays the `@theme` block).
+*/
+:root {
+  --orange: var(--color-orange);
+  --orange-2: var(--color-orange-2);
+  --acid: var(--color-acid);
+}
+
 /* Customer — dark/energetic */
 .theme-customer {
   --bg: #0a0a0c;
@@ -100,6 +111,27 @@ body {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* The bouncing ball (hero + CTA band). */
+@keyframes sm-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-26px) scale(1.04);
+  }
+}
+
+/* Faint streak sweeping past the hero ball. */
+@keyframes sm-streak {
+  from {
+    transform: translateX(-120%) rotate(-18deg);
+  }
+  to {
+    transform: translateX(220%) rotate(-18deg);
   }
 }
 

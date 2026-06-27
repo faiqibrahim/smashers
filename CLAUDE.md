@@ -51,6 +51,32 @@ Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:
   (light dashboard). Component inventory in
   [`docs/09-components.md`](./docs/09-components.md).
 
+## Visual verification (mandatory after any UI/design change)
+Passing `test` + `typecheck` + `build` does **not** prove a screen looks right —
+they miss broken styling, undefined CSS vars, distorted images, and hydration
+mismatches. So after **any** change that affects rendered output:
+1. **Capture and actually look at screenshots** — both **desktop** and **mobile**.
+   Don't just confirm HTTP 200; open the images and evaluate layout, color,
+   spacing, and fidelity to [`design-reference/`](./design-reference/).
+2. **Desktop**: `1440×900` (also sanity-check a narrow `≤820` for the nav
+   collapse). **Mobile**: emulate these real devices (logical CSS px):
+
+   | Device | Viewport | DPR |
+   |---|---|---|
+   | iPhone 16 | `393×852` | 3 |
+   | iPhone 17 Pro Max | `440×956` | 3 |
+   | Samsung Galaxy S25 | `360×800` | 3 |
+   | Samsung Galaxy S25 Ultra | `412×883` | 3.5 |
+
+3. **Tooling**: Playwright + system Chrome is available —
+   `npx playwright screenshot --channel=chrome --viewport-size=W,H --full-page
+   --wait-for-timeout=1200 http://localhost:3000/ out.png` (or `--device="iPhone
+   15 Pro"` for registry presets). Also scan the dev-server log for `[browser]`
+   **hydration / console warnings** — a clean console is part of "done".
+4. **Delegate to a sub-agent** (Task tool) to capture + evaluate + report back a
+   short text findings list. Screenshots cost a lot of context tokens; keep them
+   out of the main thread and only surface the conclusions here.
+
 ## Domain quick-reference
 - Times = **day-minutes from midnight** (1020 = 17:00); booking grid is 30-min
   slots from `config.openFrom` to `config.openTo` (can exceed 24, e.g. 25 = 1 AM).

@@ -6,10 +6,23 @@ import {
   useContext,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+
+/**
+ * `false` on the server and during hydration, then `true` — so portal content
+ * (which only exists in the browser) never causes a hydration mismatch.
+ */
+function useIsMounted(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
 
 export type ToastIntent = "success" | "warn" | "error" | "info";
 
@@ -37,6 +50,7 @@ const intentStyles: Record<ToastIntent, string> = {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const mounted = useIsMounted();
 
   const toast = useCallback((message: string, intent: ToastIntent = "success") => {
     const id = nextId.current++;
@@ -49,7 +63,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      {typeof document !== "undefined" &&
+      {mounted &&
         createPortal(
           <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2">
             {toasts.map((t) => (

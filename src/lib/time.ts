@@ -34,3 +34,21 @@ export function slotCount(openFrom: number, openTo: number): number {
 export function slotStartMin(openFrom: number, index: number): number {
   return openFrom * 60 + index * SLOT_MINUTES;
 }
+
+/**
+ * Is the arena open at `nowMinutes` (day-minutes from midnight) given its open
+ * hours? `openTo` may exceed 24 (e.g. 25 = 1 AM), in which case the window wraps
+ * past midnight. The design exposed this as a manual `openNow` prop; here we
+ * derive it from the real clock (docs/11-observations.md — real "today").
+ */
+export function isOpenNow(
+  openFrom: number,
+  openTo: number,
+  nowMinutes: number,
+): boolean {
+  const start = openFrom * 60;
+  const end = openTo * 60;
+  if (end <= 24 * 60) return nowMinutes >= start && nowMinutes < end;
+  // Window wraps past midnight: open late tonight OR early tomorrow.
+  return nowMinutes >= start || nowMinutes < end - 24 * 60;
+}

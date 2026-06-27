@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hourLabel, minLabel, slotCount, slotStartMin } from "@/lib/time";
+import { hourLabel, isOpenNow, minLabel, slotCount, slotStartMin } from "@/lib/time";
 
 describe("hourLabel", () => {
   it("formats 24h hours as 12h with AM/PM", () => {
@@ -37,5 +37,25 @@ describe("slot math", () => {
     expect(slotStartMin(9, 0)).toBe(540);
     expect(slotStartMin(9, 1)).toBe(570);
     expect(slotStartMin(9, 16)).toBe(1020);
+  });
+});
+
+describe("isOpenNow", () => {
+  // Arena opens 9 AM, closes 1 AM (openTo 25 wraps past midnight).
+  it("is open during daytime hours", () => {
+    expect(isOpenNow(9, 25, 10 * 60)).toBe(true); // 10 AM
+    expect(isOpenNow(9, 25, 18 * 60)).toBe(true); // 6 PM
+  });
+  it("stays open past midnight until close", () => {
+    expect(isOpenNow(9, 25, 0 * 60 + 30)).toBe(true); // 12:30 AM
+    expect(isOpenNow(9, 25, 1 * 60)).toBe(false); // 1:00 AM — closed
+  });
+  it("is closed before opening", () => {
+    expect(isOpenNow(9, 25, 8 * 60)).toBe(false); // 8 AM
+    expect(isOpenNow(9, 25, 2 * 60)).toBe(false); // 2 AM
+  });
+  it("handles a same-day window that does not wrap", () => {
+    expect(isOpenNow(9, 23, 22 * 60)).toBe(true); // 10 PM
+    expect(isOpenNow(9, 23, 23 * 60)).toBe(false); // 11 PM — closed
   });
 });

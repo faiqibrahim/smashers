@@ -15,7 +15,7 @@ export function RatesSection({ config }: { config: Config }) {
   const peakPrice = rule0 ? rule0.price : pricing.defaultRate;
 
   return (
-    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] px-5 py-[110px] sm:px-10">
+    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 py-[110px] sm:px-10">
       <div className="mb-[54px] flex flex-wrap items-end justify-between gap-6">
         <div>
           <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">

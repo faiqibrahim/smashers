@@ -7,3 +7,4 @@ export { RatesSection } from "./RatesSection";
 export { CTABand } from "./CTABand";
 export { NoiseOverlay } from "./NoiseOverlay";
 export { SectionPlaceholder } from "./SectionPlaceholder";
+export { BookingSection, type BookingPending } from "./booking/BookingSection";

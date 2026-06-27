@@ -25,6 +25,16 @@ export function minLabel(min: number): string {
   return h + (m ? ":" + (m < 10 ? "0" : "") + m : "") + " " + ap;
 }
 
+/** `1020 -> "5:00 PM"`, `1290 -> "9:30 PM"`. Always shows minutes (grid/summary). */
+export function clockLabel(min: number): string {
+  const h24 = Math.floor(min / 60) % 24;
+  const m = min % 60;
+  const ap = h24 >= 12 ? "PM" : "AM";
+  let h = h24 % 12;
+  if (h === 0) h = 12;
+  return h + ":" + String(m).padStart(2, "0") + " " + ap;
+}
+
 /** Number of 30-minute slots on the booking grid for the given open hours. */
 export function slotCount(openFrom: number, openTo: number): number {
   return (openTo - openFrom) * 2;

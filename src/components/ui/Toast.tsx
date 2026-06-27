@@ -46,8 +46,19 @@ const intentStyles: Record<ToastIntent, string> = {
   info: "border-l-[#2f6fdb]",
 };
 
-/** Wrap a surface to enable `useToast()`. One provider per route group is fine. */
-export function ToastProvider({ children }: { children: ReactNode }) {
+/**
+ * Wrap a surface to enable `useToast()`. One provider per route group is fine.
+ * `themeClass` is applied to the portal container so the toast's CSS vars
+ * (`--surface`/`--text`/`--hairline`) resolve — the portal renders at
+ * `document.body`, outside the route group's theme scope.
+ */
+export function ToastProvider({
+  children,
+  themeClass = "theme-customer",
+}: {
+  children: ReactNode;
+  themeClass?: "theme-customer" | "theme-staff";
+}) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
   const mounted = useIsMounted();
@@ -65,7 +76,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {mounted &&
         createPortal(
-          <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2">
+          <div className={cn(themeClass, "pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2")}>
             {toasts.map((t) => (
               <div
                 key={t.id}

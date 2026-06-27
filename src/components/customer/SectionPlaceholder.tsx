@@ -15,7 +15,7 @@ export function SectionPlaceholder({
   title: string;
 }) {
   return (
-    <section id={id} className="relative z-[2] mx-auto max-w-[1280px] px-5 py-[110px] sm:px-10">
+    <section id={id} className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 py-[110px] sm:px-10">
       <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
         {index} / {eyebrow}
       </div>

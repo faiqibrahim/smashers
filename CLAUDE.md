@@ -73,9 +73,20 @@ mismatches. So after **any** change that affects rendered output:
    --wait-for-timeout=1200 http://localhost:3000/ out.png` (or `--device="iPhone
    15 Pro"` for registry presets). Also scan the dev-server log for `[browser]`
    **hydration / console warnings** — a clean console is part of "done".
-4. **Delegate to a sub-agent** (Task tool) to capture + evaluate + report back a
+4. **Drive interaction scenarios, not just static shots.** For anything
+   stateful (the booking grid, steppers, modals, multi-select), script real
+   click flows and assert the visible result — e.g. pick cells → multi-select
+   tables → change duration → watch the live total → confirm → toast. Use
+   `playwright-core` (devDep) + system Chrome (`channel: "chrome"`); key
+   controls carry `data-testid`s (`day-*`, `thead-*`, `cell-<table>-<slot>`,
+   `confirm-booking`, `summary-total`). **Add a settle delay (~300ms) after each
+   click before screenshotting** — CSS transitions (~150ms) lag instant DOM
+   state, or you'll misread a half-finished frame as a bug.
+5. **Delegate to a sub-agent** (Task tool) to capture + evaluate + report back a
    short text findings list. Screenshots cost a lot of context tokens; keep them
-   out of the main thread and only surface the conclusions here.
+   out of the main thread and only surface the conclusions here. (You can script
+   the interactions yourself and have the sub-agent only *read* the resulting
+   shots — that keeps precise control of the flow while sparing your context.)
 
 ## Domain quick-reference
 - Times = **day-minutes from midnight** (1020 = 17:00); booking grid is 30-min

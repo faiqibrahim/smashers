@@ -1,0 +1,52 @@
+import type { EventToday } from "@/lib/grid";
+
+/** Events scheduled on the selected day, or a "nothing booked" note. */
+export function EventsTodayStrip({
+  sumDate,
+  freeNote,
+  events,
+  tablesN,
+}: {
+  sumDate: string;
+  freeNote: string;
+  events: EventToday[];
+  tablesN: number;
+}) {
+  return (
+    <>
+      <div className="mb-3 flex items-center justify-between">
+        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
+          On the schedule · {sumDate}
+        </div>
+        <div className="font-mono text-[10px] tracking-[0.1em] text-[var(--orange-2)]">
+          {freeNote}
+        </div>
+      </div>
+      <div className="mb-7 flex flex-col gap-2">
+        {events.length === 0 ? (
+          <div className="rounded-[10px] border border-[rgba(198,255,0,0.18)] bg-[rgba(198,255,0,0.06)] px-3.5 py-[11px] text-[13.5px] text-[#cfe98a]">
+            No events scheduled — all {tablesN} tables open all day.
+          </div>
+        ) : (
+          events.map((ev) => (
+            <div
+              key={ev.name}
+              className="flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
+              style={{ borderLeft: `3px solid ${ev.color}` }}
+            >
+              <span className="flex-1 text-sm font-semibold text-[var(--text)]">
+                {ev.name}
+              </span>
+              <span className="whitespace-nowrap font-mono text-[11px] text-[#c8c8cf]">
+                {ev.range}
+              </span>
+              <span className="whitespace-nowrap rounded-md bg-white/[0.05] px-2.5 py-1 font-mono text-[10px] tracking-[0.04em] text-[#9d9da6]">
+                {ev.tablesLabel}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </>
+  );
+}

@@ -39,12 +39,23 @@ Port `smashers-data.js` into pure, **unit-tested** TS:
 > test: the legacy `pricing.offPeak` backfill never fires because defaults always
 > supply `defaultRate` ([11-observations.md](./11-observations.md)).
 
-## Phase 2 — Data-access seam
+## Phase 2 — Data-access seam ✅ done
 - `lib/data` repository interface (config/bookings/users/regs CRUD + auth).
 - `localAdapter` backed by `localStorage` + the **seed data**
   ([03-data-model.md](./03-data-model.md)) so the app runs with no backend.
 - React Query hooks ([09-components.md](./09-components.md)) over the repository.
 - ✅ *Gate:* swapping adapters requires zero UI changes.
+
+> **Built:** `src/lib/data/` — `SmashersRepository` interface + `STORAGE_KEYS`
+> (`types.ts`), `createLocalAdapter` (storage + clock injected, SSR-safe via an
+> in-memory fallback), `buildSeed` (the 1-user / 3-booking trio, dated relative
+> to **real today**), and `getRepository()` as the single adapter-selection seam.
+> React Query hooks in `src/lib/hooks/` (`useConfig`/`useBookings`/`useUsers`/
+> `useRegistrations`/`useSession`/`useStaffAuth` + mutations) with invalidation so
+> staff edits propagate to the customer view. **+15 tests** (seed + adapter:
+> seeding, CRUD, login/register/walk-in-upgrade, session role-wipe, staff gate),
+> 50 total. Credentials stay plaintext in this adapter **only** — they move
+> server-side in the REST adapter (Phase 7).
 
 ## Phase 3 — Design system primitives
 Build `components/ui/` and wire tokens/themes (dark for customer, light for

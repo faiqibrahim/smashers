@@ -1,0 +1,234 @@
+/**
+ * `localStorage`-backed implementation of {@link SmashersRepository}. Reproduces
+ * the design's behavior (first-run seeding, plaintext login/register, session
+ * role-wipe). Plaintext credentials are acceptable for this standalone/dev build
+ * only — they move server-side in the REST adapter (docs/11-observations.md #3).
+ *
+ * Storage and clock are injectable so the adapter is SSR-safe and unit-testable.
+ */
+
+import type {
+  Booking,
+  Config,
+  Registration,
+  Session,
+  User,
+} from "@/types";
+import { mergeConfig } from "@/lib/config";
+import { todayISO } from "@/lib/date";
+import { buildSeed } from "./seed";
+import { defaultStorage } from "./memoryStorage";
+import {
+  STORAGE_KEYS as K,
+  type AuthResult,
+  type NewBooking,
+  type NewRegistration,
+  type NewUser,
+  type SmashersRepository,
+  type StorageLike,
+} from "./types";
+
+export interface LocalAdapterOptions {
+  storage?: StorageLike;
+  /** Clock, for deterministic ids / dates in tests. */
+  now?: () => Date;
+}
+
+export function createLocalAdapter(
+  opts: LocalAdapterOptions = {},
+): SmashersRepository {
+  const storage = opts.storage ?? defaultStorage();
+  const now = opts.now ?? (() => new Date());
+
+  function read<T>(key: string, fallback: T): T {
+    try {
+      const v = storage.getItem(key);
+      return v == null ? fallback : (JSON.parse(v) as T);
+    } catch {
+      return fallback;
+    }
+  }
+  function write(key: string, value: unknown): void {
+    try {
+      storage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* ignore quota / serialization errors, as the design does */
+    }
+  }
+
+  /** Seed users/bookings/config on first run (mirrors the design bootstrap). */
+  function ensureSeed(): void {
+    if (storage.getItem(K.users) == null) {
+      const seed = buildSeed(todayISO(now()));
+      write(K.users, seed.users);
+      write(K.bookings, seed.bookings);
+      if (storage.getItem(K.config) == null) write(K.config, seed.config);
+      if (storage.getItem(K.regs) == null) write(K.regs, seed.regs);
+    }
+  }
+
+  function readBookings(): Booking[] {
+    ensureSeed();
+    return read<Booking[]>(K.bookings, []);
+  }
+  function readUsers(): User[] {
+    ensureSeed();
+    return read<User[]>(K.users, []);
+  }
+  function readRegs(): Registration[] {
+    ensureSeed();
+    return read<Registration[]>(K.regs, []);
+  }
+
+  return {
+    // ── Config ──
+    async getConfig(): Promise<Config> {
+      return mergeConfig(read<unknown>(K.config, null));
+    },
+    async saveConfig(config: Config): Promise<Config> {
+      write(K.config, config);
+      return config;
+    },
+
+    // ── Bookings ──
+    async listBookings(): Promise<Booking[]> {
+      return readBookings();
+    },
+    async createBooking(input: NewBooking): Promise<Booking> {
+      const booking: Booking = {
+        ...input,
+        id: input.id ?? `b${now().getTime()}`,
+        createdAt: input.createdAt ?? todayISO(now()),
+      };
+      const all = readBookings();
+      all.push(booking);
+      write(K.bookings, all);
+      return booking;
+    },
+    async updateBooking(id: string, patch: Partial<Booking>): Promise<Booking> {
+      const all = readBookings();
+      const i = all.findIndex((b) => b.id === id);
+      if (i < 0) throw new Error(`Booking not found: ${id}`);
+      const updated = { ...all[i], ...patch, id };
+      all[i] = updated;
+      write(K.bookings, all);
+      return updated;
+    },
+
+    // ── Users ──
+    async listUsers(): Promise<User[]> {
+      return readUsers();
+    },
+    async getUser(phone: string): Promise<User | null> {
+      return readUsers().find((u) => u.phone === phone) ?? null;
+    },
+    async saveUser(user: User): Promise<User> {
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === user.phone);
+      if (i < 0) all.push(user);
+      else all[i] = { ...all[i], ...user };
+      write(K.users, all);
+      return user;
+    },
+
+    // ── Event registrations ──
+    async listRegistrations(): Promise<Registration[]> {
+      return readRegs();
+    },
+    async createRegistration(input: NewRegistration): Promise<Registration> {
+      const reg: Registration = {
+        ...input,
+        id: `r${now().getTime()}`,
+        createdAt: todayISO(now()),
+        status: input.status ?? "confirmed",
+      };
+      const all = readRegs();
+      all.push(reg);
+      write(K.regs, all);
+      return reg;
+    },
+    async updateRegistration(
+      id: string,
+      patch: Partial<Registration>,
+    ): Promise<Registration> {
+      const all = readRegs();
+      const i = all.findIndex((r) => r.id === id);
+      if (i < 0) throw new Error(`Registration not found: ${id}`);
+      const updated = { ...all[i], ...patch, id };
+      all[i] = updated;
+      write(K.regs, all);
+      return updated;
+    },
+
+    // ── Customer auth + session ──
+    async login(phone: string, password: string): Promise<AuthResult> {
+      const user = readUsers().find((u) => u.phone === phone);
+      if (!user) return { ok: false, session: null, error: "not-found" };
+      if (user.password == null || user.password !== password) {
+        return { ok: false, session: null, error: "bad-password" };
+      }
+      const session: Session = {
+        role: "user",
+        phone: user.phone,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      };
+      write(K.session, session);
+      return { ok: true, session };
+    },
+    async register(input: NewUser): Promise<AuthResult> {
+      const all = readUsers();
+      const existing = all.find((u) => u.phone === input.phone);
+      // A real member already owns this phone → conflict. A walk-in (no
+      // password) gets upgraded to a member in place.
+      if (existing && existing.password != null) {
+        return { ok: false, session: null, error: "exists" };
+      }
+      const user: User = {
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phone: input.phone,
+        password: input.password,
+      };
+      if (existing) {
+        const i = all.indexOf(existing);
+        all[i] = user;
+      } else {
+        all.push(user);
+      }
+      write(K.users, all);
+      const session: Session = {
+        role: "user",
+        phone: user.phone,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      };
+      write(K.session, session);
+      return { ok: true, session };
+    },
+    async getSession(): Promise<Session | null> {
+      const s = read<Session | null>(K.session, null);
+      // The design wipes any non-customer session on load.
+      if (s && s.role !== "user") {
+        write(K.session, null);
+        return null;
+      }
+      return s;
+    },
+    async setSession(session: Session | null): Promise<void> {
+      write(K.session, session);
+    },
+
+    // ── Staff gate ──
+    async verifyStaffPass(pass: string): Promise<boolean> {
+      const cfg = mergeConfig(read<unknown>(K.config, null));
+      return pass === cfg.staffPass;
+    },
+    async getStaffAuth(): Promise<boolean> {
+      return read<boolean>(K.staffAuth, false);
+    },
+    async setStaffAuth(unlocked: boolean): Promise<void> {
+      write(K.staffAuth, unlocked);
+    },
+  };
+}

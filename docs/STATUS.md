@@ -12,6 +12,20 @@ _Last updated: 2026-12-02 (end of session). Update this file when you pause work
 | Staging | `staging` branch → https://staging--smashers-arena.netlify.app (dev sheet, real-WhatsApp mode). Deployed at `34fa481`, health OK, webhook handshake OK. Login returns 503 until the WhatsApp creds are added (expected). |
 | Staff portal | Placeholder (Phase 5 not started); staff API endpoints exist. |
 
+## ⚠️ Parallel work to reconcile first
+**PR #9** (Yousuf, branch `feature/client-updates`, opened 2026-12-02): "Client
+update: session pricing, daily hours, named tables, live schedule; drop staff
+portal". It is +2099/−1122 across 51 files, and **19 files overlap with PR #8**,
+including `types/index.ts`, `lib/config.ts`, `lib/events.ts`,
+`server/service.ts`, `server/codec.ts`, `BookingModal`, `AccountModal`,
+`BookingSection/Summary`, `localAdapter`, `scripts/init-sheet.mts`, docs and
+CLAUDE.md. It also adds its own sheet migration (`scripts/migrate-sheet.mts`).
+**Suggested order:** review and merge #9 first (client-requested product
+changes), then rebase #8 onto `main` and resolve the conflicts. The WhatsApp
+hold/payment states have to fit #9's session pricing, named tables and
+schedule. Run both sheet migrations on dev, then on production. Agree on the order with
+the owner and Yousuf before merging either.
+
 ## WhatsApp flow: decisions (don't re-ask)
 Full spec: `docs/14-whatsapp-booking.md`; decisions in `docs/10-port-plan.md`.
 - **Sender = main number 03707350426 via coexistence.** It stays in the WhatsApp Business app; the owner declined a new SIM.

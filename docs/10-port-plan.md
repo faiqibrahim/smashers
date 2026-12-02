@@ -106,8 +106,10 @@ Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Even
 ## Phase 7 — Backend ✅ customer flows live on Google Sheets (2026-12-02)
 Built: API routes + `restAdapter` + server-side authz, hashed passwords, cookie
 sessions, clash re-check, arena-time rules (see [13-sheets-schema.md](./13-sheets-schema.md)).
-Still to do: staff portal UI on top of the staff endpoints (Phase 5), the
-one-off import of customers from the accounting workbook, realtime/cross-tab sync.
+Customers imported from the accounting workbook (881, 2026-12-02,
+`scripts/import-customers.mts`). Still to do: staff portal UI on top of the
+staff endpoints (Phase 5), set `STAFF_PASSCODE` in Netlify, realtime/cross-tab
+sync, faster Sheets calls (~1 s each).
 
 ### Original note
 When the API is designed: implement `restAdapter`, move credential handling and

@@ -65,6 +65,9 @@ them green.
 - Server-side rules: re-check slot availability before appending a booking;
   passwords stored hashed; session = signed httpOnly cookie; staff passcode in
   env, never in the sheet or client bundle.
+- Customer import from the accounting workbook (read-only, Viewer access):
+  `scripts/import-customers.mts` — dry run by default, idempotent; see the
+  schema doc. Production was seeded with 881 customers on 2026-12-02.
 - New dev sheet: create an empty Google Sheet, share it with the service account
   (Editor), set its id in `.env.local`, run
   `node --env-file=.env.local scripts/init-sheet.mts` (`--force` overwrites).

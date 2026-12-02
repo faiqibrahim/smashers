@@ -34,8 +34,8 @@ All values are written `RAW` (plain text/numbers) so staff can edit them by hand
 
 | Kind | Format | Example |
 |---|---|---|
-| Date | `YYYY-MM-DD` | `2026-12-02` |
-| Time | `HH:MM`, hours may exceed 23 (past midnight) | `17:00`, `25:00` (= 1 AM) |
+| Date | `YYYY-MM-DD` (app-written), or typed like `20 Dec 2026` / `20/12/2026` | `2026-12-02`, `20 Dec 2026` |
+| Time | 12-hour, e.g. `3:00 PM` / `3 PM` (24-hour `15:00` also read). **Midnight–5:59 AM means the next morning** — a closing time of `1:00 AM` or a booking ending `2:00 AM` belongs to the evening before. Old `25:00`-style values are still read. | `3:00 PM`, `12:30 AM`, `4:00 AM` |
 | Number list | comma-separated | `1,2,3` (blank = all) |
 | Weekday list | `Sun,Mon,…,Sat` comma-separated | `Fri,Sat` (blank = every day) |
 | Boolean | `TRUE` / `FALSE` | |
@@ -50,13 +50,21 @@ malformed rows rather than fail.
 
 | Tab | Columns | Notes |
 |---|---|---|
-| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. |
+| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `session` = a Rates `id`; `players` only on older rows. |
 | **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt · source | `phone` unique when set. `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. See matching rules below. |
 | **Registrations** | id · createdAt · eventId · phone · name · status | Linked to events by **id**, not title. |
 | **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date | `tables` are held on the grid between `start`–`end`; `date` overrides `days`. `day`/`month`/`time`/`price` are display-only. |
-| **Rates** | id · label · from · to · price · tables · days | **Row order = priority** (first match wins); `defaultRate` in Settings is the fallback. |
+| **Rates** | id · label · price | Session types customers pick (Singles / Doubles / Mix). `price` = Rs **per table per hour**; 30 minutes costs half. Row order = display order; the first row is the default. Old peak-rate rows (with `from`/`to`) are ignored. |
+| **Hours** | day · open · close · note | One row per weekday (`Mon`…`Sun`) for the normal hours, plus optional rows with a **date** in `day` (e.g. `20 Dec 2026`) that override that one day. `close` earlier than `open` = next morning (`3:00 PM` → `4:00 AM`). Write `Closed` in `open` to close a day. Bookings must end `closingBuffer` minutes before `close`. Missing tab → defaults (Mon–Thu 3 PM–1 AM, Fri–Sun 3 PM–4 AM). |
+| **Tables** | table · name · size | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count. |
 | **Maintenance** | id · table · date · note | Blank `date` = blocked every day. |
-| **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, tables, defaultRate, membership, coaching, hoursWeekday, hoursWeekend, openFrom, openTo, contactPhone, contactEmail, address, ig, fb, wa. |
+| **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, closingBuffer (minutes, default 30), contactPhone, contactEmail, address, ig, fb, wa. A blank value falls back to the built-in default. |
+
+**Upgrading an existing sheet** (2026-12-03 layout): `node --env-file=.env.local
+scripts/migrate-sheet.mts` prints the plan (adds Hours/Tables, the Bookings
+`session` column, replaces the old Rates/Events sample rows, cleans Settings);
+add `--write` to apply. It never touches Bookings/Customers/Registrations data
+or the accounting tabs. Production only with the owner's go-ahead.
 
 ### Customer identity & matching (decided 2026-12-02)
 - Identity is the phone. **"Has an account" = has a `passwordHash`.** Records

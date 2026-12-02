@@ -110,7 +110,7 @@ export function BookingModal({
       startMin: pending.startMin,
       endMin: pending.endMin,
       durLabel: pending.durLabel,
-      players: pending.players,
+      session: pending.session,
       total: pending.total,
       status: "confirmed",
     });
@@ -135,7 +135,7 @@ export function BookingModal({
         <SumRow label="Day" value={pending.sumDate} />
         <SumRow label="Time" value={pending.rangeLabel} />
         <SumRow label="Duration" value={pending.durLabel} />
-        <SumRow label="Players" value={String(pending.players)} />
+        <SumRow label="Session" value={pending.sessionLabel} />
         <div className="mt-[3px] flex items-center justify-between border-t border-white/10 pt-[9px] text-[15px]">
           <span className="text-[#9d9da6]">Total</span>
           <span className="font-display text-[22px] text-[var(--orange-2)]">{money(pending.total)}</span>

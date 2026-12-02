@@ -4,10 +4,9 @@
  */
 const TAGS = [
   "Live Booking",
-  "Tournaments",
-  "Coaching Academy",
-  "Corporate Leagues",
-  "Ladies' Nights",
+  "Ranking League",
+  "Group Training",
+  "Singles · Doubles · Mix",
 ];
 
 export function Marquee() {

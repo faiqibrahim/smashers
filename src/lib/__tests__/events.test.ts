@@ -4,8 +4,10 @@ import {
   bookingTitle,
   buildAccountView,
   buildEventsView,
+  eventBadge,
   isoLabel,
 } from "@/lib/events";
+import { DEFAULT_CONFIG } from "@/lib/config";
 
 const EVENTS: ArenaEvent[] = [
   {
@@ -32,9 +34,24 @@ function reg(over: Partial<Registration>): Registration {
 }
 
 describe("bookingTitle", () => {
-  it("formats single vs multiple tables", () => {
+  it("uses table names when known, else numbers", () => {
+    expect(bookingTitle([2], DEFAULT_CONFIG.tableList)).toBe("Apollo Onyx 2");
+    expect(bookingTitle([2, 1], DEFAULT_CONFIG.tableList)).toBe("DC203 + Apollo Onyx 2");
     expect(bookingTitle([3])).toBe("Table 03");
-    expect(bookingTitle([2, 3])).toBe("Tables 02, 03");
+  });
+});
+
+describe("eventBadge", () => {
+  const base = EVENTS[0];
+  it("prefers explicit day/month", () => {
+    expect(eventBadge(base)).toEqual({ day: "03", month: "JUL" });
+  });
+  it("derives the date of a dated event", () => {
+    expect(eventBadge({ ...base, day: "", month: "", dateISO: "2026-12-20" })).toEqual({ day: "20", month: "DEC" });
+  });
+  it("shows the weekdays of a weekly event, Monday first", () => {
+    expect(eventBadge({ ...base, day: "", month: "", days: [0, 6] })).toEqual({ day: "SAT", month: "& SUN" });
+    expect(eventBadge({ ...base, day: "", month: "", days: [5] })).toEqual({ day: "FRI", month: "WEEKLY" });
   });
 });
 

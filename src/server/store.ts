@@ -14,6 +14,8 @@ export const TABS = {
   registrations: "Registrations",
   events: "Events",
   rates: "Rates",
+  hours: "Hours",
+  tables: "Tables",
   maintenance: "Maintenance",
   settings: "Settings",
 } as const;
@@ -43,7 +45,9 @@ export interface SheetsCredentials {
 }
 
 /** Tabs that change rarely: cached briefly to stay under the Sheets read quota. */
-const CACHED_TABS = new Set<TabName>([TABS.events, TABS.rates, TABS.maintenance, TABS.settings]);
+const CACHED_TABS = new Set<TabName>([
+  TABS.events, TABS.rates, TABS.hours, TABS.tables, TABS.maintenance, TABS.settings,
+]);
 const CACHE_MS = 30_000;
 
 export function createSheetsStore(creds: SheetsCredentials): TableStore {

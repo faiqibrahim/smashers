@@ -9,11 +9,11 @@
  * components below just render these shapes.
  */
 
-import type { ArenaEvent, Booking, Registration, Session } from "@/types";
+import type { ArenaEvent, Booking, Registration, Session, SessionType, TableInfo } from "@/types";
 import { fromISODate } from "./date";
 import { money } from "./format";
 import { clockLabel } from "./time";
-import { tableTag } from "./grid";
+import { tableName } from "./grid";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -24,10 +24,34 @@ export function isoLabel(iso: string): string {
   return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
 }
 
-/** "Table 03" / "Tables 02, 03" — booking title from its table numbers. */
-export function bookingTitle(tables: number[]): string {
-  if (tables.length === 1) return `Table ${tableTag(tables[0])}`;
-  return `Tables ${tables.map(tableTag).join(", ")}`;
+/** "DC203" / "DC203 + Apollo Onyx 2" — booking title from its table numbers. */
+export function bookingTitle(tables: number[], list: TableInfo[] = []): string {
+  return [...tables]
+    .sort((a, b) => a - b)
+    .map((n) => tableName(list, n))
+    .join(" + ");
+}
+
+const MON_UP = MON.map((m) => m.toUpperCase());
+const DOW_UP = DOW.map((d) => d.toUpperCase());
+
+/**
+ * The card's date badge. Explicit `day`/`month` win; a dated event shows its
+ * date; a weekly event shows its weekdays ("SAT" / "& SUN").
+ */
+export function eventBadge(e: ArenaEvent): { day: string; month: string } {
+  if (e.day || e.month) return { day: e.day, month: e.month };
+  if (e.dateISO) {
+    const d = fromISODate(e.dateISO);
+    return { day: String(d.getDate()).padStart(2, "0"), month: MON_UP[d.getMonth()] };
+  }
+  const days = [...(e.days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); // Mon-first
+  if (!days.length) return { day: "", month: "" };
+  if (days.length === 7) return { day: "DAILY", month: "" };
+  return {
+    day: DOW_UP[days[0]],
+    month: days.length > 1 ? "& " + days.slice(1).map((d) => DOW_UP[d]).join(" & ") : "WEEKLY",
+  };
 }
 
 // ── Events catalog ──
@@ -94,10 +118,11 @@ export function buildEventsView(args: {
           ? "soldout"
           : "register";
 
+    const badge = eventBadge(e);
     return {
       id: e.id,
-      day: e.day,
-      month: e.month,
+      day: badge.day,
+      month: badge.month,
       title: e.title,
       desc: e.desc,
       time: e.time,
@@ -147,14 +172,25 @@ export interface AccountView {
   regs: AccountRegRow[];
 }
 
-function bookingRow(b: Booking, today: string): AccountBookingRow {
+function bookingRow(
+  b: Booking,
+  today: string,
+  tableList: TableInfo[],
+  sessions: SessionType[],
+): AccountBookingRow {
   const cancelled = b.status === "cancelled";
+  const session = sessions.find((s) => s.id === b.session)?.label;
+  const extra = session
+    ? session
+    : b.players
+      ? `${b.players} ${b.players === 1 ? "player" : "players"}`
+      : "";
   return {
     id: b.id,
-    title: bookingTitle(b.tables),
+    title: bookingTitle(b.tables, tableList),
     date: isoLabel(b.dateISO),
     time: `${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,
-    meta: `${b.durLabel} · ${b.players} ${b.players === 1 ? "player" : "players"}`,
+    meta: extra ? `${b.durLabel} · ${extra}` : b.durLabel,
     total: money(b.total),
     statusLabel: cancelled ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}` : "Confirmed",
     ok: !cancelled,
@@ -174,19 +210,23 @@ export function buildAccountView(args: {
   events: ArenaEvent[];
   session: Session | null;
   today: string;
+  tableList?: TableInfo[];
+  sessions?: SessionType[];
 }): AccountView {
   const { bookings, registrations, events, session, today } = args;
+  const tableList = args.tableList ?? [];
+  const sessions = args.sessions ?? [];
   if (!session) return { upcoming: [], past: [], regs: [] };
 
   const mine = bookings.filter((b) => b.phone === session.phone);
   const upcoming = mine
     .filter((b) => b.dateISO >= today)
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
-    .map((b) => bookingRow(b, today));
+    .map((b) => bookingRow(b, today, tableList, sessions));
   const past = mine
     .filter((b) => b.dateISO < today)
     .sort((a, b) => b.dateISO.localeCompare(a.dateISO))
-    .map((b) => bookingRow(b, today));
+    .map((b) => bookingRow(b, today, tableList, sessions));
 
   const titleOf = (id: string) => events.find((e) => e.id === id)?.title ?? id;
   const regs = registrations

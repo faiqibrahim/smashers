@@ -1,9 +1,11 @@
+import type { SessionType } from "@/types";
 import type { BookingView } from "@/lib/grid";
 import type { BookingPending } from "./BookingSection";
 import { money } from "@/lib/format";
 
 /**
- * Sticky summary: live tables/day/time/duration/players, the applicable rate +
+ * Sticky summary: live tables/day/time/duration, the session type picker (Singles
+ * / Doubles / Mix — sets the rate), the hourly rate +
  * total, a warning when nothing is picked, and the confirm CTA. After a booking
  * is placed the success block shows — driven by the `placed` snapshot, not the
  * live `view` (which has reset, since the booked table is now occupied).
@@ -11,9 +13,9 @@ import { money } from "@/lib/format";
 export function BookingSummary({
   view,
   sumDate,
-  players,
-  onIncPlayers,
-  onDecPlayers,
+  sessions,
+  sessionId,
+  onSessionChange,
   confirmed,
   placed,
   isUser,
@@ -22,9 +24,9 @@ export function BookingSummary({
 }: {
   view: BookingView;
   sumDate: string;
-  players: number;
-  onIncPlayers: () => void;
-  onDecPlayers: () => void;
+  sessions: SessionType[];
+  sessionId: string;
+  onSessionChange: (id: string) => void;
   confirmed: boolean;
   /** The booking just placed — snapshotted at confirm time for the success block. */
   placed: BookingPending | null;
@@ -43,21 +45,37 @@ export function BookingSummary({
         <Row label="Day" value={sumDate} />
         <Row label="Time" value={view.rangeLabel} />
         <Row label="Duration" value={view.durLabel} />
-        <div className="flex items-center justify-between border-b border-white/[0.07] py-[13px]">
-          <span className="text-sm text-[#9d9da6]">Players</span>
-          <span className="flex items-center gap-3">
-            <PlayerButton onClick={onDecPlayers} label="Decrease players">
-              –
-            </PlayerButton>
-            <span className="min-w-[14px] text-center text-base font-bold">{players}</span>
-            <PlayerButton onClick={onIncPlayers} label="Increase players">
-              +
-            </PlayerButton>
-          </span>
+        <div className="border-b border-white/[0.07] py-[13px]">
+          <div className="mb-2.5 text-sm text-[#9d9da6]">Session</div>
+          <div role="radiogroup" aria-label="Session type" className="flex flex-col gap-2">
+            {sessions.map((s) => {
+              const on = s.id === sessionId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  data-testid={`session-${s.id}`}
+                  onClick={() => onSessionChange(s.id)}
+                  className={`flex items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-left text-sm transition-colors ${
+                    on
+                      ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)] text-[var(--text)]"
+                      : "border-white/[0.1] bg-white/[0.03] text-[#c8c8cf] hover:border-white/25"
+                  }`}
+                >
+                  <span className="font-semibold">{s.label}</span>
+                  <span className={`shrink-0 font-mono text-xs ${on ? "text-[var(--orange-2)]" : "text-[#9d9da6]"}`}>
+                    {money(s.price)}/hr
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="flex items-center justify-between py-[13px]">
-          <span className="text-sm text-[#9d9da6]">{view.rateLabel}</span>
-          <span className="text-[15px] font-bold">Rs {view.startRate}/hr</span>
+          <span className="text-sm text-[#9d9da6]">Rate · per table</span>
+          <span className="text-[15px] font-bold">{money(view.startRate)}/hr</span>
         </div>
       </div>
 
@@ -122,26 +140,5 @@ function Row({ label, value }: { label: string; value: string }) {
       <span className="text-sm text-[#9d9da6]">{label}</span>
       <span className="text-right text-[15px] font-bold">{value}</span>
     </div>
-  );
-}
-
-function PlayerButton({
-  onClick,
-  label,
-  children,
-}: {
-  onClick: () => void;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="h-7 w-7 rounded-lg border border-white/[0.14] bg-white/[0.06] text-base leading-none text-[var(--text)] transition-colors hover:bg-white/[0.12]"
-    >
-      {children}
-    </button>
   );
 }

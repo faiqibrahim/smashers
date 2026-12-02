@@ -5,11 +5,15 @@ import { getRepository, type NewBooking } from "@/lib/data";
 import type { Booking } from "@/types";
 import { queryKeys } from "./queryKeys";
 
-/** All bookings (any status). Availability is global, so both surfaces read this. */
+/**
+ * All bookings (any status). Availability is global, so the grid and the live
+ * schedule read this; it refreshes every minute while the page is visible.
+ */
 export function useBookings() {
   return useQuery({
     queryKey: queryKeys.bookings,
     queryFn: () => getRepository().listBookings(),
+    refetchInterval: 60_000,
   });
 }
 

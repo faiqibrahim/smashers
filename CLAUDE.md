@@ -4,29 +4,38 @@
 - **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
   `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
   in [`README.md`](./README.md); this file is the agent-facing detail.
-- **State (2026-12-02):** customer site **live on real data** (bookings,
-  accounts, event registration → Google Sheets). Staff portal `/staff` is a
-  **placeholder** — Phase 5 is the next big piece (staff API endpoints already
-  exist in `src/app/api`). Plan + open items: [`docs/10-port-plan.md`](./docs/10-port-plan.md).
+- **State (2026-12-03):** customer site **live on real data** (bookings,
+  accounts, event registration → Google Sheets). **No staff portal** (decided
+  2026-12-03): staff manage everything directly in the Google Sheet — hours,
+  prices, tables, events, maintenance, bookings. The `/staff` page was removed;
+  the staff API endpoints remain but have no UI. Plan + open items:
+  [`docs/10-port-plan.md`](./docs/10-port-plan.md).
+- **Client spec (2026-12-03):** 2 tables (DC203 15×28 ft, Apollo Onyx 2
+  11×21 ft); session pricing per table — Singles Rs 1,000/hr, Doubles 1,400,
+  Mix 1,200 (30-min steps = half); booking from 3 PM, club closes 1 AM Mon–Thu /
+  4 AM Fri–Sun, last booking ends 30 min before close (all in the sheet's
+  Hours/Rates/Tables tabs); weekend Ranking League (Rs 800) + Group Training
+  (Rs 2,500, Sat/Sun 5–7 PM, holds both tables); no membership; public "Live
+  schedule" section. Sheet times are 12-hour ("3:00 PM"), never "25:00".
 - **Get running:** `nvm use` → `npm ci` → (with GCP access)
   `gcloud auth login --configuration=smashers` once, then `npm run setup:dev`
   (personal service-account key → `.env.local` on the **dev** sheet) →
   `npm run dev`. Without GCP access, `npm run dev` runs on in-browser demo data.
   `npm run check:sheet` verifies sheet access.
-- **Open items / known follow-ups:** set `STAFF_PASSCODE` in Netlify (prod has
-  none, so the staff gate can't unlock); replace placeholder content in the
-  prod Settings/Events tabs (owner's job, in the sheet); accounting cut-over (the
-  accountant switches to the App DB; old workbook → archive); `smash123` still
-  ships in the client bundle via `DEFAULT_CONFIG` (harmless on prod — server
-  only accepts the env passcode — clean up with Phase 5); Sheets latency ~1 s
-  per call (bookings take 3–5 s); mobile header/hero layout nits from the
-  2026-12-02 review (`docs/11-observations.md`).
+- **Open items / known follow-ups:** run `scripts/migrate-sheet.mts --write`
+  on the **production** sheet (owner's go-ahead) when the 2026-12-03 update
+  ships; real contact phone/email/address/social links still placeholders (prod
+  Settings tab); "2K+ members / 4.9★" hero stats are design placeholders;
+  accounting cut-over (the accountant switches to the App DB; old workbook →
+  archive); Sheets latency ~1 s per call (bookings take 3–5 s); mobile
+  header/hero layout nits from the 2026-12-02 review (`docs/11-observations.md`).
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
 
 ## What this project is
-Smashers Arena: a two-surface web product (public **customer site** + **staff
-portal**) for a table-tennis arena in Lahore, sharing one data layer. The
+Smashers Arena: the public **customer site** for a table-tennis arena in Lahore
+(the design's second surface, a staff portal, was dropped on 2026-12-03 — staff
+work directly in the Google Sheet). The
 **Next.js app is ported** from the imported design in `design-reference/`
 (behavior source of truth). **Backend = Google Sheets** (decided 2026-12-02,
 low-traffic startup) — see "Backend" below; don't re-propose a different
@@ -124,8 +133,9 @@ Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:
 
 ## Source of truth
 - **Behavior** is defined by the design in [`design-reference/`](./design-reference/)
-  (`Smashers.dc.html`, `Smashers Staff.dc.html`, `smashers-data.js`). When porting,
-  match this behavior. **`support.js` is the design runtime — reference only, never
+  (`Smashers.dc.html`, `smashers-data.js`), **except where the client spec
+  (2026-12-03, above) overrides it** — session pricing, per-day hours, two named
+  tables, no membership, no staff portal (`Smashers Staff.dc.html` is historical). **`support.js` is the design runtime — reference only, never
   build on it.**
 - The brand logo is `public/assets/smashers-logo.webp`.
 
@@ -139,11 +149,10 @@ Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:
   hard-coded 2026-06-27), link event registrations by **id** not title, no
   client-side plaintext credentials. Full list in `docs/11-observations.md`.
 - **Match the design system** ([`docs/08-design-system.md`](./docs/08-design-system.md)):
-  customer = dark theme, staff = light theme, shared orange `#ff5e1a` brand accent,
+  customer = dark theme, orange `#ff5e1a` brand accent,
   fonts Anton / Space Grotesk / Space Mono.
-- **Two route groups**: `(customer)` (dark marketing + booking) and `staff`
-  (light dashboard). Component inventory in
-  [`docs/09-components.md`](./docs/09-components.md).
+- **One route group**: `(customer)` (dark marketing + booking). Component
+  inventory in [`docs/09-components.md`](./docs/09-components.md).
 
 ## Visual verification (mandatory after any UI/design change)
 Passing `test` + `typecheck` + `build` does **not** prove a screen looks right —

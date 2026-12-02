@@ -62,23 +62,21 @@ export function EventsSection({
         <div className="mb-[50px] flex flex-wrap items-end justify-between gap-5">
           <div>
             <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-              03 / What&apos;s on
+              04 / What&apos;s on
             </div>
             <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-              Tournaments,
+              Leagues &amp;
               <br />
-              leagues &amp; nights out.
+              training.
             </h2>
           </div>
-          <a
-            href="#booking"
-            className="border-b border-[rgba(198,255,0,0.4)] pb-[3px] font-mono text-xs tracking-[0.14em] text-[var(--acid)] no-underline"
-          >
-            View full calendar →
-          </a>
         </div>
 
-        <div className="grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 min-[920px]:grid-cols-4">
+        <div
+          className={`grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 ${
+            cards.length > 2 ? "min-[920px]:grid-cols-4" : "max-w-[860px]"
+          }`}
+        >
           {cards.map((vm) => (
             <EventCard key={vm.id} vm={vm} onRegister={() => register(vm.id, vm.title)} />
           ))}

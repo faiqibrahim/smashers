@@ -10,13 +10,16 @@ import type {
   Booking,
   BookingStatus,
   Config,
+  HoursRule,
   Maintenance,
-  PriceRule,
   Registration,
   RegistrationStatus,
+  SessionType,
+  TableInfo,
   Weekday,
 } from "@/types";
 import { mergeConfig } from "@/lib/config";
+import { clockLabel } from "@/lib/time";
 
 export type Row = Record<string, string>;
 
@@ -24,22 +27,43 @@ export type Row = Record<string, string>;
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-/** "17:00", "5:00", "17:00:00", "25:00" → day-minutes. Bare numbers ≤ 48 are hours. */
+/**
+ * Times before this (6 AM) belong to the previous evening's session: the club
+ * opens in the afternoon and closes after midnight, so "1:00 AM" on a booking,
+ * an event or a closing time means 1 AM the next morning (day-minute 1500).
+ */
+export const DAY_ROLLOVER_MIN = 6 * 60;
+
+/**
+ * Staff-typed time → day-minutes. Accepts "3:00 PM", "3 PM", "3pm", "12:30 AM",
+ * 24-hour "15:00" / "15:00:00", legacy past-midnight "25:00", and bare hour
+ * numbers ("15"). Times from midnight to 5:59 AM roll over to the next morning
+ * (see {@link DAY_ROLLOVER_MIN}).
+ */
 export function parseTime(v: string): number | null {
-  const s = v.trim();
+  const s = v.trim().toLowerCase().replace(/\./g, "");
   if (!s) return null;
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);
-  if (m) return Number(m[1]) * 60 + Number(m[2]);
-  if (/^\d+(\.\d+)?$/.test(s)) {
+  let min: number | null = null;
+  const ampm = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([ap])m?$/.exec(s);
+  const h24 = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);
+  if (ampm) {
+    const h = Number(ampm[1]);
+    const m = Number(ampm[2] ?? 0);
+    if (h < 1 || h > 12 || m > 59) return null;
+    min = ((h % 12) + (ampm[3] === "p" ? 12 : 0)) * 60 + m;
+  } else if (h24) {
+    min = Number(h24[1]) * 60 + Number(h24[2]);
+  } else if (/^\d+(\.\d+)?$/.test(s)) {
     const n = Number(s);
-    return n <= 48 ? Math.round(n * 60) : Math.round(n); // hours, else already minutes
+    min = n <= 48 ? Math.round(n * 60) : Math.round(n); // hours, else already minutes
   }
-  return null;
+  if (min == null) return null;
+  return min < DAY_ROLLOVER_MIN ? min + 1440 : min;
 }
 
+/** Day-minutes → "3:00 PM" (past midnight wraps: 1500 → "1:00 AM"). */
 export function formatTime(min: number): string {
-  const h = Math.floor(min / 60);
-  return `${String(h).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  return clockLabel(min);
 }
 
 /** "1,2, 3" → [1,2,3]. Blank → []. */
@@ -78,13 +102,34 @@ export function parseInt0(v: string, fallback = 0): number {
   return Number.isFinite(n) ? Math.round(n) : fallback;
 }
 
-/** `YYYY-MM-DD`, also accepting `DD/MM/YYYY`. Blank / invalid → null. */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * Date → `YYYY-MM-DD`. Accepts `YYYY-MM-DD`, `DD/MM/YYYY` (the sheet's en_GB
+ * locale) and written dates like "20 Dec 2026" / "20-Dec-2026" / "Dec 20, 2026".
+ * Blank / invalid → null.
+ */
 export function parseDate(v: string): string | null {
   const s = v.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const ok = (y: number, m: number, d: number) =>
+    m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${pad(m)}-${pad(d)}` : null;
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (dmy) return ok(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
+  const mon = (t: string) => MONTHS.indexOf(t.slice(0, 3).toLowerCase()) + 1;
+  const dMonY = /^(\d{1,2})[\s-]+([a-z]+)[\s,-]+(\d{4})$/i.exec(s);
+  if (dMonY && mon(dMonY[2])) return ok(Number(dMonY[3]), mon(dMonY[2]), Number(dMonY[1]));
+  const monDY = /^([a-z]+)[\s-]+(\d{1,2})(?:st|nd|rd|th)?[\s,-]+(\d{4})$/i.exec(s);
+  if (monDY && mon(monDY[1])) return ok(Number(monDY[3]), mon(monDY[1]), Number(monDY[2]));
   return null;
+}
+
+/** `YYYY-MM-DD` → "20 Dec 2026" (how staff type dates in the config tabs). */
+export function formatDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const name = MONTHS[m - 1];
+  return `${d} ${name[0].toUpperCase()}${name.slice(1)} ${y}`;
 }
 
 /**
@@ -143,10 +188,14 @@ export function bookingFromRow(r: Row): Booking | null {
     startMin,
     endMin,
     durLabel: (r.durLabel ?? "").trim(),
-    players: parseInt0(r.players ?? "", 2) || 2,
     total: parseInt0(r.total ?? ""),
     status: oneOf(r.status ?? "", BOOKING_STATUS, "confirmed"),
   };
+  // A booking can't end before it starts: an end like "12:00 AM" is next morning.
+  if (b.endMin <= b.startMin) b.endMin += 1440;
+  if (r.session?.trim()) b.session = r.session.trim().toLowerCase();
+  const players = parseInt0(r.players ?? "");
+  if (players > 0) b.players = players;
   if (r.baseTotal?.trim()) b.baseTotal = parseInt0(r.baseTotal);
   const cb = (r.cancelledBy ?? "").trim().toLowerCase();
   if (cb === "admin" || cb === "user") b.cancelledBy = cb;
@@ -167,7 +216,8 @@ export function bookingToRow(b: Booking): Row {
     phone: b.phone,
     firstName: b.firstName,
     lastName: b.lastName,
-    players: String(b.players),
+    session: b.session ?? "",
+    players: b.players ? String(b.players) : "",
     durLabel: b.durLabel,
     baseTotal: b.baseTotal != null ? String(b.baseTotal) : "",
     total: String(b.total),
@@ -227,62 +277,105 @@ export function registrationToRow(r: Registration): Row {
   };
 }
 
-// ── Config (Settings + Rates + Events + Maintenance tabs) ──
+// ── Config (Settings + Rates + Hours + Tables + Events + Maintenance tabs) ──
 
 export interface ConfigTabs {
   settings: Row[];
+  /** Session types: id · label · price (Rs per table per hour). */
   rates: Row[];
+  /** Opening hours: day · open · close · note (day = weekday, date, or e.g. "20 Dec 2026"). */
+  hours: Row[];
+  /** Tables: table · name · size. */
+  tables: Row[];
   events: Row[];
   maintenance: Row[];
 }
 
-const NUMERIC_SETTINGS = new Set(["tables", "openFrom", "openTo"]);
-const PRICING_SETTINGS = new Set(["defaultRate", "membership", "coaching"]);
+const NUMERIC_SETTINGS = new Set(["closingBuffer"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "wa"]);
 const TEXT_SETTINGS = new Set([
-  "arena", "heroEyebrow", "heroSub", "footerBlurb", "hoursWeekday", "hoursWeekend",
-  "contactPhone", "contactEmail", "address",
+  "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
 ]);
 
-/** Build a full `Config` from the four config tabs; gaps fall back to defaults. */
+const CLOSED = /^(closed|close|off|-|—)$/i;
+
+/** A Rates row → session type. Legacy peak-rule rows (with from/to) are ignored. */
+function sessionFromRow(r: Row): SessionType | null {
+  if ((r.from ?? "").trim() || (r.to ?? "").trim()) return null;
+  const label = (r.label ?? "").trim();
+  const id = ((r.id ?? "").trim() || label).toLowerCase().replace(/\s+/g, "-");
+  const price = parseInt0(r.price ?? "", -1);
+  if (!id || !label || price < 0) return null;
+  return { id, label, price };
+}
+
+/** An Hours row → rule. `day` is a weekday name or a date; close before open = next morning. */
+export function hoursFromRow(r: Row): HoursRule | null {
+  const key = (r.day ?? r.date ?? "").trim();
+  if (!key) return null;
+  const dateISO = parseDate(key);
+  const days = dateISO ? [] : parseDays(key);
+  if (!dateISO && days.length !== 1) return null;
+  const note = (r.note ?? "").trim();
+  const closed = CLOSED.test((r.open ?? "").trim()) || CLOSED.test((r.close ?? "").trim());
+  const open = parseTime(r.open ?? "");
+  let close = parseTime(r.close ?? "");
+  if (!closed && (open == null || close == null)) return null;
+  if (open != null && close != null && close <= open) close += 1440;
+  return {
+    day: dateISO ? null : days[0],
+    dateISO,
+    openMin: open ?? 0,
+    closeMin: close ?? 0,
+    closed,
+    note,
+  };
+}
+
+function tableFromRow(r: Row, index: number): TableInfo | null {
+  const name = (r.name ?? "").trim();
+  if (!name) return null;
+  const n = parseInt0(r.table ?? "", 0);
+  return { number: n > 0 ? n : index + 1, name, size: (r.size ?? "").trim() };
+}
+
+/** Build a full `Config` from the config tabs; gaps fall back to defaults. */
 export function configFromTabs(t: ConfigTabs): Config {
   const raw: Record<string, unknown> = {};
-  const pricing: Record<string, unknown> = {};
   const social: Record<string, unknown> = {};
   for (const row of t.settings) {
     const key = (row.key ?? "").trim();
     const value = row.value ?? "";
     if (!key || value.trim() === "") continue;
-    if (NUMERIC_SETTINGS.has(key)) raw[key] = Number(value);
-    else if (PRICING_SETTINGS.has(key)) pricing[key] = parseInt0(value);
-    else if (SOCIAL_SETTINGS.has(key)) social[key] = value.trim();
+    if (NUMERIC_SETTINGS.has(key)) {
+      const n = parseInt0(value, NaN);
+      if (Number.isFinite(n)) raw[key] = n;
+    } else if (SOCIAL_SETTINGS.has(key)) social[key] = value.trim();
     else if (TEXT_SETTINGS.has(key)) raw[key] = value;
   }
 
-  pricing.rules = t.rates
-    .map((r): PriceRule | null => {
-      const from = parseTime(r.from ?? "");
-      const to = parseTime(r.to ?? "");
-      if (!r.id || from == null || to == null) return null;
-      return {
-        id: r.id.trim(),
-        label: (r.label ?? "").trim(),
-        from,
-        to,
-        price: parseInt0(r.price ?? ""),
-        tables: parseNumList(r.tables ?? ""),
-        days: parseDays(r.days ?? ""),
-      };
-    })
-    .filter((x): x is PriceRule => x !== null);
-
-  raw.pricing = pricing;
+  raw.pricing = {
+    sessions: t.rates.map(sessionFromRow).filter((x): x is SessionType => x !== null),
+  };
   raw.social = social;
+
+  const hours = t.hours.map(hoursFromRow).filter((x): x is HoursRule => x !== null);
+  if (hours.length) raw.hours = hours;
+
+  // Tables are numbered by their row order unless the `table` column says otherwise.
+  const tables = t.tables
+    .map(tableFromRow)
+    .filter((x): x is TableInfo => x !== null)
+    .sort((a, b) => a.number - b.number)
+    .map((x, i) => ({ ...x, number: i + 1 }));
+  if (tables.length) raw.tableList = tables;
+
   raw.events = t.events
     .map((r): ArenaEvent | null => {
       const startMin = parseTime(r.start ?? "");
-      const endMin = parseTime(r.end ?? "");
+      let endMin = parseTime(r.end ?? "");
       if (!r.id || !r.title || startMin == null || endMin == null) return null;
+      if (endMin <= startMin) endMin += 1440;
       return {
         id: r.id.trim(),
         title: r.title.trim(),
@@ -315,28 +408,25 @@ export function configFromTabs(t: ConfigTabs): Config {
   return cfg;
 }
 
+const DOW_FULL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 /** Inverse of {@link configFromTabs}. */
 export function configToTabs(c: Config): ConfigTabs {
   const settings: Row[] = [
     ...[...TEXT_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config] ?? "") })),
-    ...[...NUMERIC_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config]) })),
-    ...[...PRICING_SETTINGS].map((key) => ({
-      key,
-      value: String(c.pricing[key as "defaultRate" | "membership" | "coaching"]),
-    })),
+    { key: "closingBuffer", value: String(c.closingBuffer) },
     ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as "ig" | "fb" | "wa"] })),
   ];
   return {
     settings,
-    rates: c.pricing.rules.map((r) => ({
-      id: r.id,
-      label: r.label,
-      from: formatTime(r.from),
-      to: formatTime(r.to),
-      price: String(r.price),
-      tables: formatNumList(r.tables),
-      days: formatDays(r.days),
+    rates: c.pricing.sessions.map((s) => ({ id: s.id, label: s.label, price: String(s.price) })),
+    hours: c.hours.map((h) => ({
+      day: h.dateISO ? formatDate(h.dateISO) : h.day != null ? DOW_FULL[h.day] : "",
+      open: h.closed ? "Closed" : formatTime(h.openMin),
+      close: h.closed ? "Closed" : formatTime(h.closeMin),
+      note: h.note,
     })),
+    tables: c.tableList.map((t) => ({ table: String(t.number), name: t.name, size: t.size })),
     events: c.events.map((e) => ({
       id: e.id,
       title: e.title,
@@ -352,12 +442,12 @@ export function configToTabs(c: Config): ConfigTabs {
       start: formatTime(e.startMin),
       end: formatTime(e.endMin),
       days: formatDays(e.days),
-      date: e.dateISO ?? "",
+      date: e.dateISO ? formatDate(e.dateISO) : "",
     })),
     maintenance: c.maintenance.map((m) => ({
       id: m.id,
       table: String(m.table),
-      date: m.dateISO ?? "",
+      date: m.dateISO ? formatDate(m.dateISO) : "",
       note: m.note,
     })),
   };

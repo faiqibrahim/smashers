@@ -27,33 +27,47 @@ export type RegistrationStatus = "confirmed" | "cancelled";
 export type Actor = "admin" | "user";
 
 /**
- * A pricing rule: an ordered price window. The **first** matching rule wins
- * (see `rateAt`). An empty `tables`/`days` array means "applies to all".
+ * A bookable session type (Singles / Doubles / Mix). The customer picks one per
+ * booking; the price is **per table, per hour** and bookings run in 30-minute
+ * steps, so a half-hour costs half.
  */
-export interface PriceRule {
+export interface SessionType {
   id: string;
   label: string;
-  /** Window start, day-minutes (inclusive). */
-  from: number;
-  /** Window end, day-minutes (exclusive). */
-  to: number;
-  /** Hourly rate in PKR while this window applies. */
+  /** Rs per table per hour. */
   price: number;
-  /** Table numbers this rule is scoped to; `[]` = all tables. */
-  tables: number[];
-  /** Weekdays this rule is scoped to; `[]` = every day. */
-  days: Weekday[];
 }
 
 export interface Pricing {
-  /** Rs/hour fallback when no rule matches. */
-  defaultRate: number;
-  /** Rs/month membership (flat, marketing display). */
-  membership: number;
-  /** Rs/hour coaching (flat, marketing display). */
-  coaching: number;
-  /** Ordered price windows; first match wins. */
-  rules: PriceRule[];
+  /** Session types in display order; the first is the default pick. */
+  sessions: SessionType[];
+}
+
+/** A physical table: its number (1-based), display name and court size. */
+export interface TableInfo {
+  number: number;
+  name: string;
+  /** Free text, e.g. "15 ft × 28 ft". */
+  size: string;
+}
+
+/**
+ * One row of the opening-hours table. A weekday row sets that day's normal
+ * hours; a dated row overrides that one date. `closeMin` may exceed 1440 (the
+ * club closes after midnight, e.g. 1680 = 4 AM next morning).
+ */
+export interface HoursRule {
+  /** Weekday this row applies to; `null` for a dated row. */
+  day: Weekday | null;
+  /** Specific date this row overrides; `null` for a weekday row. */
+  dateISO: DateISO | null;
+  /** Opening time, day-minutes. */
+  openMin: number;
+  /** Closing time, day-minutes (may exceed 1440). */
+  closeMin: number;
+  /** Closed all day (open/close ignored). */
+  closed: boolean;
+  note: string;
 }
 
 export interface ArenaEvent {
@@ -110,15 +124,15 @@ export interface Config {
   heroEyebrow: string;
   heroSub: string;
   footerBlurb: string;
-  /** Table count (staff clamps 1–16). */
+  /** Table count — always `tableList.length`. */
   tables: number;
+  /** Table names + court sizes, numbered 1..N. */
+  tableList: TableInfo[];
   pricing: Pricing;
-  hoursWeekday: string;
-  hoursWeekend: string;
-  /** Booking-grid start hour (24h). */
-  openFrom: number;
-  /** Booking-grid end hour; may exceed 24 (25 = 1 AM next day). */
-  openTo: number;
+  /** Opening hours: weekday rows + dated overrides (see `lib/hours`). */
+  hours: HoursRule[];
+  /** Minutes before closing by which the last booking must end. */
+  closingBuffer: number;
   contactPhone: string;
   contactEmail: string;
   /** `\n` becomes a line break when rendered. */
@@ -143,8 +157,10 @@ export interface Booking {
   endMin: number;
   /** Human duration label, e.g. "1 hr". */
   durLabel: string;
-  /** Party size, 1–4. */
-  players: number;
+  /** Session type id (see `Pricing.sessions`). Blank on legacy rows. */
+  session?: string;
+  /** Party size, 1–4. Legacy (pre-session-types) bookings only. */
+  players?: number;
   /** Rs charged. */
   total: number;
   /** Computed price before any staff discount. */

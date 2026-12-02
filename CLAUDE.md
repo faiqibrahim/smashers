@@ -151,6 +151,7 @@ Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:
 - [`docs/06-user-roles.md`](./docs/06-user-roles.md) — Guest/Customer/Staff
   permissions (the authz spec).
 - [`docs/10-port-plan.md`](./docs/10-port-plan.md) — phased build sequence.
+- [`docs/STATUS.md`](./docs/STATUS.md) — **current status + resume checklist** (read first when resuming).
 - [`docs/11-observations.md`](./docs/11-observations.md) — known quirks/conflicts;
   check before "fixing" something that looks odd.
 

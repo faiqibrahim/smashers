@@ -31,9 +31,13 @@ them green.
 
 ## Backend (Google Sheets)
 - Spec: [`docs/13-sheets-schema.md`](./docs/13-sheets-schema.md) (tabs, value
-  formats, limits). Data lives in a dedicated **"Smashers App DB"** spreadsheet.
-  The arena's separate **accounting workbook** (double-entry ledger) is **never
-  written by the app** — don't point the app at it.
+  formats, limits). **"Smashers App DB" is the single source of truth**: the
+  app's tabs plus the arena's accounting books (journals, chart of accounts,
+  stock log, live ledger/trial-balance pivots, statements — copied from the old
+  workbook 2026-12-02 by `scripts/copy-accounts.mts`, verified cell-identical).
+  App code must **never write the accounting tabs**; the old workbook is an
+  archive after cut-over. Never run `copy-accounts --replace` after cut-over
+  (it would discard entries made in the App DB).
 - **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
   forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for
   tests), `service.ts` (**all business rules + authz**, unit-tested),

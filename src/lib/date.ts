@@ -1,7 +1,9 @@
 /**
  * Calendar-date helpers (`YYYY-MM-DD`). These centralize the **real current
  * date**, replacing the design's hard-coded `2026-06-27` (docs/11-observations.md
- * #1). Dates are computed in local time so "today" matches the user's clock.
+ * #1). "Today" and "now" are in **arena time (Asia/Karachi)** — not the device's
+ * timezone — so the browser and the server always agree on which day it is.
+ * Pure calendar arithmetic (`addDaysISO`, `weekdayOf`) is timezone-independent.
  */
 
 import type { DateISO, Weekday } from "@/types";
@@ -14,9 +16,28 @@ export function toISODate(d: Date): DateISO {
   return `${y}-${m}-${day}`;
 }
 
-/** Today's date as `YYYY-MM-DD` (local). Pass a clock for deterministic tests. */
+/** The arena's timezone (Lahore: UTC+5, no DST). */
+export const ARENA_TZ = "Asia/Karachi";
+
+const arenaFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ARENA_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** The arena's wall clock at `now`: its calendar date and minutes past midnight. */
+export function arenaClock(now: Date = new Date()): { dateISO: DateISO; minutes: number } {
+  const p = Object.fromEntries(arenaFmt.formatToParts(now).map((x) => [x.type, x.value]));
+  return { dateISO: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+/** Today's date at the arena as `YYYY-MM-DD`. Pass a clock for deterministic tests. */
 export function todayISO(now: Date = new Date()): DateISO {
-  return toISODate(now);
+  return arenaClock(now).dateISO;
 }
 
 /** Parse a `YYYY-MM-DD` string into a local `Date` at midnight. */

@@ -58,6 +58,8 @@ export interface SmashersRepository {
   getUser(phone: string): Promise<User | null>;
   /** Upsert by phone (register, walk-in, staff edit). */
   saveUser(user: User): Promise<User>;
+  /** Whether any customer record owns this phone (guests must log in instead). */
+  phoneRegistered(phone: string): Promise<boolean>;
 
   // ── Event registrations ──
   listRegistrations(): Promise<Registration[]>;

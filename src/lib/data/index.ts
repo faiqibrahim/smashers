@@ -6,13 +6,22 @@
  */
 
 import { createLocalAdapter } from "./localAdapter";
+import { createRestAdapter } from "./restAdapter";
 import type { SmashersRepository } from "./types";
 
 let instance: SmashersRepository | null = null;
 
-/** The active repository (a lazily-created `localAdapter` singleton for now). */
+/**
+ * Which backend the browser talks to, fixed at build time:
+ * `NEXT_PUBLIC_DATA_BACKEND=sheets` → the API (Google Sheets, docs/13-sheets-schema.md);
+ * anything else → the in-browser `localAdapter` (demo data, zero setup).
+ */
+export const DATA_BACKEND: "sheets" | "local" =
+  process.env.NEXT_PUBLIC_DATA_BACKEND === "sheets" ? "sheets" : "local";
+
+/** The active repository (lazily-created singleton). */
 export function getRepository(): SmashersRepository {
-  if (!instance) instance = createLocalAdapter();
+  if (!instance) instance = DATA_BACKEND === "sheets" ? createRestAdapter() : createLocalAdapter();
   return instance;
 }
 
@@ -23,5 +32,6 @@ export function setRepository(repo: SmashersRepository): void {
 
 export * from "./types";
 export { createLocalAdapter } from "./localAdapter";
+export { createRestAdapter, ApiError } from "./restAdapter";
 export { createMemoryStorage } from "./memoryStorage";
 export { buildSeed, buildSeedBookings, SEED_USER } from "./seed";

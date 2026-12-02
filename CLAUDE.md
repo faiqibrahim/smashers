@@ -24,6 +24,10 @@
   only accepts the env passcode — clean up with Phase 5); Sheets latency ~1 s
   per call (bookings take 3–5 s); mobile header/hero layout nits from the
   2026-12-02 review (`docs/11-observations.md`).
+- **Environments:** production = `main` → smashers-arena.netlify.app (prod
+  sheet). **Staging = `staging` branch → staging--smashers-arena.netlify.app**
+  (dev sheet + real WhatsApp; env scoped to `branch:staging`). PR Deploy
+  Previews = demo data only. Local = dev sheet + simulated WhatsApp.
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
 

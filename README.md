@@ -88,8 +88,11 @@ npm run check:sheet  # can my .env.local reach its sheet?
 | `WHATSAPP_*`, `CRON_SECRET` | WhatsApp booking flow ([docs/14](./docs/14-whatsapp-booking.md)). Locally `DEV_OUTBOX=1` **simulates** WhatsApp: login codes appear on screen, messages go to `/api/dev/outbox`, and `POST /api/dev/outbox/tap {"payload":"confirm:<bookingId>"}` plays a staff tap |
 
 Production values live only in **Netlify → Site configuration → Environment
-variables** (production context). Deploy Previews deliberately get none of them,
-so they run on demo data and can never touch real data.
+variables** (production context). **Staging**
+(https://staging--smashers-arena.netlify.app, built from the `staging` branch) has
+its own values: the dev sheet and real WhatsApp, for testing with real phones.
+PR Deploy Previews get none of these, so they run on demo data and can never
+touch real data.
 
 ## Workflow: how changes ship
 1. **Branch → PR.** `main` is protected: no direct pushes, every change goes

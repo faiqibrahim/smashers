@@ -113,34 +113,31 @@ is disabled in production.
 
 ## Testing with real numbers (staging)
 
-Before production, the flow is tested on a **staging** site: the PR's Netlify
-Deploy Preview (`https://deploy-preview-<PR#>--smashers-arena.netlify.app`)
-configured with the **dev sheet** and real WhatsApp credentials. Production is
-untouched.
+**Staging = the `staging` branch → https://staging--smashers-arena.netlify.app**
+(decided 2026-12-02, option B). Netlify builds *only* that branch with real
+WhatsApp, using env values scoped to the `branch:staging` context: the **dev
+sheet**, `NEXT_PUBLIC_DATA_BACKEND=sheets`, its own `SESSION_SECRET`,
+`STAFF_PASSCODE`, `WHATSAPP_VERIFY_TOKEN`, `CRON_SECRET`. PR Deploy Previews
+stay demo-only, and production is untouched. To test a branch, push it to
+staging (`git push origin <branch>:staging --force`); a build hook
+("staging redeploy") rebuilds it without a push.
 
-1. **Use Meta's free test number first.** In the developer app go to
-   WhatsApp → **API Setup**. Meta provides a test sender number and a temporary
-   token. It can message up to **5 verified recipients**; add and verify (code
-   via WhatsApp) **03707350426** (the Smashers Business WhatsApp, which receives
-   approvals) and the personal numbers you'll test as customers.
-2. Create the 4 templates (docs/whatsapp-templates.md) on that WhatsApp account.
-3. Set the staging env (Netlify → Environment variables, **Deploy Previews**
-   context): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`
-   (secrets, entered by the owner in the Netlify UI), plus the values the agent
-   prepares: dev-sheet Google vars, `NEXT_PUBLIC_DATA_BACKEND=sheets`,
-   `SESSION_SECRET`, `STAFF_PASSCODE`, `WHATSAPP_ADMIN_NUMBERS=<staff numbers>`,
-   `WHATSAPP_VERIFY_TOKEN`, `CRON_SECRET`.
-4. Webhook: App → WhatsApp → **Configuration** → Callback URL
-   `https://deploy-preview-<PR#>--smashers-arena.netlify.app/api/whatsapp/webhook`,
-   Verify token = staging `WHATSAPP_VERIFY_TOKEN` → Verify and save →
-   subscribe **messages**.
-5. Redeploy the preview, then on a phone in the recipient list: log in (code
-   arrives on WhatsApp) → hold a slot → upload a screenshot → 03707350426
-   receives the review → tap **Confirm** → the customer gets the confirmation.
-   Also try **Deny** and an unanswered request. Scheduled functions don't run
-   on previews, so the auto-confirm *status* still happens on read, but its
-   WhatsApp notification only goes out when `/api/cron/sweep` is called (curl it
-   with `CRON_SECRET`).
+The owner adds the Meta values to **branch:staging** in Netlify (UI →
+Environment variables → each variable → "Branch deploys"/specific branch
+`staging`): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`,
+`WHATSAPP_ADMIN_NUMBERS` (staff personal numbers).
+
+Then:
+1. Webhook: App → WhatsApp → **Configuration** → Callback URL
+   `https://staging--smashers-arena.netlify.app/api/whatsapp/webhook`, Verify
+   token = staging `WHATSAPP_VERIFY_TOKEN` → Verify and save → subscribe
+   **messages**. (One callback URL per app: switch it to production at launch.)
+2. Rebuild staging, then on a phone: log in (code arrives on WhatsApp from
+   03707350426) → hold a slot → upload a screenshot → the staff phones get the
+   review → tap **Confirm** → the customer gets the confirmation. Also try
+   **Deny** and an unanswered request. Scheduled functions don't run on branch
+   deploys: the auto-confirm *status* still applies on read, but its WhatsApp
+   only goes out when `/api/cron/sweep` is called with `CRON_SECRET`.
 
 **Production:** with 03707350426 connected by coexistence (checklist step 4):
 display name approval → payment method → business verification for higher

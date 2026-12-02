@@ -1,10 +1,10 @@
 # Google Sheets backend — schema
 
 Decision (2026-12-02, see [10-port-plan.md](./10-port-plan.md) "Decisions"):
-the backend stores data in a **dedicated "Smashers App DB" spreadsheet**,
-accessed only server-side by a service account. The arena's existing
-**"Smashers" accounting workbook is not touched** by the app — it is a
-double-entry ledger (journals, trial balances, statements), not booking data.
+the **"Smashers App DB" spreadsheet is the single source of truth** — the app's
+tabs *and* the arena's accounting books (copied in from the old "Smashers"
+workbook, see "Accounting tabs"). The app is accessed only server-side by a
+service account and **never writes the accounting tabs**.
 
 ## Access
 
@@ -69,6 +69,26 @@ malformed rows rather than fail.
   - a sign-up likewise claims the row (upgraded in place with phone + hash).
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
+
+## Accounting tabs (copied 2026-12-02)
+
+All 12 tabs of the old accounting workbook live in the App DB under their
+original names: `General Entries 2025- 2026` / `2026- 2027` (journals — the raw
+records), `Chart of Accounts`, `Stock Log`, and the derived `Ledger …` and
+`Trial Balance …` (**live pivot tables** over the journals), `Monthly …`,
+`Income Statement 2025-2026`, `Balance Sheet 2025-2026` (formulas). They were
+copied as live sheets (formulas, pivots, formatting), pivots repointed at the
+copied journals, and every cell verified identical to the source. The
+spreadsheet locale is `en_GB` (DD/MM dates) / `Asia/Karachi`, matching the books.
+
+**Cut-over:** from now on the accountant records entries in the App DB; the old
+workbook is an archive (rename it "ARCHIVE — do not edit"). Until cut-over the
+copy can be refreshed with
+`node --env-file=.env.local scripts/copy-accounts.mts --write --replace`
+(`GOOGLE_SHEETS_ID=<prod id>`); **never use `--replace` after cut-over** — it
+deletes and re-copies the accounting tabs, discarding entries made in the App DB.
+The app's code only reads/writes the app tabs below; the accounting tabs keep
+their own formats (app tabs are plain text).
 
 ### Importing customers from the accounting workbook
 `scripts/import-customers.mts` (dry run by default; `--write` to append) reads

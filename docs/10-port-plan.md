@@ -134,9 +134,13 @@ the port — see Phase 4.)
   [14-whatsapp-booking.md](./14-whatsapp-booking.md)):
   1. A slot is **held for 10 min** while the customer uploads a bank-transfer
      screenshot; unpaid holds expire.
-  2. A **new dedicated WhatsApp API ("bot") number** sends the screenshot +
-     details to the existing **Smashers Business WhatsApp** with **Confirm / Deny**
-     buttons; Deny → staff refund manually.
+  2. **Sender = the main Smashers number 03707350426 via WhatsApp
+     "coexistence"** (it stays in the WhatsApp Business app *and* is on the Cloud
+     API — owner declined a new SIM, 2026-12-02; supersedes the earlier
+     "new bot number" choice). A number can't message itself, so the screenshot +
+     details with **Confirm / Deny** buttons go to **staff members' personal
+     WhatsApp numbers** (`WHATSAPP_ADMIN_NUMBERS`, first tap wins); Deny → staff
+     refund manually.
   3. Confirm → booking confirmed + customer notified on WhatsApp.
   4. **No admin response in 15 min → auto-confirm** (staff can still cancel/refund).
   5. **WhatsApp numbers only**, proven with a **one-time code sent on WhatsApp**.

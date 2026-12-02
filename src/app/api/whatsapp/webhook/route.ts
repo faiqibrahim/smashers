@@ -15,20 +15,20 @@ export const GET = handle(async (req: NextRequest) => {
 });
 
 /**
- * Incoming WhatsApp events. Only Confirm/Deny taps **from the Smashers Business
- * number** are acted on; everything is signature-checked. Always 200 for valid
+ * Incoming WhatsApp events. Only Confirm/Deny taps **from a staff approver
+ * number** (`WHATSAPP_ADMIN_NUMBERS`) are acted on; everything is signature-checked. Always 200 for valid
  * signatures so Meta doesn't retry.
  */
 export const POST = handle(async (req: NextRequest) => {
-  const { appSecret, adminNumber } = whatsappEnv();
+  const { appSecret, adminNumbers } = whatsappEnv();
   const raw = await req.text();
   if (!appSecret || !verifyWebhookSignature(raw, req.headers.get("x-hub-signature-256"), appSecret)) {
     return json({ error: "forbidden" }, 403);
   }
-  const admin = adminNumber ? toWaId(adminNumber) : null;
+  const admins = new Set(adminNumbers.map(toWaId));
   for (const tap of extractButtonTaps(JSON.parse(raw))) {
     const parsed = parseButtonPayload(tap.payload);
-    if (!parsed || tap.from !== admin) continue;
+    if (!parsed || !admins.has(tap.from)) continue;
     await getService().decide(parsed.bookingId, parsed.decision, "admin");
   }
   return json({ ok: true });

@@ -1,6 +1,6 @@
 # WhatsApp message templates
 
-Create these in **WhatsApp Manager → Message templates** for the bot number's
+Create these in **WhatsApp Manager → Message templates** for the Smashers number's (03707350426)
 WhatsApp Business Account. Names, categories, variable order and buttons must
 match exactly, because the code sends them by name with parameters in this order
 (`src/server/whatsapp.ts`). Language: **English** (`en`). If you choose a
@@ -19,7 +19,7 @@ security, do not share this code."* plus a **Copy code** button.
 
 ---
 
-## 2. `payment_review` (category: **Utility**), sent to the Smashers Business WhatsApp
+## 2. `payment_review` (category: **Utility**), sent to each staff approver's personal WhatsApp
 - **Header:** Media → **Image** (upload any sample image for the review)
 - **Body:**
   ```
@@ -68,6 +68,6 @@ security, do not share this code."* plus a **Copy code** button.
 ### Notes
 - Templates are usually approved within minutes to hours. Until all four are
   approved, the API refuses to send them.
-- Replies customers send to the bot number aren't handled yet (they're ignored).
-  Staff approvals only work as **button taps from the `WHATSAPP_ADMIN_NUMBER`**;
-  taps from any other number are ignored.
+- Customer replies to 03707350426 still arrive in the WhatsApp Business app as normal chats (coexistence); the API ignores them.
+  Staff approvals only work as **button taps from a `WHATSAPP_ADMIN_NUMBERS`
+  number** (staff personal phones); taps from any other number are ignored.

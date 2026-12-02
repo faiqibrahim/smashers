@@ -30,6 +30,12 @@ export function parseButtonPayload(p: string): { decision: Decision; bookingId: 
   return m ? { decision: m[1] as Decision, bookingId: m[2] } : null;
 }
 
+/** `WHATSAPP_ADMIN_NUMBERS` ("0300…, 0321…") → list of numbers. */
+export function parseAdminNumbers(v: string | undefined): string[] {
+  // Comma/semicolon/newline separated; spaces inside a number are fine ("0333 1111111").
+  return (v ?? "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+}
+
 /** Pakistani mobile `03XXXXXXXXX` → WhatsApp's international form `923XXXXXXXXX`. */
 export function toWaId(phone: string): string {
   const d = phone.replace(/\D/g, "");
@@ -52,7 +58,8 @@ export function bookingSummary(b: Booking) {
 export interface CloudConfig {
   token: string;
   phoneNumberId: string;
-  adminNumber: string;
+  /** Staff numbers that receive Confirm/Deny requests (first tap wins). */
+  adminNumbers: string[];
   /** Template language code (as approved in WhatsApp Manager). */
   lang?: string;
 }
@@ -97,7 +104,8 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
       if (!up.ok) throw new Error(`WhatsApp media upload failed ${up.status}: ${(await up.text()).slice(0, 300)}`);
       const { id } = (await up.json()) as { id: string };
       const s = bookingSummary(b);
-      await send(cfg.adminNumber, {
+      // Every approver gets the request; the first Confirm/Deny tap decides.
+      const results = await Promise.allSettled(cfg.adminNumbers.map((admin) => send(admin, {
         name: "payment_review",
         language: lang,
         components: [
@@ -106,7 +114,10 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
           { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: buttonPayload("confirm", b.id) }] },
           { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: buttonPayload("deny", b.id) }] },
         ],
-      });
+      })));
+      if (results.every((r) => r.status === "rejected")) {
+        throw (results[0] as PromiseRejectedResult).reason;
+      }
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);
@@ -140,7 +151,7 @@ export interface OutboxMessage {
 
 const OUTBOX_KEY = "dev/outbox";
 
-export function createOutboxWhatsApp(kv: KV, adminNumber = "SMASHERS-BUSINESS"): WhatsApp {
+export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"]): WhatsApp {
   async function push(m: Omit<OutboxMessage, "at">) {
     const list = (await kv.getJSON<OutboxMessage[]>(OUTBOX_KEY)) ?? [];
     list.push({ ...m, at: new Date().toISOString() });
@@ -152,12 +163,14 @@ export function createOutboxWhatsApp(kv: KV, adminNumber = "SMASHERS-BUSINESS"):
     sendLoginCode: (to, code) => push({ to, kind: "login_code", text: `${code} is your verification code.` }),
     async sendPaymentReview(b) {
       const s = bookingSummary(b);
-      await push({
-        to: adminNumber,
-        kind: "payment_review",
-        text: `[screenshot] New booking: ${s.name} (${b.phone})\n${s.tables} · ${s.when}\n${s.amount} · ref ${s.ref}`,
-        buttons: [buttonPayload("confirm", b.id), buttonPayload("deny", b.id)],
-      });
+      for (const to of adminNumbers) {
+        await push({
+          to,
+          kind: "payment_review",
+          text: `[screenshot] New booking: ${s.name} (${b.phone})\n${s.tables} · ${s.when}\n${s.amount} · ref ${s.ref}`,
+          buttons: [buttonPayload("confirm", b.id), buttonPayload("deny", b.id)],
+        });
+      }
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);

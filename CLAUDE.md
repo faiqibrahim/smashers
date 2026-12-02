@@ -30,8 +30,9 @@
 ## WhatsApp booking flow (built 2026-12-02 — spec [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md))
 - Login = **WhatsApp one-time code** (no passwords, no guest bookings). Booking
   = `held` (10 min) → upload bank-transfer screenshot → `awaiting` → staff tap
-  Confirm/Deny on the **Smashers Business WhatsApp (03707350426)**, sent by a
-  separate Cloud-API **bot number** → `confirmed`/`denied`; no answer in 15 min
+  Confirm/Deny on their **personal WhatsApps** (`WHATSAPP_ADMIN_NUMBERS`,
+  first tap wins). Sender = the main number **03707350426 via coexistence**
+  (stays in the Business app) → `confirmed`/`denied`; no answer in 15 min
   → auto-confirm. Timers are pure functions in `lib/bookingStatus.ts` (applied
   lazily on read) + a minute sweep (`netlify/functions/sweep.mts` →
   `/api/cron/sweep`). Decisions in `docs/10-port-plan.md`.
@@ -47,7 +48,7 @@
   `.data/rate` locally if automated tests hit it. Never set `DEV_OUTBOX` in
   Netlify.
 - Security invariants: webhook requires a valid `X-Hub-Signature-256`; only
-  taps **from `WHATSAPP_ADMIN_NUMBER`** count; decisions are idempotent (only
+  taps **from a `WHATSAPP_ADMIN_NUMBERS` number** count; decisions are idempotent (only
   `awaiting` changes); screenshots are private (staff cookie or HMAC-signed link
   in the sheet's `screenshot` column).
 

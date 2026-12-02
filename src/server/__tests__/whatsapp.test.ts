@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import {
   buttonPayload,
   extractButtonTaps,
+  parseAdminNumbers,
   parseButtonPayload,
   toWaId,
   verifyWebhookSignature,
@@ -13,6 +14,16 @@ describe("whatsapp helpers", () => {
     expect(parseButtonPayload(buttonPayload("confirm", "b17-x"))).toEqual({ decision: "confirm", bookingId: "b17-x" });
     expect(parseButtonPayload("deny:b1")).toEqual({ decision: "deny", bookingId: "b1" });
     expect(parseButtonPayload("refund:b1")).toBeNull();
+  });
+
+  it("parses the approver list", () => {
+    expect(parseAdminNumbers("03001234567, 0321-7654321;0333 1111111")).toEqual([
+      "03001234567",
+      "0321-7654321",
+      "0333 1111111",
+    ]);
+    expect(parseAdminNumbers("0333 1111111").map(toWaId)).toEqual(["923331111111"]);
+    expect(parseAdminNumbers(undefined)).toEqual([]);
   });
 
   it("converts local mobiles to WhatsApp ids", () => {

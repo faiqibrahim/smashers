@@ -12,7 +12,7 @@ import { createSheetsStore } from "./store";
 import { createService, HttpError, type Caller, type Service } from "./service";
 import { safeEqual, signToken, verifyToken } from "./crypto";
 import { lazyKV } from "./storage";
-import { createCloudWhatsApp, createOutboxWhatsApp, type WhatsApp } from "./whatsapp";
+import { createCloudWhatsApp, createOutboxWhatsApp, parseAdminNumbers, type WhatsApp } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
@@ -53,12 +53,17 @@ export function getService(): Service {
 function whatsappFromEnv(kv: ReturnType<typeof lazyKV>): WhatsApp | undefined {
   const token = env("WHATSAPP_TOKEN");
   const phoneNumberId = env("WHATSAPP_PHONE_NUMBER_ID");
-  const adminNumber = env("WHATSAPP_ADMIN_NUMBER");
-  if (token && phoneNumberId && adminNumber) {
-    return createCloudWhatsApp({ token, phoneNumberId, adminNumber, lang: env("WHATSAPP_TEMPLATE_LANG") });
+  const adminNumbers = adminNumbersEnv();
+  if (token && phoneNumberId && adminNumbers.length) {
+    return createCloudWhatsApp({ token, phoneNumberId, adminNumbers, lang: env("WHATSAPP_TEMPLATE_LANG") });
   }
-  if (devOutboxEnabled()) return createOutboxWhatsApp(kv, adminNumber);
+  if (devOutboxEnabled()) return createOutboxWhatsApp(kv, adminNumbers.length ? adminNumbers : undefined);
   return undefined;
+}
+
+/** Staff approver numbers (`WHATSAPP_ADMIN_NUMBERS`, comma-separated). */
+function adminNumbersEnv(): string[] {
+  return parseAdminNumbers(env("WHATSAPP_ADMIN_NUMBERS") ?? env("WHATSAPP_ADMIN_NUMBER"));
 }
 
 /** The simulated WhatsApp outbox: local dev only, never with real credentials. */
@@ -67,7 +72,7 @@ export function devOutboxEnabled(): boolean {
 }
 
 export function whatsappEnv() {
-  return { appSecret: env("WHATSAPP_APP_SECRET"), verifyToken: env("WHATSAPP_VERIFY_TOKEN"), adminNumber: env("WHATSAPP_ADMIN_NUMBER") };
+  return { appSecret: env("WHATSAPP_APP_SECRET"), verifyToken: env("WHATSAPP_VERIFY_TOKEN"), adminNumbers: adminNumbersEnv() };
 }
 
 /** Public base URL (Netlify sets URL; local dev falls back to localhost). */

@@ -32,7 +32,7 @@ function setup(customers: Record<string, string>[] = []) {
   const svc = createService({
     store,
     kv,
-    whatsapp: createOutboxWhatsApp(kv, "03330000000"),
+    whatsapp: createOutboxWhatsApp(kv, ["03330000000", "03440000000"]),
     staffPasscode: "letmein",
     secret: "test",
     now: () => new Date(clock.t),
@@ -112,15 +112,13 @@ describe("payment → WhatsApp approval", () => {
   beforeEach(() => (t = setup()));
   const held = () => t.svc.createBooking(asAli, booking());
 
-  it("uploading the screenshot → awaiting, staff get the review with Confirm/Deny", async () => {
+  it("uploading the screenshot → awaiting, every staff approver gets the review with Confirm/Deny", async () => {
     const b = await held();
     const after = await t.svc.submitPayment(asAli, b.id, png);
     expect(after).toMatchObject({ status: "awaiting", screenshot: "uploaded" }); // owner never sees storage keys
-    expect(last(await t.outbox())).toMatchObject({
-      to: "03330000000",
-      kind: "payment_review",
-      buttons: [`confirm:${b.id}`, `deny:${b.id}`],
-    });
+    const reviews = (await t.outbox()).filter((m) => m.kind === "payment_review");
+    expect(reviews.map((m) => m.to)).toEqual(["03330000000", "03440000000"]);
+    expect(reviews[0].buttons).toEqual([`confirm:${b.id}`, `deny:${b.id}`]);
     expect(await t.svc.getScreenshot(b.id)).toMatchObject({ contentType: "image/png" });
   });
 

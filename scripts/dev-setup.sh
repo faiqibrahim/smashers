@@ -62,7 +62,7 @@ fs.writeFileSync(
     "# WhatsApp is simulated locally: login codes show on screen, messages go to",
     "# GET /api/dev/outbox, staff taps via POST /api/dev/outbox/tap. Never in production.",
     "DEV_OUTBOX=1",
-    "WHATSAPP_ADMIN_NUMBER=03330000000",
+    "WHATSAPP_ADMIN_NUMBERS=03330000000,03440000000",
     "WHATSAPP_APP_SECRET=dev-app-secret",
     "WHATSAPP_VERIFY_TOKEN=dev-verify-token",
     `CRON_SECRET=${crypto.randomBytes(18).toString("base64url")}`,

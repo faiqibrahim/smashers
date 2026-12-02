@@ -2,10 +2,11 @@
 # The official Next.js runtime (@netlify/plugin-nextjs) is auto-installed from the
 # plugins block below — it wires SSR / server routes / image optimization, so no
 # manual `publish` dir or function config is needed. Node is pinned to match
-# .nvmrc (Next 16 requires >= 20; local dev uses `nvm use default`).
+# .nvmrc (Next 16 requires >= 20). Unit tests run before the build so a failing
+# test blocks the deploy.
 
 [build]
-  command = "npm run build"
+  command = "npm test && npm run build"
 
 [build.environment]
   NODE_VERSION = "22"

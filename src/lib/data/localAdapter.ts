@@ -28,6 +28,11 @@ import {
   type StorageLike,
 } from "./types";
 
+/** Disambiguates ids minted in the same millisecond (e.g. a double-click). */
+function randomSuffix(): string {
+  return Math.random().toString(36).slice(2, 8);
+}
+
 export interface LocalAdapterOptions {
   storage?: StorageLike;
   /** Clock, for deterministic ids / dates in tests. */
@@ -97,7 +102,7 @@ export function createLocalAdapter(
     async createBooking(input: NewBooking): Promise<Booking> {
       const booking: Booking = {
         ...input,
-        id: input.id ?? `b${now().getTime()}`,
+        id: input.id ?? `b${now().getTime()}-${randomSuffix()}`,
         createdAt: input.createdAt ?? todayISO(now()),
       };
       const all = readBookings();
@@ -138,7 +143,7 @@ export function createLocalAdapter(
     async createRegistration(input: NewRegistration): Promise<Registration> {
       const reg: Registration = {
         ...input,
-        id: `r${now().getTime()}`,
+        id: `r${now().getTime()}-${randomSuffix()}`,
         createdAt: todayISO(now()),
         status: input.status ?? "confirmed",
       };

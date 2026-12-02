@@ -32,6 +32,14 @@ describe("localAdapter — bookings", () => {
   let repo: SmashersRepository;
   beforeEach(() => ({ repo } = makeRepo()));
 
+  it("mints distinct ids for bookings created in the same millisecond", async () => {
+    const [existing] = await repo.listBookings();
+    const a = await repo.createBooking({ ...existing, id: undefined });
+    const b = await repo.createBooking({ ...existing, id: undefined });
+    expect(a.id).toMatch(/^b/);
+    expect(a.id).not.toBe(b.id);
+  });
+
   it("creates a booking with generated id and createdAt", async () => {
     const created = await repo.createBooking({
       phone: "03001234567",

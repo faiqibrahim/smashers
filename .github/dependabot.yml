@@ -1,0 +1,18 @@
+# Weekly dependency update PRs. Each one runs through CI and gets a Netlify
+# Deploy Preview, so it can be checked before merging.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Batch minor/patch bumps into one PR to keep noise down; majors stay separate.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

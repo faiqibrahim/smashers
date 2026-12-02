@@ -70,6 +70,22 @@ malformed rows rather than fail.
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
 
+### Importing customers from the accounting workbook
+`scripts/import-customers.mts` (dry run by default; `--write` to append) reads
+the workbook's **Chart of Accounts** and treats every **Current Assets**
+account that is a person (i.e. not cash / bank / inventory) as a customer. Each
+unique name is added once with no phone or password, `walkIn=TRUE`,
+`source=accounts-import`, and `createdAt` = its first journal date. Names
+already in Customers (exact match) are skipped, so it is safe to re-run after
+new accounts are added to the books. The service account has **Viewer** on the
+workbook (it never writes to it). First run 2026-12-02: 881 customers (8
+duplicate account names merged, 40 first-name-only).
+
+```bash
+node --env-file=.env.local scripts/import-customers.mts            # dry run (dev sheet)
+GOOGLE_SHEETS_ID=<prod id> node --env-file=.env.local scripts/import-customers.mts --write
+```
+
 ### Time
 "Today" / "now" are **arena time (Asia/Karachi)** in both the browser and the
 server (`lib/date` `todayISO` / `arenaClock`), never the device timezone. Guests

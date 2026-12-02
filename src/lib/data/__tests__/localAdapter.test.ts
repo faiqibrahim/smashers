@@ -32,17 +32,28 @@ describe("localAdapter — bookings", () => {
   let repo: SmashersRepository;
   beforeEach(() => ({ repo } = makeRepo()));
 
+  it("rejects a guest booking on a phone that has an account, unless logged in as it", async () => {
+    const [user] = await repo.listUsers(); // seeded demo member
+    const [existing] = await repo.listBookings();
+    const input = { ...existing, id: undefined, phone: user.phone };
+    await expect(repo.createBooking(input)).rejects.toThrow(/already has an account/);
+    expect(await repo.phoneRegistered(user.phone)).toBe(true);
+    await repo.login(user.phone, user.password!);
+    await expect(repo.createBooking(input)).resolves.toMatchObject({ phone: user.phone });
+  });
+
   it("mints distinct ids for bookings created in the same millisecond", async () => {
     const [existing] = await repo.listBookings();
-    const a = await repo.createBooking({ ...existing, id: undefined });
-    const b = await repo.createBooking({ ...existing, id: undefined });
+    const guest = { ...existing, id: undefined, phone: "03119998888" };
+    const a = await repo.createBooking(guest);
+    const b = await repo.createBooking(guest);
     expect(a.id).toMatch(/^b/);
     expect(a.id).not.toBe(b.id);
   });
 
   it("creates a booking with generated id and createdAt", async () => {
     const created = await repo.createBooking({
-      phone: "03001234567",
+      phone: "03119998888", // not a member (the seeded demo user owns 03001234567)
       firstName: "Ali",
       lastName: "Khan",
       tables: [1],

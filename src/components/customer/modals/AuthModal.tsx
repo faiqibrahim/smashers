@@ -58,8 +58,15 @@ export function AuthModal({
     setErr("");
   };
 
+  const fail = (e: unknown) =>
+    setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+
   const doLogin = async () => {
-    const res = await login.mutateAsync({ phone: phone.trim(), password });
+    const res = await login.mutateAsync({ phone: phone.trim(), password }).catch((e) => {
+      fail(e);
+      return null;
+    });
+    if (!res) return;
     if (res.ok && res.session) {
       toast(`Welcome back, ${res.session.firstName}!`, "success");
       reset();
@@ -79,7 +86,11 @@ export function AuthModal({
       lastName: lastName.trim(),
       phone: phone.trim(),
       password,
+    }).catch((e) => {
+      fail(e);
+      return null;
     });
+    if (!res) return;
     if (res.ok && res.session) {
       toast(`Account created — welcome, ${res.session.firstName}!`, "success");
       reset();

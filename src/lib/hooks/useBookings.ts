@@ -17,7 +17,7 @@ export function useCreateBooking() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: NewBooking) => getRepository().createBooking(input),
-    onSuccess: () =>
+    onSettled: () =>
       qc.invalidateQueries({ queryKey: queryKeys.bookings }),
   });
 }

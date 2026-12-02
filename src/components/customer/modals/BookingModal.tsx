@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Session } from "@/types";
 import type { BookingPending } from "../booking/BookingSection";
-import { useCreateBooking, useRegister, useUsers } from "@/lib/hooks";
+import { useCreateBooking, useRegister } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 import { ModalShell, ModalError, modalInputClass } from "./ModalShell";
@@ -31,7 +31,6 @@ export function BookingModal({
   onRequestLogin: () => void;
 }) {
   const { toast } = useToast();
-  const { data: usersData } = useUsers();
   const createBooking = useCreateBooking();
   const register = useRegister();
 
@@ -40,6 +39,8 @@ export function BookingModal({
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+  // Covers the whole multi-request placement so a double-click can't fire twice.
+  const [busy, setBusy] = useState(false);
 
   // Clear any prior error on the closed→open edge (render-time, no effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -52,6 +53,19 @@ export function BookingModal({
   const isUser = !!session;
 
   const place = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await placeUnsafe();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const placeUnsafe = async () => {
     let fn: string, ln: string, ph: string;
 
     if (session) {
@@ -66,15 +80,17 @@ export function BookingModal({
         setErr("Please enter your name and phone number.");
         return;
       }
-      if ((usersData ?? []).some((u) => u.phone === ph)) {
-        setErr("This number already has an account — please log in to book.");
-        return;
-      }
+      // A phone that already has an account is rejected by the repository
+      // (`account-exists`, surfaced via the catch in `place`).
       // Optional account creation when a guest sets a password.
       if (password) {
         const res = await register.mutateAsync({ firstName: fn, lastName: ln, phone: ph, password });
         if (!res.ok) {
-          setErr("Could not create your account. Please try again.");
+          setErr(
+            res.error === "exists"
+              ? "This number already has an account — please log in to book."
+              : "Could not create your account. Please try again.",
+          );
           return;
         }
       }
@@ -185,10 +201,10 @@ export function BookingModal({
         type="button"
         data-testid="book-confirm"
         onClick={() => void place()}
-        disabled={createBooking.isPending || register.isPending}
+        disabled={busy}
         className="mt-3.5 w-full rounded-xl bg-[var(--orange)] p-[15px] text-base font-bold text-[#0a0a0c] shadow-[0_10px_30px_rgba(255,94,26,.4)] transition-transform hover:-translate-y-0.5 disabled:opacity-70"
       >
-        Confirm booking →
+        {busy ? "Booking…" : "Confirm booking →"}
       </button>
       <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
         No card needed · pay at the arena

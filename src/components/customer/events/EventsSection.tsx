@@ -46,7 +46,10 @@ export function EventsSection({
     if (already || createReg.isPending) return;
     createReg.mutate(
       { phone: session.phone, name: `${session.firstName} ${session.lastName}`, eventName: eventId },
-      { onSuccess: () => toast(`Registered for ${title}!`, "success") },
+      {
+        onSuccess: () => toast(`Registered for ${title}!`, "success"),
+        onError: (e) => toast(e.message, "error"),
+      },
     );
   };
 

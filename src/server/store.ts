@@ -1,0 +1,195 @@
+/**
+ * Tabular storage the backend service runs on. `createSheetsStore` talks to the
+ * Google Sheets REST API as a service account; `createMemoryStore` backs unit
+ * tests. Rows are `Record<header, string>` matched **by header name**, so staff
+ * may reorder columns (docs/13-sheets-schema.md).
+ */
+
+import { createSign } from "node:crypto";
+import type { Row } from "./codec";
+
+export const TABS = {
+  bookings: "Bookings",
+  customers: "Customers",
+  registrations: "Registrations",
+  events: "Events",
+  rates: "Rates",
+  maintenance: "Maintenance",
+  settings: "Settings",
+} as const;
+export type TabName = (typeof TABS)[keyof typeof TABS];
+
+/** A data row plus its 1-based sheet row number (header is row 1). */
+export interface StoredRow {
+  rowNumber: number;
+  row: Row;
+}
+
+export interface TableStore {
+  read(tab: TabName, opts?: { fresh?: boolean }): Promise<StoredRow[]>;
+  append(tab: TabName, row: Row): Promise<void>;
+  update(tab: TabName, rowNumber: number, row: Row): Promise<void>;
+  /** Replace every data row (keeps the header row). */
+  replaceAll(tab: TabName, rows: Row[]): Promise<void>;
+}
+
+// ── Google Sheets implementation ──
+
+export interface SheetsCredentials {
+  sheetId: string;
+  clientEmail: string;
+  /** PEM; literal `\n` sequences (as stored in env vars) are accepted. */
+  privateKey: string;
+}
+
+/** Tabs that change rarely: cached briefly to stay under the Sheets read quota. */
+const CACHED_TABS = new Set<TabName>([TABS.events, TABS.rates, TABS.maintenance, TABS.settings]);
+const CACHE_MS = 30_000;
+
+export function createSheetsStore(creds: SheetsCredentials): TableStore {
+  const key = creds.privateKey.replace(/\\n/g, "\n");
+  let token: { value: string; exp: number } | null = null;
+  const headers = new Map<TabName, string[]>();
+  const cache = new Map<TabName, { at: number; rows: StoredRow[] }>();
+
+  async function accessToken(): Promise<string> {
+    const nowS = Math.floor(Date.now() / 1000);
+    if (token && token.exp - 300 > nowS) return token.value;
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
+      iss: creds.clientEmail,
+      scope: "https://www.googleapis.com/auth/spreadsheets",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: nowS,
+      exp: nowS + 3600,
+    })}`;
+    const sig = createSign("RSA-SHA256").update(unsigned).sign(key, "base64url");
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: `${unsigned}.${sig}`,
+      }),
+    });
+    if (!res.ok) throw new Error(`Google auth failed: ${res.status}`);
+    const json = (await res.json()) as { access_token: string; expires_in: number };
+    token = { value: json.access_token, exp: nowS + json.expires_in };
+    return token.value;
+  }
+
+  async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const res = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${creds.sheetId}${path}`,
+      {
+        ...init,
+        headers: {
+          authorization: `Bearer ${await accessToken()}`,
+          "content-type": "application/json",
+        },
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Sheets ${init.method ?? "GET"} ${res.status}: ${body.slice(0, 300)}`);
+    }
+    return (await res.json()) as T;
+  }
+
+  const range = (tab: TabName, a1 = "") => encodeURIComponent(`'${tab}'${a1 ? `!${a1}` : ""}`);
+
+  async function read(tab: TabName, opts: { fresh?: boolean } = {}): Promise<StoredRow[]> {
+    const hit = cache.get(tab);
+    if (!opts.fresh && hit && CACHED_TABS.has(tab) && Date.now() - hit.at < CACHE_MS) {
+      return hit.rows;
+    }
+    const data = await api<{ values?: string[][] }>(
+      `/values/${range(tab)}?valueRenderOption=FORMATTED_VALUE`,
+    );
+    const values = data.values ?? [];
+    const head = (values[0] ?? []).map((h) => h.trim());
+    headers.set(tab, head);
+    const rows: StoredRow[] = [];
+    values.slice(1).forEach((cells, i) => {
+      if (!cells.some((c) => String(c).trim())) return; // skip blank rows
+      const row: Row = {};
+      head.forEach((h, j) => {
+        if (h) row[h] = String(cells[j] ?? "");
+      });
+      rows.push({ rowNumber: i + 2, row });
+    });
+    cache.set(tab, { at: Date.now(), rows });
+    return rows;
+  }
+
+  async function headerOf(tab: TabName): Promise<string[]> {
+    if (!headers.has(tab)) await read(tab, { fresh: true });
+    const h = headers.get(tab) ?? [];
+    if (!h.length) throw new Error(`Tab "${tab}" has no header row`);
+    return h;
+  }
+
+  const toCells = (head: string[], row: Row) => head.map((h) => row[h] ?? "");
+
+  return {
+    read,
+    async append(tab, row) {
+      const head = await headerOf(tab);
+      await api(`/values/${range(tab, "A1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+        method: "POST",
+        body: JSON.stringify({ values: [toCells(head, row)] }),
+      });
+      cache.delete(tab);
+    },
+    async update(tab, rowNumber, row) {
+      const head = await headerOf(tab);
+      await api(`/values/${range(tab, `A${rowNumber}`)}?valueInputOption=RAW`, {
+        method: "PUT",
+        body: JSON.stringify({ values: [toCells(head, row)] }),
+      });
+      cache.delete(tab);
+    },
+    async replaceAll(tab, rows) {
+      const head = await headerOf(tab);
+      await api(`/values/${range(tab, "A2:ZZ")}:clear`, { method: "POST", body: "{}" });
+      if (rows.length) {
+        await api(`/values/${range(tab, "A2")}?valueInputOption=RAW`, {
+          method: "PUT",
+          body: JSON.stringify({ values: rows.map((r) => toCells(head, r)) }),
+        });
+      }
+      cache.delete(tab);
+    },
+  };
+}
+
+// ── In-memory implementation (tests) ──
+
+export function createMemoryStore(initial: Partial<Record<TabName, Row[]>> = {}): TableStore & {
+  dump(tab: TabName): Row[];
+} {
+  const data = new Map<TabName, Row[]>();
+  for (const [k, v] of Object.entries(initial)) data.set(k as TabName, v.map((r) => ({ ...r })));
+  const rows = (tab: TabName) => {
+    if (!data.has(tab)) data.set(tab, []);
+    return data.get(tab)!;
+  };
+  return {
+    async read(tab) {
+      return rows(tab).map((row, i) => ({ rowNumber: i + 2, row: { ...row } }));
+    },
+    async append(tab, row) {
+      rows(tab).push({ ...row });
+    },
+    async update(tab, rowNumber, row) {
+      const r = rows(tab);
+      if (!r[rowNumber - 2]) throw new Error(`No row ${rowNumber} in ${tab}`);
+      r[rowNumber - 2] = { ...row };
+    },
+    async replaceAll(tab, next) {
+      data.set(tab, next.map((r) => ({ ...r })));
+    },
+    dump: (tab) => rows(tab).map((r) => ({ ...r })),
+  };
+}

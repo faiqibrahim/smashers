@@ -100,6 +100,13 @@ export function createLocalAdapter(
       return readBookings();
     },
     async createBooking(input: NewBooking): Promise<Booking> {
+      // Same rule as the API: a guest can't book with a phone that has an account.
+      const session = read<Session | null>(K.session, null);
+      const staff = read<boolean>(K.staffAuth, false);
+      const owner = readUsers().find((u) => u.phone === input.phone);
+      if (!staff && owner?.password != null && session?.phone !== input.phone) {
+        throw new Error("This number already has an account — please log in to book.");
+      }
       const booking: Booking = {
         ...input,
         id: input.id ?? `b${now().getTime()}-${randomSuffix()}`,
@@ -134,6 +141,10 @@ export function createLocalAdapter(
       else all[i] = { ...all[i], ...user };
       write(K.users, all);
       return user;
+    },
+
+    async phoneRegistered(phone: string): Promise<boolean> {
+      return readUsers().some((u) => u.phone === phone && u.password != null);
     },
 
     // ── Event registrations ──

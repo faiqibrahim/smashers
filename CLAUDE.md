@@ -34,16 +34,34 @@ them green.
   formats, limits). Data lives in a dedicated **"Smashers App DB"** spreadsheet.
   The arena's separate **accounting workbook** (double-entry ledger) is **never
   written by the app** — don't point the app at it.
+- **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
+  forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for
+  tests), `service.ts` (**all business rules + authz**, unit-tested),
+  `crypto.ts` (scrypt hashes, HMAC cookie tokens), `http.ts` (env, caller from
+  cookies, errors; `server-only`). Routes in `src/app/api/**` are thin wrappers.
+  Browser side: `lib/data/restAdapter.ts`; `lib/data/index.ts` picks it when
+  `NEXT_PUBLIC_DATA_BACKEND=sheets` (build-time), else `localAdapter` (demo).
 - Shape: browser `restAdapter` (behind `lib/data`) → Next.js API routes
   (`src/app/api/**`, run on Netlify) → Sheets API as a **service account**
   (`smashers-sheets@smashers-arena.iam.gserviceaccount.com`, GCP project
   `smashers-arena`). The service account has no IAM roles; it reaches only
   sheets shared with it as Editor.
-- Secrets: `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`,
-  `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` in `.env.local` (gitignored) and Netlify
-  env. Never commit or print them; never prefix with `NEXT_PUBLIC_`. With these
-  unset the app falls back to the browser `localAdapter` (local dev works with
-  zero setup).
+- Env: `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`,
+  `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `SESSION_SECRET`, `STAFF_PASSCODE`
+  (secrets — `.env.local` (gitignored) and Netlify env; never commit/print them,
+  never `NEXT_PUBLIC_`), plus `NEXT_PUBLIC_DATA_BACKEND=sheets` to switch the
+  browser to the API. Netlify sets the Google/secret vars for the **production
+  context only**, so Deploy Previews run in demo mode and never touch real data.
+  Unset → local dev works with zero setup (demo data in the browser).
+- Two sheets: **production** "Smashers App DB" (id only in Netlify) and
+  **"Smashers App DB (dev)"** for local work/tests — `.env.local` points at dev.
+  Never run tests or scripts against production.
+- Privacy: list endpoints redact other people's bookings/registrations for
+  non-staff (availability fields only); `/api/users` is staff-only and never
+  returns credentials.
+- Customer matching + time rules: see "Customer identity & matching" and "Time"
+  in `docs/13-sheets-schema.md` (exact-name linking of imported customers;
+  everything in Asia/Karachi time).
 - Server-side rules: re-check slot availability before appending a booking;
   passwords stored hashed; session = signed httpOnly cookie; staff passcode in
   env, never in the sheet or client bundle.

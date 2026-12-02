@@ -13,7 +13,8 @@ double-entry ledger (journals, trial balances, statements), not booking data.
 | GCP project | `smashers-arena` (Sheets API enabled, no billing) |
 | Service account | `smashers-sheets@smashers-arena.iam.gserviceaccount.com` |
 | Grants | None in IAM — it gets access only to sheets **shared with it** (Editor) |
-| Env vars | `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` (`.env.local` locally, Netlify env in prod — see [`.env.example`](../.env.example)) |
+| Env vars | `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, `SESSION_SECRET`, `STAFF_PASSCODE`, `NEXT_PUBLIC_DATA_BACKEND=sheets` (`.env.local` locally, Netlify env in prod — see [`.env.example`](../.env.example)) |
+| Sheets | **"Smashers App DB"** = production (id only in Netlify env). **"Smashers App DB (dev)"** = local development/testing. Never point local dev at production. |
 
 Ask the project owner for the key; never commit it. To get your **own dev
 sheet**: create an empty Google Sheet, share it with the service account as
@@ -21,7 +22,11 @@ Editor, put its id in `.env.local`, then run:
 
 ```bash
 node --env-file=.env.local scripts/init-sheet.mts   # add --force to overwrite
+node --env-file=.env.local scripts/init-sheet.mts --format-only   # schema migration: formatting + add missing columns, data untouched
 ```
+
+Every cell is formatted as plain **text** so hand-typed values stay literal
+(otherwise Sheets turns `03001234567` into a number and `17:00` into a time).
 
 ## Value conventions
 
@@ -46,12 +51,29 @@ malformed rows rather than fail.
 | Tab | Columns | Notes |
 |---|---|---|
 | **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. |
-| **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt | `phone` unique. `passwordHash` is a server-side hash (never plaintext); blank for walk-ins. |
+| **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt · source | `phone` unique when set. `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. See matching rules below. |
 | **Registrations** | id · createdAt · eventId · phone · name · status | Linked to events by **id**, not title. |
 | **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date | `tables` are held on the grid between `start`–`end`; `date` overrides `days`. `day`/`month`/`time`/`price` are display-only. |
 | **Rates** | id · label · from · to · price · tables · days | **Row order = priority** (first match wins); `defaultRate` in Settings is the fallback. |
 | **Maintenance** | id · table · date · note | Blank `date` = blocked every day. |
 | **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, tables, defaultRate, membership, coaching, hoursWeekday, hoursWeekend, openFrom, openTo, contactPhone, contactEmail, address, ig, fb, wa. |
+
+### Customer identity & matching (decided 2026-12-02)
+- Identity is the phone. **"Has an account" = has a `passwordHash`.** Records
+  without one (walk-ins, imported customers) can keep booking as guests.
+- **Imported customers** (from the accounting workbook) have a name but **no
+  phone**. They are matched by **exact name** (`firstName lastName`, same
+  spelling and case; extra spaces ignored):
+  - a guest booking with no record for that phone and an exact name match →
+    the phone is attached to that customer row;
+  - a sign-up likewise claims the row (upgraded in place with phone + hash).
+- **No exact match, or 2+ imported rows with the same name → they stay
+  separate** (never guess). Staff can merge by hand in the sheet.
+
+### Time
+"Today" / "now" are **arena time (Asia/Karachi)** in both the browser and the
+server (`lib/date` `todayISO` / `arenaClock`), never the device timezone. Guests
+and customers can book from today up to 13 days ahead; past dates are refused.
 
 The **staff passcode is not stored in the sheet** — it moves to a server env var.
 Sessions are signed httpOnly cookies, not sheet rows.

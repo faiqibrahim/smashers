@@ -5,6 +5,7 @@ import { useConfig } from "@/lib/hooks/useConfig";
 import { useSession } from "@/lib/hooks/useSession";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import { isOpenNow } from "@/lib/time";
+import { arenaClock } from "@/lib/date";
 import { ToastProvider } from "@/components/ui";
 import { NoiseOverlay } from "./NoiseOverlay";
 import { SiteNav } from "./SiteNav";
@@ -57,8 +58,7 @@ function CustomerContent() {
   // server render (default open) and client hydration in sync, then refreshes
   // each minute — the design treated this as a manual `openNow` prop.
   const getOpenNow = useCallback(() => {
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const nowMin = arenaClock().minutes; // arena time, not the device's
     return isOpenNow(config.openFrom, config.openTo, nowMin);
   }, [config.openFrom, config.openTo]);
   const openNow = useSyncExternalStore(subscribeToClock, getOpenNow, () => true);

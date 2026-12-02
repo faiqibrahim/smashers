@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDaysISO, fromISODate, toISODate, todayISO, weekdayOf } from "@/lib/date";
+import { addDaysISO, arenaClock, fromISODate, toISODate, todayISO, weekdayOf } from "@/lib/date";
 
 describe("lib/date", () => {
   it("formats and parses local YYYY-MM-DD round-trip", () => {
@@ -7,8 +7,13 @@ describe("lib/date", () => {
     expect(toISODate(fromISODate("2026-12-02"))).toBe("2026-12-02");
   });
 
-  it("todayISO uses the injected clock", () => {
-    expect(todayISO(new Date(2026, 11, 2, 23, 59))).toBe("2026-12-02");
+  it("todayISO is the arena's (Lahore, UTC+5) date, whatever the device timezone", () => {
+    expect(todayISO(new Date(Date.UTC(2026, 11, 2, 18, 59)))).toBe("2026-12-02"); // 23:59 PKT
+    expect(todayISO(new Date(Date.UTC(2026, 11, 2, 19, 0)))).toBe("2026-12-03"); // 00:00 PKT
+  });
+
+  it("arenaClock gives arena minutes past midnight", () => {
+    expect(arenaClock(new Date(Date.UTC(2026, 11, 2, 12, 30)))).toEqual({ dateISO: "2026-12-02", minutes: 17 * 60 + 30 });
   });
 
   it("addDaysISO rolls over month, year and leap day", () => {

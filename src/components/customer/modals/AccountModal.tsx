@@ -51,7 +51,10 @@ export function AccountModal({
   const cancel = (id: string) => {
     updateBooking.mutate(
       { id, patch: { status: "cancelled", cancelledBy: "user" } },
-      { onSuccess: () => toast("Booking cancelled", "warn") },
+      {
+        onSuccess: () => toast("Booking cancelled", "warn"),
+        onError: (e) => toast(e.message, "error"),
+      },
     );
   };
 

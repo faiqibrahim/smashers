@@ -18,7 +18,7 @@ export function useCreateRegistration() {
   return useMutation({
     mutationFn: (input: NewRegistration) =>
       getRepository().createRegistration(input),
-    onSuccess: () =>
+    onSettled: () =>
       qc.invalidateQueries({ queryKey: queryKeys.registrations }),
   });
 }

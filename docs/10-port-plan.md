@@ -103,7 +103,13 @@ Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Even
 - Animations/motion from [08-design-system.md](./08-design-system.md).
 - Accessibility: keyboard nav for the grid, focus traps in modals, labels.
 
-## Phase 7 — Backend handoff (later)
+## Phase 7 — Backend ✅ customer flows live on Google Sheets (2026-12-02)
+Built: API routes + `restAdapter` + server-side authz, hashed passwords, cookie
+sessions, clash re-check, arena-time rules (see [13-sheets-schema.md](./13-sheets-schema.md)).
+Still to do: staff portal UI on top of the staff endpoints (Phase 5), the
+one-off import of customers from the accounting workbook, realtime/cross-tab sync.
+
+### Original note
 When the API is designed: implement `restAdapter`, move credential handling and
 authz server-side, replace the passcode gate with real staff auth, and add
 realtime for cross-surface sync. (Event registrations already link by **id** in

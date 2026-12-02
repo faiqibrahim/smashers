@@ -17,7 +17,7 @@ as an adapter swap. Nothing here is built yet — this is the roadmap.
 > shared brand `@theme` plus `.theme-customer` (dark) / `.theme-staff` (light)
 > token sets applied by each route-group layout. Fonts wired via `next/font`.
 > Placeholder pages render at `/` (customer) and `/staff`. Run with Node ≥ 20
-> (`nvm use default`); scripts: `dev`, `build`, `lint`, `typecheck`, `test`.
+> (`nvm use`, reads `.nvmrc`); scripts: `dev`, `build`, `lint`, `typecheck`, `test`.
 
 ## Phase 1 — Domain layer (no UI) ✅ done
 Port `smashers-data.js` into pure, **unit-tested** TS:
@@ -112,6 +112,13 @@ the port — see Phase 4.)
 ## Decisions
 - Styling: **Tailwind v4** — ✅ confirmed.
 - Data fetching: **React Query** now — ✅ confirmed.
+- Backend (Phase 7): **Google Sheets as the database** — ✅ confirmed (2026-12-02;
+  low-traffic startup, existing data already lives in a sheet). Shape: a
+  `restAdapter` in the browser → Next.js API routes on Netlify → Sheets API via a
+  service account (key server-side only). Server-side: booking clash re-check
+  before append, hashed passwords, httpOnly session cookie, staff passcode in env,
+  short config cache. Revisit (real DB, sheet as mirror) if traffic or
+  double-booking becomes a problem.
 
 ### Still open with the product owner
 - Whether the standalone (no-backend) build ships to anyone, or is dev-only.

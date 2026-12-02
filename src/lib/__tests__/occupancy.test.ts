@@ -72,6 +72,12 @@ describe("unavailabilityReason / isTableAvailable", () => {
     const everyDay: Config = clone(DEFAULT_CONFIG);
     everyDay.maintenance = [{ id: "m2", table: 1, dateISO: null, note: "Out" }];
     expect(unavailabilityReason(query({ config: everyDay }))).toBe("maintenance");
+
+    // A blank date (e.g. an empty staff-form field) also means "every day",
+    // matching the design's `!m.dateISO`.
+    const blank: Config = clone(DEFAULT_CONFIG);
+    blank.maintenance = [{ id: "m3", table: 1, dateISO: "" as never, note: "Out" }];
+    expect(unavailabilityReason(query({ config: blank }))).toBe("maintenance");
   });
 
   it("blocks when a confirmed booking overlaps, but ignores cancelled / no-show", () => {

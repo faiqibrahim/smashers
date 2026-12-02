@@ -10,9 +10,11 @@ designed** — do not invent or implement one unless asked.
 
 ## Stack & commands
 Next 16 (App Router, Turbopack) · React 19 · TS · Tailwind v4 · React Query ·
-Vitest. **Requires Node ≥ 20** — run `nvm use default` first (the system Node is
-18). Then: `npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` /
-`npm run build`. Keep `npm test` + `npm run typecheck` green.
+Vitest. **Requires Node ≥ 20** — run `nvm use` first (reads `.nvmrc` → 22; the system
+Node and nvm `default` are 18, which breaks the build). Then: `npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` /
+`npm run build`. Keep `npm test` + `npm run typecheck` green — GitHub Actions
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on every
+PR and push to `main`.
 
 ## Read these before doing anything substantial
 Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:

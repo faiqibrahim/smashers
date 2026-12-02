@@ -67,7 +67,7 @@ export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
   }
 
   for (const m of config.maintenance) {
-    if (m.table === table && (m.dateISO === dateISO || m.dateISO == null)) {
+    if (m.table === table && (m.dateISO === dateISO || !m.dateISO)) {
       return "maintenance";
     }
   }

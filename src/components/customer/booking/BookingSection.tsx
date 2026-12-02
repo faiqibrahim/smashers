@@ -6,7 +6,8 @@ import { useBookings } from "@/lib/hooks";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView } from "@/lib/grid";
 import { slotCount } from "@/lib/time";
-import { addDaysISO, fromISODate, todayISO, weekdayOf } from "@/lib/date";
+import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
+import { useToday } from "@/lib/hooks/useToday";
 import { DayPicker } from "./DayPicker";
 import { EventsTodayStrip } from "./EventsTodayStrip";
 import { TimeControls } from "./TimeControls";
@@ -38,6 +39,9 @@ export interface BookingPending {
  * opens the booking modal (checkpoint 3); `onViewBookings` opens the account
  * modal.
  */
+/** Stand-in "today" before the client clock is known (never shown). */
+const PLACEHOLDER_DATE = "2000-01-02";
+
 export function BookingSection({
   config,
   session,
@@ -58,14 +62,23 @@ export function BookingSection({
   const [bookOpen, setBookOpen] = useState(false);
   const isUser = !!session;
 
+  // `null` during SSR/hydration (the page is prerendered at build time); the
+  // real date arrives right after. Until then a fixed placeholder date keeps the
+  // grid computable while the day numbers render blank.
+  const today = useToday();
   const days = useMemo(() => {
-    const today = todayISO();
+    const base = today ?? PLACEHOLDER_DATE;
     return Array.from({ length: 7 }, (_, i) => {
-      const iso = addDaysISO(today, i);
+      const iso = addDaysISO(base, i);
       const dow = weekdayOf(iso);
-      return { iso, dow, dowLabel: i === 0 ? "TODAY" : DOWS[dow], num: fromISODate(iso).getDate() };
+      return {
+        iso,
+        dow,
+        dowLabel: i === 0 ? "TODAY" : today ? DOWS[dow] : "",
+        num: today ? fromISODate(iso).getDate() : null,
+      };
     });
-  }, []);
+  }, [today]);
 
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
   const sumDate = draft.dateIndex === 0 ? "Today" : `${DOWS[selected.dow]} ${selected.num}`;

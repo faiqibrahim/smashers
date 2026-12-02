@@ -17,12 +17,12 @@ surfaces, one shared data layer:
 
 ## Tech stack
 Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 ·
-TanStack React Query · Vitest. **Node ≥ 20** (use `nvm use default`).
+TanStack React Query · Vitest. **Node ≥ 20** (`nvm use` picks up `.nvmrc` → 22).
 
 ## Running
 
 ```bash
-nvm use default     # Node 20+
+nvm use             # Node 22 from .nvmrc
 npm install
 npm run dev         # http://localhost:3000  (/ = customer, /staff = portal)
 npm test            # domain unit tests (Vitest)

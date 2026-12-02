@@ -41,7 +41,9 @@ export function EventsSection({
     const already = registrations.some(
       (r) => r.phone === session.phone && r.eventName === eventId && r.status !== "cancelled",
     );
-    if (already) return;
+    // A second click before the first mutation settles would also pass the
+    // `already` check (cache not refreshed yet), so drop it while pending.
+    if (already || createReg.isPending) return;
     createReg.mutate(
       { phone: session.phone, name: `${session.firstName} ${session.lastName}`, eventName: eventId },
       { onSuccess: () => toast(`Registered for ${title}!`, "success") },

@@ -14,7 +14,9 @@ and server actions all work — no static-export limitations.
 | File | Purpose |
 |---|---|
 | [`netlify.toml`](../netlify.toml) | Build command + Node version + the `@netlify/plugin-nextjs` runtime (auto-installed). |
-| [`.nvmrc`](../.nvmrc) | Pins the **build** Node to 22 (Next 16 needs ≥ 20). Local dev still uses `nvm use default`. |
+| [`.nvmrc`](../.nvmrc) | Pins the **build** Node to 22 (Next 16 needs ≥ 20). Local dev: `nvm use`. CI uses the same file. |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | GitHub Actions CI: lint, typecheck, unit tests, build on every PR + push to `main`. |
+| [`.github/dependabot.yml`](../.github/dependabot.yml) | Weekly dependency + Actions update PRs. |
 | [`.env.example`](../.env.example) | Placeholder env vars for the future Firebase / Sheets backend. |
 
 Nothing else is needed — Netlify auto-detects Next.js.
@@ -29,7 +31,9 @@ Nothing else is needed — Netlify auto-detects Next.js.
    Rename it under **Site configuration → Site details** if you want a nicer slug.
 
 After this, every push to `main` deploys to production and every PR gets its own
-**Deploy Preview** URL automatically — no CI to maintain.
+**Deploy Preview** URL automatically. GitHub Actions CI runs alongside as a
+separate PR check; Netlify's own build also runs the unit tests first
+(`npm test && npm run build`), so a red test can never ship to production.
 
 ## Custom domain
 
@@ -61,6 +65,5 @@ Set these under **Site configuration → Environment variables** (mirror them in
 - The build must stay green (`npm run build`) — Netlify fails the deploy
   otherwise, which also blocks the PR preview. Keep `test` + `typecheck` green
   too (CLAUDE.md).
-- Node is pinned to 22 on the host; local dev on 20+ is fine (we use 26 via
-  `nvm use default`). If a build ever behaves differently from local, suspect the
+- Node is pinned to 22 on the host and in CI; use the same locally (`nvm use`). If a build ever behaves differently from local, suspect the
   Node gap first.

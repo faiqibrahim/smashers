@@ -1,7 +1,7 @@
 export interface DayOption {
   iso: string;
   dowLabel: string; // "TODAY" | "MON" ...
-  num: number;
+  num: number | null; // null until the client clock is known
 }
 
 /** 7-day selector starting today. Selected day is orange-filled. */
@@ -38,7 +38,7 @@ export function DayPicker({
               <div className="font-mono text-[10px] tracking-[0.1em] opacity-70">
                 {d.dowLabel}
               </div>
-              <div className="mt-[3px] text-[19px] font-bold">{d.num}</div>
+              <div className="mt-[3px] text-[19px] font-bold">{d.num ?? "\u00a0"}</div>
             </button>
           );
         })}

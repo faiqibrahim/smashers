@@ -145,7 +145,8 @@ export function BookingModal({
       {isUser ? (
         <div className="mb-[18px] flex items-center gap-2.5 rounded-[11px] border border-[rgba(198,255,0,0.2)] bg-[rgba(198,255,0,0.07)] px-3.5 py-3 text-[13.5px] text-[#cfe98a]">
           <span className="h-[7px] w-[7px] rounded-full bg-[var(--acid)]" />
-          Booking as {session?.firstName} — we&apos;ll text your confirmation.
+          {/* One text node: in a flex row, separate runs would drop the space before "—". */}
+          <span>{`Booking as ${session?.firstName ?? ""} — you'll find it under My bookings.`}</span>
         </div>
       ) : (
         <div className="mb-[18px] flex flex-col gap-[11px]">

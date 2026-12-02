@@ -1,23 +1,43 @@
 # CLAUDE.md — guidance for agents working in this repo
 
+## Start here (new session / new teammate)
+- **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
+  `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
+  in [`README.md`](./README.md); this file is the agent-facing detail.
+- **State (2026-12-02):** customer site **live on real data** (bookings,
+  accounts, event registration → Google Sheets). Staff portal `/staff` is a
+  **placeholder** — Phase 5 is the next big piece (staff API endpoints already
+  exist in `src/app/api`). Plan + open items: [`docs/10-port-plan.md`](./docs/10-port-plan.md).
+- **Get running:** `nvm use` → `npm ci` → (with GCP access)
+  `gcloud auth login --configuration=smashers` once, then `npm run setup:dev`
+  (personal service-account key → `.env.local` on the **dev** sheet) →
+  `npm run dev`. Without GCP access, `npm run dev` runs on in-browser demo data.
+  `npm run check:sheet` verifies sheet access.
+- **Open items / known follow-ups:** set `STAFF_PASSCODE` in Netlify (prod has
+  none, so the staff gate can't unlock); replace placeholder content in the
+  prod Settings/Events tabs (owner's job, in the sheet); accounting cut-over (the
+  accountant switches to the App DB; old workbook → archive); `smash123` still
+  ships in the client bundle via `DEFAULT_CONFIG` (harmless on prod — server
+  only accepts the env passcode — clean up with Phase 5); Sheets latency ~1 s
+  per call (bookings take 3–5 s); mobile header/hero layout nits from the
+  2026-12-02 review (`docs/11-observations.md`).
+- **Safety rules:** never run tests/scripts against the **production** sheet
+  (use dev); never commit/print secrets; ship via PR only (main is protected).
+
 ## What this project is
 Smashers Arena: a two-surface web product (public **customer site** + **staff
 portal**) for a table-tennis arena in Lahore, sharing one data layer. The
-production **Next.js frontend is being ported** from the imported design: the
-scaffold and the pure domain layer (`src/lib`, `src/types`) exist; the UIs are in
-progress (see [`docs/10-port-plan.md`](./docs/10-port-plan.md)).
-
-**Status (2026-12-02):** customer site done (Phase 4); staff portal `/staff` is
-still a placeholder (Phase 5 not started). **Backend = Google Sheets** (decided
-2026-12-02, low-traffic startup) — see "Backend" below; don't re-propose a
-different database unless asked.
+**Next.js app is ported** from the imported design in `design-reference/`
+(behavior source of truth). **Backend = Google Sheets** (decided 2026-12-02,
+low-traffic startup) — see "Backend" below; don't re-propose a different
+database unless asked.
 
 ## Stack & commands
 Next 16 (App Router, Turbopack) · React 19 · TS · Tailwind v4 · React Query ·
-Vitest. **Requires Node ≥ 20** — run `nvm use` first (reads `.nvmrc` → 22; the system
-Node and nvm `default` are 18, which breaks the build). Then: `npm run dev` /
-`npm test` / `npm run typecheck` / `npm run lint` / `npm run build`. Keep all of
-them green.
+Vitest. **Requires Node ≥ 20** — run `nvm use` first (reads `.nvmrc` → 22; on
+the owner's machine nvm `default` is Node 18, which breaks the build). Then:
+`npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` /
+`npm run build`. Keep all of them green.
 
 ## Git, CI & deploy
 - **`main` is protected** by a GitHub ruleset ("Protect main"): no direct
@@ -72,12 +92,21 @@ them green.
 - Customer import from the accounting workbook (read-only, Viewer access):
   `scripts/import-customers.mts` — dry run by default, idempotent; see the
   schema doc. Production was seeded with 881 customers on 2026-12-02.
-- New dev sheet: create an empty Google Sheet, share it with the service account
-  (Editor), set its id in `.env.local`, run
+- Local env: `npm run setup:dev` (`scripts/dev-setup.sh`) creates a personal
+  key for the service account with the developer's own gcloud login and writes
+  `.env.local` for the dev sheet. Keys accumulate (GCP limit: 10 per service
+  account) — list/delete stale ones with
+  `gcloud --configuration=smashers iam service-accounts keys list --iam-account smashers-sheets@smashers-arena.iam.gserviceaccount.com`.
+- A brand-new sheet (e.g. a personal sandbox): share it with the service
+  account (Editor), set its id in `.env.local`, run
   `node --env-file=.env.local scripts/init-sheet.mts` (`--force` overwrites).
-- gcloud: use `gcloud --configuration=smashers` for this project — the machine's
-  default gcloud config belongs to a different (work) account; never create
-  Smashers resources there.
+- gcloud: always `gcloud --configuration=smashers` for this project (a
+  dedicated config, so people's other gcloud accounts — e.g. a work account on
+  the owner's machine — are never used for Smashers resources).
+- Access model: GCP project members (owner + teammates with Editor / Project
+  IAM Admin / Service Account Key Admin; Owner itself needs a Console invite);
+  sheets are shared per person; Netlify free plan = 1 seat (owner), others are
+  Reviewers; production env vars are visible only to the Netlify owner.
 
 ## Read these before doing anything substantial
 Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:

@@ -83,3 +83,29 @@ about. None are blockers; several are easy wins. Grouped by severity.
   (It does — availability is global, which is correct for a booking system.)
 - Cancellation policy / windows (design lets a customer cancel any own upcoming
   booking with no cutoff).
+
+## Port review findings (2026-12-02) — open
+From the visual/interaction review of the live customer site (not yet fixed):
+- **Mobile header (360–440px):** logo renders tiny (~40px); "LOG IN" and the
+  "Book a table" CTA wrap to two lines.
+- **Hero stats (360/393px):** the 4 stats wrap unevenly (stray indent, loose
+  dividers; at 360 one stat lands on a third row). Expected a clean 2×2.
+- **Day picker (360px):** wraps 3+3+1; consider a horizontal scroll row.
+- **Nav breakpoint:** links use `min-[820px]:flex`, so they still show at exactly
+  820px; spec says collapse at ≤820.
+- **Account modal labels** aren't uppercase like the design (YOUR ACCOUNT,
+  UPCOMING, PAST VISITS, EVENT REGISTRATIONS).
+- **Grid after cancel:** the cancelled booking's cells re-select themselves
+  (draft selection survives); probably inherited from the design — decide.
+- **Past slots today** are still offered on the grid (server refuses past
+  *dates* only). Needs a product decision, incl. the after-midnight slots.
+- **Toast vs summary warning** overlap slightly at 1440px after a booking.
+
+## Deliberate deviations from the design (2026-12-02)
+- Booking modal no longer says "we'll text your confirmation" — nothing sends
+  SMS. It now says the booking is under *My bookings*.
+- The auth modal's demo-credentials hint (`03001234567 / smash`) only shows in
+  demo mode (`NEXT_PUBLIC_DATA_BACKEND` unset); that account doesn't exist on
+  production.
+- "Has an account" = has a password (walk-ins / imported customers may book as
+  guests). The design blocked any phone with a user record.

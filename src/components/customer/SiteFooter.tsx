@@ -1,10 +1,10 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { Config } from "@/types";
+import { weeklyHours } from "@/lib/hours";
 
 /**
  * `#visit` footer: logo + blurb, social links, address/contact, hours + status
- * pill, explore links, and the staff-portal link. Mirrors the design footer.
+ * pill (weekly hours from config), and explore links. Mirrors the design footer.
  */
 export function SiteFooter({
   config,
@@ -70,14 +70,12 @@ export function SiteFooter({
           <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
             Hours
           </div>
-          <div className="flex justify-between text-sm leading-[2] text-[#c8c8cf]">
-            <span>Mon – Fri</span>
-            <span>{config.hoursWeekday}</span>
-          </div>
-          <div className="flex justify-between text-sm leading-[2] text-[#c8c8cf]">
-            <span>Sat – Sun</span>
-            <span>{config.hoursWeekend}</span>
-          </div>
+          {weeklyHours(config).map((line) => (
+            <div key={line.days} className="flex justify-between gap-4 text-sm leading-[2] text-[#c8c8cf]">
+              <span>{line.days}</span>
+              <span>{line.range}</span>
+            </div>
+          ))}
           <div
             className="mt-2.5 flex items-center gap-2 font-mono text-[11px] tracking-[0.1em]"
             style={{ color: statusColor }}
@@ -98,8 +96,8 @@ export function SiteFooter({
             {[
               { href: "#rates", label: "Rates" },
               { href: "#booking", label: "Book a table" },
-              { href: "#events", label: "Events" },
-              { href: "#rates", label: "Membership" },
+              { href: "#live", label: "Live schedule" },
+              { href: "#events", label: "League & training" },
             ].map((l, i) => (
               <a
                 key={i}
@@ -115,15 +113,7 @@ export function SiteFooter({
 
       <div className="mx-auto mt-[46px] flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
         <span>© 2026 SMASHERS TABLE TENNIS ARENA</span>
-        <span>
-          LAHORE · PAKISTAN ·{" "}
-          <Link
-            href="/staff"
-            className="border-b border-white/[0.12] text-[#6b6b74] no-underline"
-          >
-            Staff
-          </Link>
-        </span>
+        <span>LAHORE · PAKISTAN</span>
       </div>
     </footer>
   );

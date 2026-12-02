@@ -41,6 +41,8 @@ export function BookingGrid({
   onToggleTable: (table: number) => void;
 }) {
   const gridCols = `58px repeat(${tablesN},minmax(50px,1fr))`;
+  // Few tables fit any screen; many tables scroll sideways.
+  const minWidth = tablesN > 4 ? 560 : undefined;
 
   return (
     <>
@@ -59,13 +61,13 @@ export function BookingGrid({
       </div>
 
       <div className="max-h-[432px] overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11]">
-        <div className="min-w-[560px]">
+        <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
           <div
             className="sticky top-0 z-[4] grid bg-[#0d0d11]"
             style={{ gridTemplateColumns: gridCols }}
           >
-            <div className="sticky left-0 z-[5] flex h-[34px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
+            <div className="sticky left-0 z-[5] flex min-h-[34px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
               TIME
             </div>
             {view.tableHeads.map((th) => (
@@ -109,14 +111,17 @@ function TableHeadButton({
   return (
     <button
       type="button"
-      title="Add or remove this table"
+      title={head.size ? `${head.label} · court ${head.size} · tap to add or remove` : "Add or remove this table"}
       data-testid={`thead-${head.table}`}
       disabled={!head.available}
       onClick={() => onToggle(head.table)}
-      className="flex h-[34px] items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 font-display text-[13px] transition-[background] disabled:cursor-not-allowed"
+      className="flex min-h-[34px] flex-col items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 px-1 py-1.5 text-center font-display text-[13px] leading-tight transition-[background] disabled:cursor-not-allowed"
       style={{ background: bg, color, cursor: head.available ? "pointer" : "not-allowed" }}
     >
-      {head.label}
+      <span>{head.label}</span>
+      {head.size && (
+        <span className="mt-0.5 font-mono text-[9px] font-normal tracking-[0.02em] opacity-70">{head.size}</span>
+      )}
     </button>
   );
 }

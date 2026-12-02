@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hourLabel, isOpenNow, minLabel, slotCount, slotStartMin } from "@/lib/time";
+import { hourLabel, minLabel, slotCount, slotStartMin } from "@/lib/time";
 
 describe("hourLabel", () => {
   it("formats 24h hours as 12h with AM/PM", () => {
@@ -29,33 +29,15 @@ describe("minLabel", () => {
 });
 
 describe("slot math", () => {
-  it("counts 30-min slots across open hours", () => {
-    expect(slotCount(9, 25)).toBe(32);
-    expect(slotCount(9, 23)).toBe(28);
+  it("counts 30-min slots between two day-minutes", () => {
+    expect(slotCount(900, 1470)).toBe(19); // 3 PM – 12:30 AM
+    expect(slotCount(900, 1650)).toBe(25); // 3 PM – 3:30 AM
+    expect(slotCount(900, 900)).toBe(0);
+    expect(slotCount(900, 800)).toBe(0);
   });
-  it("derives slot start minutes", () => {
-    expect(slotStartMin(9, 0)).toBe(540);
-    expect(slotStartMin(9, 1)).toBe(570);
-    expect(slotStartMin(9, 16)).toBe(1020);
-  });
-});
-
-describe("isOpenNow", () => {
-  // Arena opens 9 AM, closes 1 AM (openTo 25 wraps past midnight).
-  it("is open during daytime hours", () => {
-    expect(isOpenNow(9, 25, 10 * 60)).toBe(true); // 10 AM
-    expect(isOpenNow(9, 25, 18 * 60)).toBe(true); // 6 PM
-  });
-  it("stays open past midnight until close", () => {
-    expect(isOpenNow(9, 25, 0 * 60 + 30)).toBe(true); // 12:30 AM
-    expect(isOpenNow(9, 25, 1 * 60)).toBe(false); // 1:00 AM — closed
-  });
-  it("is closed before opening", () => {
-    expect(isOpenNow(9, 25, 8 * 60)).toBe(false); // 8 AM
-    expect(isOpenNow(9, 25, 2 * 60)).toBe(false); // 2 AM
-  });
-  it("handles a same-day window that does not wrap", () => {
-    expect(isOpenNow(9, 23, 22 * 60)).toBe(true); // 10 PM
-    expect(isOpenNow(9, 23, 23 * 60)).toBe(false); // 11 PM — closed
+  it("derives slot start minutes from the opening minute", () => {
+    expect(slotStartMin(900, 0)).toBe(900);
+    expect(slotStartMin(900, 1)).toBe(930);
+    expect(slotStartMin(900, 18)).toBe(1440); // midnight
   });
 });

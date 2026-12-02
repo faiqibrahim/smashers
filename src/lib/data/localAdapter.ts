@@ -238,7 +238,7 @@ export function createLocalAdapter(
     // ── Staff gate ──
     async verifyStaffPass(pass: string): Promise<boolean> {
       const cfg = mergeConfig(read<unknown>(K.config, null));
-      return pass === cfg.staffPass;
+      return !!cfg.staffPass && pass === cfg.staffPass;
     },
     async getStaffAuth(): Promise<boolean> {
       return read<boolean>(K.staffAuth, false);

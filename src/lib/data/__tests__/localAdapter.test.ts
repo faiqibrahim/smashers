@@ -164,6 +164,10 @@ describe("localAdapter — staff gate", () => {
   beforeEach(() => ({ repo } = makeRepo()));
 
   it("verifies the passcode against config and toggles auth", async () => {
+    // No passcode ships by default, so the gate can't unlock with an empty one.
+    expect(await repo.verifyStaffPass("")).toBe(false);
+    const cfg = await repo.getConfig();
+    await repo.saveConfig({ ...cfg, staffPass: "smash123" });
     expect(await repo.verifyStaffPass("smash123")).toBe(true);
     expect(await repo.verifyStaffPass("nope")).toBe(false);
     expect(await repo.getStaffAuth()).toBe(false);

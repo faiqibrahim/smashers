@@ -90,11 +90,22 @@ summary, the hardest) → Events → Footer → the three modals. Wire to hooks.
 > reset-selection message bug. Verified across desktop + 4 device viewports with
 > scripted interaction flows; clean console.
 
-## Phase 5 — Staff portal
-Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Events
-(+ editor) → Customers → Rates → Tables → Settings.
-- ✅ *Gate:* a staff edit (price/event/maintenance/content) is reflected on the
-  customer site (via query invalidation).
+## Phase 5 — Staff portal ❌ dropped (2026-12-03)
+The client decided staff will manage everything directly in the Google Sheet
+(hours, session prices, tables, events, maintenance, bookings), so no staff UI
+is built. The `/staff` placeholder and the `/kitchen-sink` dev page were
+removed; the staff API endpoints (`/api/staff/session`, staff-only writes) stay
+but are unused. Edits staff make in the sheet reach the site within ~30 s
+(server config cache).
+
+## Client update (2026-12-03) ✅
+Session-type pricing (Singles / Doubles / Mix, per table, 30-min steps), two
+named tables with court sizes, per-day opening hours with dated overrides and a
+30-min closing buffer, weekend Ranking League + Group Training replacing the
+design's sample events, membership removed, and a public "Live schedule"
+section (now playing + coming up, no personal data). New sheet tabs **Hours**
+and **Tables**; **Rates** now holds session types; Bookings gained `session`.
+Existing sheets are upgraded with `scripts/migrate-sheet.mts` (dry run first).
 
 ## Phase 6 — Real "today" & polish
 - Replace the hard-coded dates ([11-observations.md](./11-observations.md)) with
@@ -107,9 +118,8 @@ Passcode gate → shell/sidebar → Dashboard → Bookings (+ composer) → Even
 Built: API routes + `restAdapter` + server-side authz, hashed passwords, cookie
 sessions, clash re-check, arena-time rules (see [13-sheets-schema.md](./13-sheets-schema.md)).
 Customers imported from the accounting workbook (881, 2026-12-02,
-`scripts/import-customers.mts`). Still to do: staff portal UI on top of the
-staff endpoints (Phase 5), set `STAFF_PASSCODE` in Netlify, realtime/cross-tab
-sync, faster Sheets calls (~1 s each).
+`scripts/import-customers.mts`). Still to do: realtime/cross-tab sync (the
+site polls bookings every minute), faster Sheets calls (~1 s each).
 
 ### Original note
 When the API is designed: implement `restAdapter`, move credential handling and

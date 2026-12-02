@@ -1,22 +1,23 @@
 # Smashers Arena
 
-Web product for **Smashers**, a table-tennis arena in Wapda Town, Lahore. Two
-surfaces, one shared data layer:
+Website for **Smashers**, a table-tennis arena in Wapda Town, Lahore:
 
-- **Customer site**: marketing pages, a real-time table **booking grid** with live
-  pricing, event registration, and a player account area.
-- **Staff portal**: dashboard, booking management and walk-ins, events,
-  customers, pricing, tables/maintenance, and site content.
+- **Customer site**: marketing pages, a real-time table **booking grid** with
+  session pricing (Singles / Doubles / Mix), a live schedule of what's on the
+  tables, event registration, and a player account area.
+- **Staff work in the Google Sheet** ("Smashers App DB"): opening hours,
+  prices, tables, events, maintenance and bookings are all edited there. There
+  is no staff portal (decided 2026-12-03).
 
-**Live:** https://smashers-arena.netlify.app (customer site at `/`, staff portal at `/staff`)
+**Live:** https://smashers-arena.netlify.app
 
-> **Status (2026-12-02)**
+> **Status (2026-12-03)**
 > - **Customer site:** live, with real bookings, accounts and event registration.
 > - **Backend:** Google Sheets, via Next.js API routes. The **"Smashers App DB"**
 >   spreadsheet is the single source of truth for app data *and* the accounting
 >   books.
-> - **Staff portal:** still a placeholder (next phase). The staff API endpoints
->   already exist.
+> - **Staff portal:** dropped — staff manage everything in the sheet (see
+>   [sheet schema](./docs/13-sheets-schema.md) for the tabs and formats).
 >
 > See the [port plan](./docs/10-port-plan.md) for what's next.
 
@@ -78,7 +79,7 @@ npm run check:sheet  # can my .env.local reach its sheet?
 | `GOOGLE_SHEETS_ID` | Which spreadsheet. **Local = the dev sheet.** Never point local work at production. |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | The app's Google identity, `smashers-sheets@smashers-arena.iam.gserviceaccount.com` |
 | `SESSION_SECRET` | Signs login cookies |
-| `STAFF_PASSCODE` | Staff portal passcode (dev: `dev-staff-pass`) |
+| `STAFF_PASSCODE` | Passcode for the staff-only API endpoints (no UI uses them now; dev: `dev-staff-pass`) |
 | `NEXT_PUBLIC_DATA_BACKEND` | `sheets` = use the API; unset = demo data in the browser |
 
 Production values live only in **Netlify → Site configuration → Environment
@@ -127,7 +128,6 @@ unless you prefix `GOOGLE_SHEETS_ID=<prod id>`, which is in the production sheet
 src/
   app/
     (customer)/        dark-theme customer site (→ /)
-    staff/             staff portal (→ /staff), placeholder for now
     api/               backend API routes (thin wrappers over src/server)
   server/              backend: business rules + authz (service.ts), Sheets store,
                        row codecs, password/cookie crypto. Unit-tested.

@@ -1,13 +1,18 @@
 import type { Config } from "@/types";
+import { minLabel } from "@/lib/time";
 
 /**
  * Hero: eyebrow, gradient headline, sub-paragraph, two CTAs, and the stat strip.
- * `tables` / open-hours come from config; "2K+ members" and "4.9★" are the
- * design's hard-coded marketing numbers (docs/04-customer-app.md).
+ * Table count and opening/closing times come from config; "2K+ members" and
+ * "4.9★" are the design's hard-coded marketing numbers (docs/04-customer-app.md).
  */
 export function Hero({ config }: { config: Config }) {
   const tablesLabel = (config.tables < 10 ? "0" : "") + config.tables;
-  const openHours = config.openTo - config.openFrom;
+  // Earliest opening and latest closing across the regular week.
+  const regular = config.hours.filter((h) => h.dateISO == null && !h.closed);
+  const opens = regular.length ? Math.min(...regular.map((h) => h.openMin)) : null;
+  const closes = regular.length ? Math.max(...regular.map((h) => h.closeMin)) : null;
+  const short = (min: number) => minLabel(min).replace(" ", "");
 
   return (
     <header
@@ -84,16 +89,21 @@ export function Hero({ config }: { config: Config }) {
 
         <div className="mt-16 flex flex-wrap">
           <HeroStat value={tablesLabel} label="Pro tables" valueClass="text-[var(--orange-2)]" className="border-r border-white/10 pr-10" />
-          <HeroStat
-            value={
-              <>
-                {openHours}
-                <span className="text-[22px] text-[#9d9da6]">hrs</span>
-              </>
-            }
-            label="Open daily"
-            className="border-r border-white/10 px-10"
-          />
+          {opens != null && closes != null && (
+            <HeroStat
+              value={
+                <>
+                  {short(opens).replace(/(AM|PM)$/, "")}
+                  <span className="text-[22px] text-[#9d9da6]">{short(opens).slice(-2)}</span>
+                  <span className="px-1 text-[22px] text-[#9d9da6]">–</span>
+                  {short(closes).replace(/(AM|PM)$/, "")}
+                  <span className="text-[22px] text-[#9d9da6]">{short(closes).slice(-2)}</span>
+                </>
+              }
+              label="Open hours"
+              className="border-r border-white/10 px-10"
+            />
+          )}
           <HeroStat
             value={
               <>

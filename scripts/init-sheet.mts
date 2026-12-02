@@ -1,7 +1,9 @@
 /**
  * One-off setup for a "Smashers App DB" Google Sheet: creates the app's tabs
- * with header rows and fills Settings / Rates / Events / Maintenance from
- * DEFAULT_CONFIG. Bookings, Customers and Registrations start empty.
+ * with header rows and fills Settings / Rates / Hours / Tables / Events /
+ * Maintenance from DEFAULT_CONFIG. Bookings, Customers and Registrations start
+ * empty. (To update an existing sheet to the current layout without touching
+ * bookings or customers, use scripts/migrate-sheet.mts.)
  *
  * Usage (Node ≥ 22.18, which strips TS types natively; reads .env.local):
  *   node --env-file=.env.local scripts/init-sheet.mts          # refuses if tabs exist
@@ -15,7 +17,7 @@
  */
 
 import { createSign } from "node:crypto";
-import { DEFAULT_CONFIG } from "../src/lib/config.ts";
+import { TABS } from "./sheet-layout.mts";
 
 const SHEET_ID = need("GOOGLE_SHEETS_ID");
 const SA_EMAIL = need("GOOGLE_SERVICE_ACCOUNT_EMAIL");
@@ -28,65 +30,6 @@ function need(name: string): string {
   if (!v) throw new Error(`Missing env var ${name} (see .env.example)`);
   return v;
 }
-
-// ── Value formatting (must match the future sheets adapter) ──
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** Day-minutes → "HH:MM" (hours may exceed 23, e.g. 1500 → "25:00"). */
-const hhmm = (min: number) =>
-  `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-const list = (xs: number[]) => xs.join(",");
-const days = (xs: number[]) => xs.map((d) => DOW[d]).join(",");
-
-type Cell = string | number | boolean;
-const c = DEFAULT_CONFIG;
-
-const TABS: Record<string, Cell[][]> = {
-  Bookings: [
-    ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
-     "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source"],
-  ],
-  Customers: [["phone", "firstName", "lastName", "passwordHash", "walkIn", "createdAt", "source"]],
-  Registrations: [["id", "createdAt", "eventId", "phone", "name", "status"]],
-  Events: [
-    ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date"],
-    ...c.events.map((e) => [
-      e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
-      list(e.tables), hhmm(e.startMin), hhmm(e.endMin), days(e.days), e.dateISO ?? "",
-    ]),
-  ],
-  Rates: [
-    ["id", "label", "from", "to", "price", "tables", "days"],
-    ...c.pricing.rules.map((r) => [
-      r.id, r.label, hhmm(r.from), hhmm(r.to), r.price, list(r.tables), days(r.days),
-    ]),
-  ],
-  Maintenance: [
-    ["id", "table", "date", "note"],
-    ...c.maintenance.map((m) => [m.id, m.table, m.dateISO ?? "", m.note]),
-  ],
-  Settings: [
-    ["key", "value"],
-    ["arena", c.arena],
-    ["heroEyebrow", c.heroEyebrow],
-    ["heroSub", c.heroSub],
-    ["footerBlurb", c.footerBlurb],
-    ["tables", c.tables],
-    ["defaultRate", c.pricing.defaultRate],
-    ["membership", c.pricing.membership],
-    ["coaching", c.pricing.coaching],
-    ["hoursWeekday", c.hoursWeekday],
-    ["hoursWeekend", c.hoursWeekend],
-    ["openFrom", c.openFrom],
-    ["openTo", c.openTo],
-    ["contactPhone", c.contactPhone],
-    ["contactEmail", c.contactEmail],
-    ["address", c.address],
-    ["ig", c.social.ig],
-    ["fb", c.social.fb],
-    ["wa", c.social.wa],
-  ],
-};
 
 // ── Auth: service-account JWT → access token ──
 async function accessToken(): Promise<string> {

@@ -7,7 +7,8 @@
 
 import type { Booking, Config, Registration, Session, User } from "@/types";
 import type { AuthResult, NewBooking, NewRegistration, NewUser } from "@/lib/data/types";
-import { computeTotal } from "@/lib/pricing";
+import { computeTotal, sessionFor } from "@/lib/pricing";
+import { dayWindow } from "@/lib/hours";
 import { isTableAvailable } from "@/lib/occupancy";
 import { SLOT_MINUTES } from "@/lib/time";
 import { addDaysISO, todayISO, weekdayOf } from "@/lib/date";
@@ -74,7 +75,7 @@ export function redactBooking(b: Booking): Booking {
     startMin: b.startMin,
     endMin: b.endMin,
     durLabel: b.durLabel,
-    players: b.players,
+    session: b.session,
     total: 0,
     status: b.status,
   };
@@ -94,9 +95,13 @@ export interface ServiceOptions {
 export function createService({ store, staffPasscode, now = () => new Date() }: ServiceOptions) {
   // ── Readers ──
   async function getConfig(): Promise<Config> {
-    const [settings, rates, events, maintenance] = await Promise.all([
+    // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
+    const optional = (tab: (typeof TABS)[keyof typeof TABS]) => store.read(tab).catch(() => []);
+    const [settings, rates, hours, tables, events, maintenance] = await Promise.all([
       store.read(TABS.settings),
       store.read(TABS.rates),
+      optional(TABS.hours),
+      optional(TABS.tables),
       store.read(TABS.events),
       store.read(TABS.maintenance),
     ]);
@@ -104,6 +109,8 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
     return configFromTabs({
       settings: rows(settings),
       rates: rows(rates),
+      hours: rows(hours),
+      tables: rows(tables),
       events: rows(events),
       maintenance: rows(maintenance),
     });
@@ -158,6 +165,8 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
       const tabs = configToTabs(config);
       await store.replaceAll(TABS.settings, tabs.settings);
       await store.replaceAll(TABS.rates, tabs.rates);
+      await store.replaceAll(TABS.hours, tabs.hours);
+      await store.replaceAll(TABS.tables, tabs.tables);
       await store.replaceAll(TABS.events, tabs.events);
       await store.replaceAll(TABS.maintenance, tabs.maintenance);
       return getConfig();
@@ -187,12 +196,20 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) throw bad("Invalid date.");
       if (
         !isInt(startMin) || !isInt(endMin) || endMin <= startMin ||
-        startMin % SLOT_MINUTES !== 0 || endMin % SLOT_MINUTES !== 0 ||
-        startMin < cfg.openFrom * 60 || endMin > cfg.openTo * 60
+        startMin % SLOT_MINUTES !== 0 || endMin % SLOT_MINUTES !== 0
       ) {
         throw bad("Invalid time range.");
       }
-      const players = isInt(input.players) ? Math.min(Math.max(input.players, 1), 4) : 2;
+      // Within that day's opening hours, ending by the last-booking time.
+      const window = dayWindow(cfg, dateISO, weekdayOf(dateISO));
+      if (!caller.staff) {
+        if (!window) throw bad("The club is closed on that day.");
+        if (startMin < window.openMin || endMin > window.lastEndMin) {
+          throw bad("That time is outside booking hours. Please pick another slot.");
+        }
+      }
+      const session = sessionFor(cfg, str(input.session, 40));
+      if (!session) throw bad("Please choose a session type.");
 
       const today = arenaToday(now());
       if (!caller.staff && (dateISO < today || dateISO > addDaysISO(today, 13))) {
@@ -231,7 +248,7 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         throw new HttpError(409, "slot-taken", `Sorry — table ${clash.join(", ")} was just taken. Please pick another slot.`);
       }
 
-      const computed = computeTotal(cfg, tables, startMin, (endMin - startMin) / SLOT_MINUTES, dow);
+      const computed = computeTotal(cfg, session.id, tables, (endMin - startMin) / SLOT_MINUTES);
       const booking: Booking = {
         id: newId("b", now()),
         phone,
@@ -242,7 +259,7 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         startMin,
         endMin,
         durLabel: str(input.durLabel, 40),
-        players,
+        session: session.id,
         total: caller.staff && isInt(input.total) ? input.total : computed,
         status: "confirmed",
         createdAt: today,

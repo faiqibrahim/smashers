@@ -13,15 +13,16 @@ describe("buildSeedBookings", () => {
     ]);
   });
 
-  it("preserves the design's statuses and amounts", () => {
-    expect(bookings[0]).toMatchObject({ status: "confirmed", total: 900, tables: [4] });
+  it("keeps the design's statuses, priced at the current session rates", () => {
+    expect(bookings[0]).toMatchObject({ status: "confirmed", session: "singles", total: 1000, tables: [1] });
     expect(bookings[1]).toMatchObject({
       status: "cancelled",
       cancelledBy: "admin",
-      total: 2700,
-      tables: [2, 3],
+      session: "doubles",
+      total: 4200,
+      tables: [1, 2],
     });
-    expect(bookings[2]).toMatchObject({ status: "confirmed", total: 900, tables: [6] });
+    expect(bookings[2]).toMatchObject({ status: "confirmed", session: "singles", total: 1000, tables: [2] });
   });
 });
 

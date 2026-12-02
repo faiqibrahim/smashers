@@ -9,105 +9,76 @@
 
 import type { Config } from "@/types";
 
+const WEEKDAY_HOURS = { openMin: 15 * 60, closeMin: 25 * 60 }; // 3 PM – 1 AM
+const WEEKEND_HOURS = { openMin: 15 * 60, closeMin: 28 * 60 }; // 3 PM – 4 AM
+
 export const DEFAULT_CONFIG: Config = {
   arena: "Smashers",
-  heroEyebrow: "WAPDA TOWN · LAHORE · OPEN 9AM–11PM DAILY",
+  heroEyebrow: "WAPDA TOWN · LAHORE · OPEN FROM 3PM DAILY",
   heroSub:
-    "Eight tournament-grade tables. Real-time booking. Leagues, coaching, and corporate nights — all under one roof in the heart of the city.",
+    "Tournament-grade tables. Real-time booking. A weekend ranking league and coached group training — all under one roof in Wapda Town.",
   footerBlurb:
-    "Lahore's home for serious table tennis. Eight pro tables, certified coaching, and a community that never stops rallying.",
-  tables: 8,
+    "Lahore's home for serious table tennis. Pro tables, a weekend ranking league, and coached group training.",
+  tables: 2,
+  tableList: [
+    { number: 1, name: "DC203", size: "15 ft × 28 ft" },
+    { number: 2, name: "Apollo Onyx 2", size: "11 ft × 21 ft" },
+  ],
   pricing: {
-    defaultRate: 600,
-    membership: 7500,
-    coaching: 1800,
-    rules: [
-      {
-        id: "pr1",
-        label: "Peak evenings",
-        from: 1020,
-        to: 1500,
-        price: 900,
-        tables: [],
-        days: [],
-      },
+    sessions: [
+      { id: "singles", label: "Singles", price: 1000 },
+      { id: "doubles", label: "Doubles", price: 1400 },
+      { id: "mix", label: "Singles & Doubles Mix", price: 1200 },
     ],
   },
-  hoursWeekday: "9AM – 11PM",
-  hoursWeekend: "9AM – 12AM",
-  openFrom: 9,
-  openTo: 25,
+  // Mon–Thu 3 PM – 1 AM; Fri–Sun 3 PM – 4 AM. Last booking ends 30 min before close.
+  hours: ([1, 2, 3, 4, 5, 6, 0] as const).map((day) => ({
+    day,
+    dateISO: null,
+    ...(day >= 1 && day <= 4 ? WEEKDAY_HOURS : WEEKEND_HOURS),
+    closed: false,
+    note: "",
+  })),
+  closingBuffer: 30,
   contactPhone: "+92 300 000 0000",
   contactEmail: "hello@smashers.pk",
   address: "Block J3, Wapda Town\nLahore, Pakistan",
   social: { ig: "#", fb: "#", wa: "#" },
-  staffPass: "smash123",
+  // Never ship a passcode in the client bundle; the staff gate is server-side only.
+  staffPass: "",
   events: [
     {
-      id: "e1",
-      title: "Friday Night Smash",
-      desc: "Weekly knockout. 32 players, single elimination, cash pot.",
-      day: "03",
-      month: "JUL",
+      id: "ranking-league",
+      title: "Smashers Table Tennis Ranking League",
+      desc: "Play rated matches every weekend and climb the Smashers ladder.",
+      day: "",
+      month: "",
       color: "#ff5e1a",
-      time: "FRI · 7PM",
-      price: "Rs 500 entry",
+      time: "SAT & SUN · FROM 3PM",
+      price: "Rs 800 / player",
       public: true,
-      capacity: 32,
-      tables: [1, 2, 3, 4, 5, 6, 7, 8],
-      startMin: 1140,
-      endMin: 1320,
-      days: [5],
-      dateISO: null,
-    },
-    {
-      id: "e2",
-      title: "Corporate League",
-      desc: "Six-week team league for offices across Lahore. Trophies await.",
-      day: "12",
-      month: "JUL",
-      color: "#2f86d8",
-      time: "SAT · 5PM",
-      price: "Team entry",
-      public: false,
       capacity: 0,
-      tables: [1, 2, 3, 4],
-      startMin: 1020,
-      endMin: 1140,
-      days: [6],
+      // No tables held until the league's end time is set (add tables + end in the sheet).
+      tables: [],
+      startMin: 15 * 60,
+      endMin: 17 * 60,
+      days: [6, 0],
       dateISO: null,
     },
     {
-      id: "e3",
-      title: "Ladies' Night",
-      desc: "Free coaching, music and round-robin play. All levels welcome.",
-      day: "18",
-      month: "JUL",
-      color: "#7b2ff7",
-      time: "THU · 6PM",
-      price: "Free",
+      id: "group-training",
+      title: "Group Training",
+      desc: "Coached group sessions: drills, footwork and match play for all levels.",
+      day: "",
+      month: "",
+      color: "#2f86d8",
+      time: "SAT & SUN · 5–7PM",
+      price: "Rs 2,500 / player",
       public: true,
-      capacity: 24,
-      tables: [5, 6, 7, 8],
-      startMin: 1080,
-      endMin: 1260,
-      days: [4],
-      dateISO: null,
-    },
-    {
-      id: "e4",
-      title: "Junior Camp",
-      desc: "Two-day intensive for ages 8–16 with our national coaches.",
-      day: "26",
-      month: "JUL",
-      color: "#0f9d58",
-      time: "SAT–SUN",
-      price: "Rs 4,000",
-      public: true,
-      capacity: 16,
-      tables: [1, 2, 3],
-      startMin: 600,
-      endMin: 780,
+      capacity: 0,
+      tables: [1, 2],
+      startMin: 17 * 60,
+      endMin: 19 * 60,
       days: [6, 0],
       dateISO: null,
     },
@@ -122,8 +93,10 @@ export function clone<T>(o: T): T {
 
 /**
  * Deep-merge a raw (possibly partial / legacy) saved config over
- * `DEFAULT_CONFIG`, mirroring the design's `loadConfig` merge. Tolerates the
- * legacy `pricing.offPeak` field and missing arrays. Never mutates its input.
+ * `DEFAULT_CONFIG`, mirroring the design's `loadConfig` merge. Missing or empty
+ * lists (sessions, tables, hours) fall back to the defaults; legacy fields
+ * (peak-rate rules, membership, fixed open hours) are dropped. Never mutates its
+ * input.
  */
 export function mergeConfig(raw: unknown): Config {
   if (!raw || typeof raw !== "object") return clone(DEFAULT_CONFIG);
@@ -137,13 +110,20 @@ export function mergeConfig(raw: unknown): Config {
   }
 
   const rawPricing = (c.pricing ?? {}) as Record<string, unknown>;
-  merged.pricing = { ...DEFAULT_CONFIG.pricing, ...rawPricing } as Config["pricing"];
-  if (merged.pricing.defaultRate == null) {
-    merged.pricing.defaultRate =
-      (rawPricing.offPeak as number | undefined) ?? 600;
+  merged.pricing = {
+    sessions:
+      Array.isArray(rawPricing.sessions) && rawPricing.sessions.length
+        ? (rawPricing.sessions as Config["pricing"]["sessions"])
+        : clone(DEFAULT_CONFIG.pricing.sessions),
+  };
+
+  if (!Array.isArray(merged.tableList) || !merged.tableList.length) {
+    merged.tableList = clone(DEFAULT_CONFIG.tableList);
   }
-  if (!Array.isArray(merged.pricing.rules)) {
-    merged.pricing.rules = clone(DEFAULT_CONFIG.pricing.rules);
+  merged.tables = merged.tableList.length;
+  if (!Array.isArray(merged.hours) || !merged.hours.length) merged.hours = clone(DEFAULT_CONFIG.hours);
+  if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
+    merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;
   }
 
   merged.social = {
@@ -153,6 +133,9 @@ export function mergeConfig(raw: unknown): Config {
 
   if (!Array.isArray(merged.events)) merged.events = clone(DEFAULT_CONFIG.events);
   if (!Array.isArray(merged.maintenance)) merged.maintenance = [];
+
+  // Drop fields from older saved configs (peak rules, membership, fixed hours).
+  for (const k of ["openFrom", "openTo", "hoursWeekday", "hoursWeekend"]) delete merged[k];
 
   return merged;
 }

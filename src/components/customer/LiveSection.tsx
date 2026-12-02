@@ -1,0 +1,138 @@
+"use client";
+
+import type { Config } from "@/types";
+import { useBookings } from "@/lib/hooks";
+import { useArenaClock } from "@/lib/hooks/useArenaClock";
+import { buildLiveBoard, type TableNowState } from "@/lib/schedule";
+
+const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: string }> = {
+  playing: { dot: "var(--orange)", label: "In play", text: "text-[var(--orange-2)]" },
+  event: { dot: "#2f86d8", label: "Event", text: "text-[#7fb6ec]" },
+  free: { dot: "var(--acid)", label: "Free now", text: "text-[var(--acid)]" },
+  closed: { dot: "#55555c", label: "Closed", text: "text-[#9d9da6]" },
+};
+
+/**
+ * `#live`: what's on each table right now, plus the next bookings and event
+ * holds over the coming week. Public view: other people's bookings arrive
+ * without names or phones, so this shows times, tables and session type only.
+ * Refreshes with the bookings query (every minute) and the arena clock.
+ */
+export function LiveSection({ config }: { config: Config }) {
+  const { data: bookingsData } = useBookings();
+  const clock = useArenaClock();
+
+  // Cheap to derive (a week of rows), so no memo.
+  const board = clock ? buildLiveBoard({ config, bookings: bookingsData ?? [], clock }) : null;
+
+  return (
+    <section
+      id="live"
+      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] sm:px-10"
+    >
+      <div className="mb-[34px]">
+        <div className="mb-3.5 flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
+          02 / Live schedule
+          {board?.open && (
+            <span className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full bg-[var(--acid)] motion-reduce:animate-none" />
+          )}
+        </div>
+        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
+          On the tables
+          <br />
+          right now.
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1fr_1.2fr]">
+        {/* Now: one row per table */}
+        <div className="flex flex-col gap-3" data-testid="live-now">
+          {(board?.tables ?? config.tableList.map((t) => ({ table: t.number, name: t.name, size: t.size, state: "closed" as const, detail: "" }))).map(
+            (t) => {
+              const st = STATE_STYLE[t.state];
+              return (
+                <div
+                  key={t.table}
+                  data-testid={`live-table-${t.table}`}
+                  data-state={board ? t.state : undefined}
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-5 py-4"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-[22px] uppercase leading-none">{t.name}</div>
+                    {t.size && (
+                      <div className="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-[#6b6b74]">
+                        {t.size}
+                      </div>
+                    )}
+                  </div>
+                  {board && (
+                    <div className="text-right">
+                      <div className={`flex items-center justify-end gap-2 font-mono text-[11px] uppercase tracking-[0.14em] ${st.text}`}>
+                        <span className="h-[7px] w-[7px] rounded-full" style={{ background: st.dot }} />
+                        {st.label}
+                      </div>
+                      {t.detail && t.state !== "closed" && (
+                        <div className="mt-1 text-[13px] text-[#c8c8cf]">{t.detail}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          )}
+        </div>
+
+        {/* Upcoming */}
+        <div className="rounded-[20px] border border-white/[0.08] bg-[#111115] p-5" data-testid="live-upcoming">
+          <div className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
+            Coming up
+          </div>
+          {board && board.upcoming.length === 0 && (
+            <div className="rounded-[10px] border border-[rgba(198,255,0,0.18)] bg-[rgba(198,255,0,0.06)] px-3.5 py-[11px] text-[13.5px] text-[#cfe98a]">
+              Nothing booked yet. Every table is open.
+            </div>
+          )}
+          <div className="flex flex-col">
+            {board?.upcoming.map((u) => (
+              <div
+                key={u.key}
+                className="grid grid-cols-[86px_1fr] items-center gap-3 border-b border-white/[0.06] py-2.5 last:border-b-0 min-[480px]:grid-cols-[96px_1fr_auto]"
+              >
+                <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#9d9da6]">{u.day}</div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-[var(--text)]">{u.time}</div>
+                  <div className="truncate text-[12.5px] text-[#9d9da6]">
+                    {u.kind === "event" ? (
+                      <span style={{ color: u.color }}>{u.label}</span>
+                    ) : (
+                      u.label
+                    )}
+                    {" · "}
+                    {u.tables}
+                  </div>
+                </div>
+                <div className="col-span-2 hidden text-right min-[480px]:col-span-1 min-[480px]:block">
+                  <span
+                    className={`rounded-md px-2 py-1 font-mono text-[10px] tracking-[0.08em] ${
+                      u.kind === "event"
+                        ? "bg-[rgba(47,134,216,0.15)] text-[#7fb6ec]"
+                        : "bg-white/[0.06] text-[#c8c8cf]"
+                    }`}
+                  >
+                    {u.kind === "event" ? "EVENT" : "BOOKED"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <a
+            href="#booking"
+            className="mt-4 inline-block font-mono text-xs tracking-[0.12em] text-[var(--acid)] no-underline"
+          >
+            Book a free slot →
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}

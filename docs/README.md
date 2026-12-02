@@ -14,7 +14,7 @@ Read in order, or jump to what you need:
 | [02-architecture.md](./02-architecture.md) | How the design is built (`dc` runtime) + target Next.js architecture |
 | [03-data-model.md](./03-data-model.md) | **Entities, config schema, pricing & occupancy engine** (start here for logic) |
 | [04-customer-app.md](./04-customer-app.md) | Customer site sections, features, flows, state |
-| [05-staff-portal.md](./05-staff-portal.md) | Staff portal sections, features, flows, state |
+| [05-staff-portal.md](./05-staff-portal.md) | Staff portal of the original design — **historical**: dropped 2026-12-03, staff work in the sheet |
 | [06-user-roles.md](./06-user-roles.md) | Roles (Guest/Customer/Staff) + permission matrix |
 | [07-feature-map.md](./07-feature-map.md) | Feature catalog + **cross-surface linkage map** |
 | [08-design-system.md](./08-design-system.md) | Colors, typography, tokens, UI patterns |

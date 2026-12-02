@@ -18,6 +18,8 @@ function setup() {
   const store = createMemoryStore({
     [TABS.settings]: tabs.settings,
     [TABS.rates]: tabs.rates,
+    [TABS.hours]: tabs.hours,
+    [TABS.tables]: tabs.tables,
     [TABS.events]: tabs.events,
     [TABS.maintenance]: tabs.maintenance,
   });
@@ -30,11 +32,11 @@ const booking = (over: Partial<NewBooking> = {}): NewBooking => ({
   firstName: "Sara",
   lastName: "Ahmed",
   tables: [1],
-  dateISO: "2026-12-03", // Thursday — no event holds table 1 then
-  startMin: 600, // 10:00, off-peak (Rs 600/hr)
-  endMin: 660,
+  dateISO: "2026-12-03", // Thursday — no events; open 3 PM – 1 AM
+  startMin: 1080, // 6:00 PM
+  endMin: 1140,
   durLabel: "1 hr",
-  players: 2,
+  session: "singles", // Rs 1,000/hr per table
   total: 1, // client-supplied totals are ignored for non-staff
   status: "confirmed",
   ...over,
@@ -54,28 +56,53 @@ describe("bookings", () => {
 
   it("guest booking: server computes the price and stores a row", async () => {
     const b = await svc.createBooking(guest, booking());
-    expect(b.total).toBe(600);
+    expect(b.total).toBe(1000);
+    expect(b.session).toBe("singles");
     expect(b.createdAt).toBe("2026-12-02");
     expect(store.dump(TABS.bookings)).toHaveLength(1);
-    expect(store.dump(TABS.bookings)[0]).toMatchObject({ start: "10:00", end: "11:00", tables: "1" });
+    expect(store.dump(TABS.bookings)[0]).toMatchObject({
+      start: "6:00 PM", end: "7:00 PM", tables: "1", session: "singles",
+    });
+  });
+
+  it("prices by session type and table count, ignoring the client's total", async () => {
+    const b = await svc.createBooking(guest, booking({ session: "doubles", tables: [1, 2], endMin: 1110 }));
+    expect(b.total).toBe(1400); // 2 tables × Rs 700 (30 min of Doubles)
+  });
+
+  it("falls back to the first session type for an unknown one", async () => {
+    const b = await svc.createBooking(guest, booking({ session: "vip" }));
+    expect(b).toMatchObject({ session: "singles", total: 1000 });
+  });
+
+  it("enforces daily hours: from 3 PM, ending 30 min before closing", async () => {
+    await rejects(svc.createBooking(guest, booking({ startMin: 840, endMin: 900 })), 400); // 2–3 PM
+    await rejects(svc.createBooking(guest, booking({ startMin: 1440, endMin: 1500 })), 400); // Thu → ends 1 AM
+    const thuLast = await svc.createBooking(guest, booking({ startMin: 1410, endMin: 1470 })); // till 12:30 AM
+    expect(thuLast.endMin).toBe(1470);
+    // Friday (2026-12-04) runs until 3:30 AM.
+    const friLate = await svc.createBooking(guest, booking({ dateISO: "2026-12-04", startMin: 1590, endMin: 1650 }));
+    expect(store.dump(TABS.bookings).at(-1)).toMatchObject({ start: "2:30 AM", end: "3:30 AM" });
+    expect(friLate.endMin).toBe(1650);
+    await rejects(svc.createBooking(guest, booking({ dateISO: "2026-12-04", startMin: 1620, endMin: 1680 })), 400);
   });
 
   it("rejects a double booking of the same table/slot with 409", async () => {
     await svc.createBooking(guest, booking());
-    await rejects(svc.createBooking(guest, booking({ phone: "03220000000", startMin: 630, endMin: 690 })), 409, "slot-taken");
+    await rejects(svc.createBooking(guest, booking({ phone: "03220000000", startMin: 1110, endMin: 1170 })), 409, "slot-taken");
     // a different table is fine
     await svc.createBooking(guest, booking({ phone: "03220000000", tables: [2] }));
   });
 
   it("rejects slots held by an event", async () => {
-    // Friday Night Smash holds tables 1–8, 19:00–22:00 on Fridays.
-    await rejects(svc.createBooking(guest, booking({ dateISO: "2026-12-04", startMin: 1140, endMin: 1200 })), 409);
+    // Group Training holds both tables 5–7 PM on Saturdays and Sundays.
+    await rejects(svc.createBooking(guest, booking({ dateISO: "2026-12-05", startMin: 1020, endMin: 1080 })), 409);
   });
 
   it("validates tables, times and dates", async () => {
     await rejects(svc.createBooking(guest, booking({ tables: [99] })), 400);
-    await rejects(svc.createBooking(guest, booking({ startMin: 615, endMin: 675 })), 400);
-    await rejects(svc.createBooking(guest, booking({ startMin: 300, endMin: 360 })), 400); // before opening
+    await rejects(svc.createBooking(guest, booking({ startMin: 1095, endMin: 1155 })), 400); // not on a 30-min step
+    await rejects(svc.createBooking(guest, booking({ startMin: 600, endMin: 660 })), 400); // before opening
     await rejects(svc.createBooking(guest, booking({ dateISO: "2026-12-01" })), 400); // past
   });
 
@@ -91,7 +118,7 @@ describe("bookings", () => {
 
   it("staff can set a discounted total and a source", async () => {
     const b = await svc.createBooking(staff, booking({ total: 500, source: "walk-in" }));
-    expect(b).toMatchObject({ total: 500, baseTotal: 600, source: "walk-in" });
+    expect(b).toMatchObject({ total: 500, baseTotal: 1000, source: "walk-in" });
   });
 
   it("redacts other people's bookings for guests and customers, not staff", async () => {
@@ -99,7 +126,7 @@ describe("bookings", () => {
     await svc.createBooking(asAli, booking({ tables: [2] }));
     const seenByAli = await svc.listBookings(asAli);
     expect(seenByAli.find((b) => b.tables[0] === 1)).toMatchObject({ phone: "", firstName: "", total: 0 });
-    expect(seenByAli.find((b) => b.tables[0] === 2)).toMatchObject({ phone: ali.phone, total: 600 });
+    expect(seenByAli.find((b) => b.tables[0] === 2)).toMatchObject({ phone: ali.phone, total: 1000 });
     expect((await svc.listBookings(guest)).every((b) => b.phone === "")).toBe(true);
     expect((await svc.listBookings(staff)).map((b) => b.firstName).sort()).toEqual(["Ali", "Sara"]);
   });
@@ -162,16 +189,18 @@ describe("customers & auth", () => {
   it("config is staff-writable only and hides the passcode", async () => {
     expect((await svc.getConfig()).staffPass).toBe("");
     await rejects(svc.saveConfig(asAli, DEFAULT_CONFIG), 403);
-    const saved = await svc.saveConfig(staff, { ...DEFAULT_CONFIG, tables: 6 });
-    expect(saved.tables).toBe(6);
+    const tableList = [...DEFAULT_CONFIG.tableList, { number: 3, name: "Practice", size: "" }];
+    const saved = await svc.saveConfig(staff, { ...DEFAULT_CONFIG, tableList });
+    expect(saved.tables).toBe(3);
+    expect(saved.tableList[2].name).toBe("Practice");
   });
 });
 
 describe("registrations", () => {
   let svc: ReturnType<typeof setup>["svc"];
   beforeEach(() => ({ svc } = setup()));
-  const e1 = DEFAULT_CONFIG.events[0].id; // public, capacity 32
-  const teamsOnly = DEFAULT_CONFIG.events.find((e) => !e.public)!.id;
+  const e1 = DEFAULT_CONFIG.events[0].id; // public, uncapped
+  const teamsOnlyEvent = { ...DEFAULT_CONFIG.events[0], id: "teams", title: "Teams only", public: false };
 
   it("requires login, is idempotent, and links by event id", async () => {
     await rejects(svc.createRegistration(guest, { phone: "", name: "", eventName: e1 }), 401);
@@ -182,7 +211,8 @@ describe("registrations", () => {
   });
 
   it("blocks invite-only events for customers and enforces capacity", async () => {
-    await rejects(svc.createRegistration(asAli, { phone: "", name: "", eventName: teamsOnly }), 403);
+    await svc.saveConfig(staff, { ...DEFAULT_CONFIG, events: [...DEFAULT_CONFIG.events, teamsOnlyEvent] });
+    await rejects(svc.createRegistration(asAli, { phone: "", name: "", eventName: "teams" }), 403);
     const small = setup();
     const cfg = { ...DEFAULT_CONFIG, events: DEFAULT_CONFIG.events.map((e) => ({ ...e, capacity: 1 })) };
     await small.svc.saveConfig(staff, cfg);

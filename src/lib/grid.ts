@@ -7,9 +7,10 @@
  * from `lib/occupancy` so it stays the single source of truth.
  */
 
-import type { Booking, Config, DateISO, Weekday } from "@/types";
+import type { Booking, Config, DateISO, TableInfo, Weekday } from "@/types";
 import { eventOn, unavailabilityReason } from "@/lib/occupancy";
-import { computeTotal, rateAt } from "@/lib/pricing";
+import { computeTotal, sessionFor } from "@/lib/pricing";
+import { dayWindow } from "@/lib/hours";
 import { clockLabel, hourLabel, slotCount, slotStartMin, SLOT_MINUTES } from "@/lib/time";
 
 export type CellState =
@@ -41,6 +42,8 @@ export interface GridRow {
 export interface TableHead {
   table: number;
   label: string;
+  /** Court size, e.g. "15 ft × 28 ft" (may be blank). */
+  size: string;
   available: boolean;
   selected: boolean;
 }
@@ -53,7 +56,14 @@ export interface EventToday {
 }
 
 export interface BookingView {
+  /** The club is closed on this date (no bookable window). */
+  closed: boolean;
+  /** Day-minute the grid starts at (slot 0). */
+  openMin: number;
   count: number;
+  /** The draft's start slot / duration, clamped to this day's grid. */
+  startSlot: number;
+  durSlots: number;
   tableHeads: TableHead[];
   rows: GridRow[];
   eventsToday: EventToday[];
@@ -66,8 +76,12 @@ export interface BookingView {
   rangeLabel: string;
   tableLabel: string;
   total: number;
+  /** Hourly rate of the chosen session type. */
   startRate: number;
+  /** The chosen session type's label, e.g. "Doubles". */
   rateLabel: string;
+  /** The chosen session type's id. */
+  sessionId: string;
   valid: boolean;
   anyFree: boolean;
   warnMsg: string;
@@ -77,6 +91,8 @@ export interface BookingDraft {
   startSlot: number;
   durSlots: number;
   selectedTables: number[];
+  /** Session type id (Singles / Doubles / Mix). */
+  sessionId: string;
 }
 
 interface BuildArgs extends BookingDraft {
@@ -91,14 +107,20 @@ export function tableTag(n: number): string {
   return (n < 10 ? "0" : "") + n;
 }
 
-/** Design's `tablesLabel`: "All N tables" / "Table 0X" / "Tables 0X–0Y" / list. */
-export function tablesLabel(arr: number[], tablesN: number): string {
-  if (arr.length >= tablesN) return "All " + tablesN + " tables";
-  const s = [...arr].sort((a, b) => a - b);
-  if (s.length === 1) return "Table " + tableTag(s[0]);
-  const contiguous = s.every((v, i) => i === 0 || v === s[i - 1] + 1);
-  if (contiguous) return "Tables " + tableTag(s[0]) + "–" + tableTag(s[s.length - 1]);
-  return "Tables " + s.map(tableTag).join(", ");
+/** A table's display name ("DC203"), falling back to "Table 0X". */
+export function tableName(list: TableInfo[], n: number): string {
+  return list.find((t) => t.number === n)?.name || "Table " + tableTag(n);
+}
+
+/** "Both tables" / "All N tables" / "DC203" / "DC203 + Apollo Onyx 2". */
+export function tablesLabel(arr: number[], list: TableInfo[]): string {
+  if (list.length > 1 && arr.length >= list.length) {
+    return list.length === 2 ? "Both tables" : "All " + list.length + " tables";
+  }
+  return [...arr]
+    .sort((a, b) => a - b)
+    .map((n) => tableName(list, n))
+    .join(" + ");
 }
 
 /** Human duration from a slot count: `3 -> "1 hr 30 min"`. */
@@ -112,16 +134,21 @@ export function durationLabel(durSlots: number): string {
 }
 
 /** Summary label for the selected tables. */
-function selectedTablesLabel(active: number[]): string {
+function selectedTablesLabel(active: number[], list: TableInfo[]): string {
   if (active.length === 0) return "Select tables";
-  if (active.length === 1) return "Table " + tableTag(active[0]);
-  return active.length + " tables · " + active.map(tableTag).join(", ");
+  return active.map((n) => tableName(list, n)).join(" + ");
 }
 
 export function buildBookingView(args: BuildArgs): BookingView {
-  const { config, bookings, dateISO, dow, startSlot, durSlots, selectedTables } = args;
+  const { config, bookings, dateISO, dow, selectedTables, sessionId } = args;
   const tablesN = config.tables;
-  const count = slotCount(config.openFrom, config.openTo);
+  const list = config.tableList;
+  const window = dayWindow(config, dateISO, dow);
+  const openMin = window?.openMin ?? 0;
+  const count = window ? slotCount(window.openMin, window.lastEndMin) : 0;
+  // Clamp the draft to this day's grid (days can have different hours).
+  const durSlots = Math.max(1, Math.min(args.durSlots, Math.max(count, 1)));
+  const startSlot = Math.max(0, Math.min(args.startSlot, count - durSlots));
 
   // Events scheduled on this day, with their held tables + time range.
   const dayEvents = config.events.filter((e) => eventOn(e, dateISO, dow));
@@ -129,7 +156,7 @@ export function buildBookingView(args: BuildArgs): BookingView {
     name: e.title,
     color: e.color,
     range: clockLabel(e.startMin) + " – " + clockLabel(e.endMin),
-    tablesLabel: tablesLabel(e.tables, tablesN),
+    tablesLabel: tablesLabel(e.tables, list),
   }));
   const noEvents = dayEvents.length === 0;
   const freeNote = noEvents
@@ -146,17 +173,18 @@ export function buildBookingView(args: BuildArgs): BookingView {
     ) ?? null;
 
   // A table is bookable if the whole requested span fits the grid and is free.
-  const bandStart = slotStartMin(config.openFrom, startSlot);
+  const bandStart = slotStartMin(openMin, startSlot);
   const bandEnd = bandStart + durSlots * SLOT_MINUTES;
   const freeSpan = (table: number) =>
-    startSlot + durSlots <= count && reasonAt(table, bandStart, bandEnd) === null;
+    count > 0 && startSlot + durSlots <= count && reasonAt(table, bandStart, bandEnd) === null;
 
   const tableHeads: TableHead[] = Array.from({ length: tablesN }, (_, k) => {
     const table = k + 1;
     const available = freeSpan(table);
     return {
       table,
-      label: tableTag(table),
+      label: tableName(list, table),
+      size: list.find((t) => t.number === table)?.size ?? "",
       available,
       selected: selectedTables.includes(table) && available,
     };
@@ -164,7 +192,7 @@ export function buildBookingView(args: BuildArgs): BookingView {
 
   const bandEndSlot = startSlot + durSlots;
   const rows: GridRow[] = Array.from({ length: count }, (_, r) => {
-    const min = slotStartMin(config.openFrom, r);
+    const min = slotStartMin(openMin, r);
     const onHour = min % 60 === 0;
     const inBand = r >= startSlot && r < bandEndSlot;
     const cells: GridCell[] = Array.from({ length: tablesN }, (_, c) => {
@@ -196,7 +224,7 @@ export function buildBookingView(args: BuildArgs): BookingView {
         table,
         slot: r,
         state,
-        title: "Open · " + clockLabel(min) + " · Table " + tableTag(table),
+        title: "Open · " + clockLabel(min) + " · " + tableName(list, table),
         selectable: true,
       };
     });
@@ -208,22 +236,16 @@ export function buildBookingView(args: BuildArgs): BookingView {
   const endMin = bandEnd;
   const durLabel = durationLabel(durSlots);
   const rangeLabel = clockLabel(startMin) + " – " + clockLabel(endMin);
-  const total = computeTotal(config, activeTables, startMin, durSlots, dow);
-  const startRate = rateAt(config, activeTables[0] ?? 1, startMin, dow);
-
-  // Label of the price rule in force at the start (or "Standard rate").
-  const startRule = config.pricing.rules.find(
-    (rule) =>
-      startMin >= rule.from &&
-      startMin < rule.to &&
-      (rule.tables.length === 0 || rule.tables.includes(activeTables[0] ?? 1)) &&
-      (rule.days.length === 0 || rule.days.includes(dow)),
-  );
-  const rateLabel = startRule ? startRule.label : "Standard rate";
+  const session = sessionFor(config, sessionId);
+  const total = computeTotal(config, session?.id, activeTables, durSlots);
+  const startRate = session?.price ?? 0;
+  const rateLabel = session?.label ?? "Standard rate";
 
   const valid = activeTables.length > 0;
   const anyFree = tableHeads.some((t) => t.available);
-  const warnMsg = valid
+  const warnMsg = !window
+    ? "The club is closed on this day. Please pick another day."
+    : valid
     ? ""
     : anyFree
       ? "Tap the highlighted tables to add them to your booking."
@@ -234,7 +256,11 @@ export function buildBookingView(args: BuildArgs): BookingView {
         ". Try a shorter session or another time.";
 
   return {
+    closed: !window,
+    openMin,
     count,
+    startSlot,
+    durSlots,
     tableHeads,
     rows,
     eventsToday,
@@ -245,10 +271,11 @@ export function buildBookingView(args: BuildArgs): BookingView {
     endMin,
     durLabel,
     rangeLabel,
-    tableLabel: selectedTablesLabel(activeTables),
+    tableLabel: selectedTablesLabel(activeTables, list),
     total,
     startRate,
     rateLabel,
+    sessionId: session?.id ?? "",
     valid,
     anyFree,
     warnMsg,

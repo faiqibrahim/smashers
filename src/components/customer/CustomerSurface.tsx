@@ -4,7 +4,7 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import { useConfig } from "@/lib/hooks/useConfig";
 import { useSession } from "@/lib/hooks/useSession";
 import { DEFAULT_CONFIG } from "@/lib/config";
-import { isOpenNow } from "@/lib/time";
+import { isOpenAt } from "@/lib/hours";
 import { arenaClock } from "@/lib/date";
 import { ToastProvider } from "@/components/ui";
 import { NoiseOverlay } from "./NoiseOverlay";
@@ -16,6 +16,7 @@ import { CTABand } from "./CTABand";
 import { SiteFooter } from "./SiteFooter";
 import { BookingSection } from "./booking/BookingSection";
 import { EventsSection } from "./events/EventsSection";
+import { LiveSection } from "./LiveSection";
 import { AuthModal } from "./modals/AuthModal";
 import { AccountModal } from "./modals/AccountModal";
 
@@ -57,10 +58,7 @@ function CustomerContent() {
   // Live open/closed state from the real clock. `useSyncExternalStore` keeps the
   // server render (default open) and client hydration in sync, then refreshes
   // each minute — the design treated this as a manual `openNow` prop.
-  const getOpenNow = useCallback(() => {
-    const nowMin = arenaClock().minutes; // arena time, not the device's
-    return isOpenNow(config.openFrom, config.openTo, nowMin);
-  }, [config.openFrom, config.openTo]);
+  const getOpenNow = useCallback(() => isOpenAt(config, arenaClock()), [config]); // arena time, not the device's
   const openNow = useSyncExternalStore(subscribeToClock, getOpenNow, () => true);
 
   return (
@@ -76,6 +74,7 @@ function CustomerContent() {
         <Hero config={config} />
         <Marquee />
         <RatesSection config={config} />
+        <LiveSection config={config} />
         <BookingSection
           config={config}
           session={session}
@@ -97,6 +96,8 @@ function CustomerContent() {
         onClose={() => setAccountOpen(false)}
         session={session}
         events={config.events}
+        tableList={config.tableList}
+        sessions={config.pricing.sessions}
       />
     </>
   );

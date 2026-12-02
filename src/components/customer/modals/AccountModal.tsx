@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ArenaEvent, Session } from "@/types";
+import type { ArenaEvent, Session, SessionType, TableInfo } from "@/types";
 import {
   useBookings,
   useRegistrations,
@@ -24,11 +24,15 @@ export function AccountModal({
   onClose,
   session,
   events,
+  tableList,
+  sessions,
 }: {
   open: boolean;
   onClose: () => void;
   session: Session | null;
   events: ArenaEvent[];
+  tableList: TableInfo[];
+  sessions: SessionType[];
 }) {
   const { toast } = useToast();
   const { data: bookingsData } = useBookings();
@@ -44,8 +48,10 @@ export function AccountModal({
         events,
         session,
         today: todayISO(),
+        tableList,
+        sessions,
       }),
-    [bookingsData, regsData, events, session],
+    [bookingsData, regsData, events, session, tableList, sessions],
   );
 
   const cancel = (id: string) => {

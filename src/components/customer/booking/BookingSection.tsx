@@ -6,6 +6,7 @@ import { useBookings } from "@/lib/hooks";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView } from "@/lib/grid";
 import { slotCount } from "@/lib/time";
+import { dayWindow } from "@/lib/hours";
 import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
 import { useToday } from "@/lib/hooks/useToday";
 import { DayPicker } from "./DayPicker";
@@ -25,7 +26,9 @@ export interface BookingPending {
   endMin: number;
   durLabel: string;
   total: number;
-  players: number;
+  /** Session type id + label (Singles / Doubles / Mix). */
+  session: string;
+  sessionLabel: string;
   /** Display labels captured at confirm time so the modal stays consistent. */
   tableLabel: string;
   sumDate: string;
@@ -56,8 +59,6 @@ export function BookingSection({
   const { data: bookingsData } = useBookings();
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
 
-  const count = slotCount(config.openFrom, config.openTo);
-  const draft = useBookingDraft(count);
   const [pending, setPending] = useState<BookingPending | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const isUser = !!session;
@@ -80,6 +81,12 @@ export function BookingSection({
     });
   }, [today]);
 
+  const countFor = (i: number) => {
+    const d = days[Math.min(i, days.length - 1)];
+    const w = dayWindow(config, d.iso, d.dow);
+    return w ? slotCount(w.openMin, w.lastEndMin) : 0;
+  };
+  const draft = useBookingDraft(countFor);
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
   const sumDate = draft.dateIndex === 0 ? "Today" : `${DOWS[selected.dow]} ${selected.num}`;
 
@@ -93,8 +100,9 @@ export function BookingSection({
         startSlot: draft.startSlot,
         durSlots: draft.durSlots,
         selectedTables: draft.selectedTables,
+        sessionId: draft.sessionId,
       }),
-    [config, bookings, selected.iso, selected.dow, draft.startSlot, draft.durSlots, draft.selectedTables],
+    [config, bookings, selected.iso, selected.dow, draft.startSlot, draft.durSlots, draft.selectedTables, draft.sessionId],
   );
 
   const handleConfirm = () => {
@@ -106,7 +114,8 @@ export function BookingSection({
       endMin: view.endMin,
       durLabel: view.durLabel,
       total: view.total,
-      players: draft.players,
+      session: view.sessionId,
+      sessionLabel: view.rateLabel,
       tableLabel: view.tableLabel,
       sumDate,
       rangeLabel: view.rangeLabel,
@@ -123,7 +132,7 @@ export function BookingSection({
     <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] pt-[60px] sm:px-10">
       <div className="mb-[46px]">
         <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          02 / Live booking
+          03 / Book a table
         </div>
         <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
           Grab your table
@@ -134,34 +143,46 @@ export function BookingSection({
 
       <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1.7fr_1fr]">
         <div className="rounded-[20px] border border-white/[0.08] bg-[#111115] p-[26px]">
-          <DayPicker days={days} activeIndex={draft.dateIndex} onSelect={draft.setDateIndex} />
-          <EventsTodayStrip
-            sumDate={sumDate}
-            freeNote={view.freeNote}
-            events={view.eventsToday}
-            tablesN={config.tables}
+          <DayPicker
+            days={days}
+            activeIndex={draft.dateIndex}
+            onSelect={draft.setDateIndex}
           />
-          <TimeControls
-            startLabel={view.rangeLabel.split(" – ")[0]}
-            durLabel={view.durLabel}
-            onStartStep={draft.startStep}
-            onDurStep={draft.durStep}
-            onDurSet={draft.durSet}
-          />
-          <BookingGrid
-            view={view}
-            tablesN={config.tables}
-            onPickCell={draft.pickCell}
-            onToggleTable={draft.toggleTable}
-          />
+          {view.closed ? (
+            <div className="rounded-[14px] border border-white/[0.08] bg-[#0d0d11] px-5 py-10 text-center text-sm text-[#c8c8cf]">
+              The club is closed on {sumDate === "Today" ? "today" : sumDate}. Please pick another day.
+            </div>
+          ) : (
+            <>
+              <EventsTodayStrip
+                sumDate={sumDate}
+                freeNote={view.freeNote}
+                events={view.eventsToday}
+                tablesN={config.tables}
+              />
+              <TimeControls
+                startLabel={view.rangeLabel.split(" – ")[0]}
+                durLabel={view.durLabel}
+                onStartStep={draft.startStep}
+                onDurStep={draft.durStep}
+                onDurSet={draft.durSet}
+              />
+              <BookingGrid
+                view={view}
+                tablesN={config.tables}
+                onPickCell={draft.pickCell}
+                onToggleTable={draft.toggleTable}
+              />
+            </>
+          )}
         </div>
 
         <BookingSummary
           view={view}
           sumDate={sumDate}
-          players={draft.players}
-          onIncPlayers={draft.incPlayers}
-          onDecPlayers={draft.decPlayers}
+          sessions={config.pricing.sessions}
+          sessionId={view.sessionId}
+          onSessionChange={draft.setSession}
           confirmed={draft.confirmed}
           placed={pending}
           isUser={isUser}

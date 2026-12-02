@@ -1,7 +1,8 @@
 /**
  * Time helpers. Times are **day-minutes from midnight**; the booking grid runs
- * `openFrom`→`openTo` in 30-minute slots. `openTo` may exceed 24 (25 = 1 AM next
- * day), so display labels wrap via `% 24`. Ported from `smashers-data.js`.
+ * from the day's opening time to its last booking end (see `lib/hours`) in
+ * 30-minute slots. Times past midnight exceed 1440 (1500 = 1 AM next morning),
+ * so display labels wrap via `% 24`. Ported from `smashers-data.js`.
  */
 
 /** Minutes per booking slot. */
@@ -35,30 +36,12 @@ export function clockLabel(min: number): string {
   return h + ":" + String(m).padStart(2, "0") + " " + ap;
 }
 
-/** Number of 30-minute slots on the booking grid for the given open hours. */
-export function slotCount(openFrom: number, openTo: number): number {
-  return (openTo - openFrom) * 2;
+/** Number of 30-minute slots between two day-minutes (`end` exclusive). */
+export function slotCount(startMin: number, endMin: number): number {
+  return Math.max(0, Math.floor((endMin - startMin) / SLOT_MINUTES));
 }
 
-/** Day-minute at the start of slot `index` (0-based) given `openFrom`. */
-export function slotStartMin(openFrom: number, index: number): number {
-  return openFrom * 60 + index * SLOT_MINUTES;
-}
-
-/**
- * Is the arena open at `nowMinutes` (day-minutes from midnight) given its open
- * hours? `openTo` may exceed 24 (e.g. 25 = 1 AM), in which case the window wraps
- * past midnight. The design exposed this as a manual `openNow` prop; here we
- * derive it from the real clock (docs/11-observations.md — real "today").
- */
-export function isOpenNow(
-  openFrom: number,
-  openTo: number,
-  nowMinutes: number,
-): boolean {
-  const start = openFrom * 60;
-  const end = openTo * 60;
-  if (end <= 24 * 60) return nowMinutes >= start && nowMinutes < end;
-  // Window wraps past midnight: open late tonight OR early tomorrow.
-  return nowMinutes >= start || nowMinutes < end - 24 * 60;
+/** Day-minute at the start of slot `index` (0-based) on a grid opening at `openMin`. */
+export function slotStartMin(openMin: number, index: number): number {
+  return openMin + index * SLOT_MINUTES;
 }

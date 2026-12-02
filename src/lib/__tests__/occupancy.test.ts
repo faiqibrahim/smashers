@@ -10,7 +10,25 @@ import type { ArenaEvent, Booking, Config, Weekday } from "@/types";
 const FRI: Weekday = 5;
 const MON: Weekday = 1;
 
-const friNightSmash = DEFAULT_CONFIG.events[0]; // recurs Fridays, tables 1-8, 19:00–22:00
+// A test event: recurs Fridays, holds both tables, 19:00–22:00.
+const friNightSmash: ArenaEvent = {
+  id: "fri",
+  title: "Friday Night",
+  desc: "",
+  day: "",
+  month: "",
+  color: "#ff5e1a",
+  time: "",
+  price: "",
+  public: true,
+  capacity: 0,
+  tables: [1, 2],
+  startMin: 1140,
+  endMin: 1320,
+  days: [5],
+  dateISO: null,
+};
+const CFG: Config = { ...clone(DEFAULT_CONFIG), events: [friNightSmash] };
 
 describe("eventOn", () => {
   it("recurs on listed weekdays when dateISO is null", () => {
@@ -32,7 +50,7 @@ describe("eventOn", () => {
 
 function query(over: Partial<Parameters<typeof isTableAvailable>[0]> = {}) {
   return {
-    config: DEFAULT_CONFIG,
+    config: CFG,
     bookings: [] as Booking[],
     table: 1,
     dateISO: "2026-07-06", // a Monday — no default events hold
@@ -62,20 +80,20 @@ describe("unavailabilityReason / isTableAvailable", () => {
   });
 
   it("blocks a dated maintenance only on that date; null date blocks every day", () => {
-    const dated: Config = clone(DEFAULT_CONFIG);
+    const dated: Config = clone(CFG);
     dated.maintenance = [{ id: "m1", table: 1, dateISO: "2026-07-06", note: "Net" }];
     expect(unavailabilityReason(query({ config: dated }))).toBe("maintenance");
     expect(
       unavailabilityReason(query({ config: dated, dateISO: "2026-07-07", dow: 2 })),
     ).toBeNull();
 
-    const everyDay: Config = clone(DEFAULT_CONFIG);
+    const everyDay: Config = clone(CFG);
     everyDay.maintenance = [{ id: "m2", table: 1, dateISO: null, note: "Out" }];
     expect(unavailabilityReason(query({ config: everyDay }))).toBe("maintenance");
 
     // A blank date (e.g. an empty staff-form field) also means "every day",
     // matching the design's `!m.dateISO`.
-    const blank: Config = clone(DEFAULT_CONFIG);
+    const blank: Config = clone(CFG);
     blank.maintenance = [{ id: "m3", table: 1, dateISO: "" as never, note: "Out" }];
     expect(unavailabilityReason(query({ config: blank }))).toBe("maintenance");
   });

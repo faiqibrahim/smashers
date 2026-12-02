@@ -1,6 +1,11 @@
 # CLAUDE.md — guidance for agents working in this repo
 
 ## Start here (new session / new teammate)
+- **⏸ In progress (paused 2026-12-02): WhatsApp booking flow** on branch
+  `feature/whatsapp-booking` (**draft PR #8**, deployed to the `staging` branch →
+  https://staging--smashers-arena.netlify.app). Waiting on Meta business
+  verification. **Resume by checking out that branch and reading
+  `docs/STATUS.md` there**: decisions, owner to-dos, resume checklist.
 - **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
   `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
   in [`README.md`](./README.md); this file is the agent-facing detail.

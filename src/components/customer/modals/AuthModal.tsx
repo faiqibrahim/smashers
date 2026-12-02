@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useLogin, useRegister } from "@/lib/hooks";
+import { DATA_BACKEND } from "@/lib/data";
 import { useToast } from "@/components/ui";
 import { ModalShell, ModalError, modalInputClass } from "./ModalShell";
 
@@ -199,9 +200,12 @@ export function AuthModal({
 
       <ModalError message={err} />
 
-      <div className="mt-5 border-t border-white/[0.08] pt-4 font-mono text-[10.5px] leading-[1.8] tracking-[0.03em] text-[#6b6b74]">
-        DEMO PLAYER · 03001234567 / smash
-      </div>
+      {/* The seeded demo account only exists in the in-browser demo mode. */}
+      {DATA_BACKEND === "local" && (
+        <div className="mt-5 border-t border-white/[0.08] pt-4 font-mono text-[10.5px] leading-[1.8] tracking-[0.03em] text-[#6b6b74]">
+          DEMO PLAYER · 03001234567 / smash
+        </div>
+      )}
     </ModalShell>
   );
 }

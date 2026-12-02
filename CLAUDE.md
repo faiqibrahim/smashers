@@ -5,16 +5,54 @@ Smashers Arena: a two-surface web product (public **customer site** + **staff
 portal**) for a table-tennis arena in Lahore, sharing one data layer. The
 production **Next.js frontend is being ported** from the imported design: the
 scaffold and the pure domain layer (`src/lib`, `src/types`) exist; the UIs are in
-progress (see [`docs/10-port-plan.md`](./docs/10-port-plan.md)). Backend is **not
-designed** — do not invent or implement one unless asked.
+progress (see [`docs/10-port-plan.md`](./docs/10-port-plan.md)).
+
+**Status (2026-12-02):** customer site done (Phase 4); staff portal `/staff` is
+still a placeholder (Phase 5 not started). **Backend = Google Sheets** (decided
+2026-12-02, low-traffic startup) — see "Backend" below; don't re-propose a
+different database unless asked.
 
 ## Stack & commands
 Next 16 (App Router, Turbopack) · React 19 · TS · Tailwind v4 · React Query ·
 Vitest. **Requires Node ≥ 20** — run `nvm use` first (reads `.nvmrc` → 22; the system
-Node and nvm `default` are 18, which breaks the build). Then: `npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` /
-`npm run build`. Keep `npm test` + `npm run typecheck` green — GitHub Actions
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on every
-PR and push to `main`.
+Node and nvm `default` are 18, which breaks the build). Then: `npm run dev` /
+`npm test` / `npm run typecheck` / `npm run lint` / `npm run build`. Keep all of
+them green.
+
+## Git, CI & deploy
+- **`main` is protected** by a GitHub ruleset ("Protect main"): no direct
+  pushes, no force-push — every change goes through a **PR** (0 approvals
+  needed). Workflow: branch → commit → `gh pr create` → wait for checks →
+  `gh pr merge --merge --delete-branch`.
+- **CI**: `.github/workflows/ci.yml` (lint · typecheck · test · build, Node from
+  `.nvmrc`) on every PR + push to `main`. Dependabot weekly (`.github/dependabot.yml`).
+- **CD**: Netlify auto-deploys `main` to production and builds a Deploy Preview
+  per PR; its build runs `npm test && npm run build` ([`docs/12-deploy.md`](./docs/12-deploy.md)).
+
+## Backend (Google Sheets)
+- Spec: [`docs/13-sheets-schema.md`](./docs/13-sheets-schema.md) (tabs, value
+  formats, limits). Data lives in a dedicated **"Smashers App DB"** spreadsheet.
+  The arena's separate **accounting workbook** (double-entry ledger) is **never
+  written by the app** — don't point the app at it.
+- Shape: browser `restAdapter` (behind `lib/data`) → Next.js API routes
+  (`src/app/api/**`, run on Netlify) → Sheets API as a **service account**
+  (`smashers-sheets@smashers-arena.iam.gserviceaccount.com`, GCP project
+  `smashers-arena`). The service account has no IAM roles; it reaches only
+  sheets shared with it as Editor.
+- Secrets: `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`,
+  `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` in `.env.local` (gitignored) and Netlify
+  env. Never commit or print them; never prefix with `NEXT_PUBLIC_`. With these
+  unset the app falls back to the browser `localAdapter` (local dev works with
+  zero setup).
+- Server-side rules: re-check slot availability before appending a booking;
+  passwords stored hashed; session = signed httpOnly cookie; staff passcode in
+  env, never in the sheet or client bundle.
+- New dev sheet: create an empty Google Sheet, share it with the service account
+  (Editor), set its id in `.env.local`, run
+  `node --env-file=.env.local scripts/init-sheet.mts` (`--force` overwrites).
+- gcloud: use `gcloud --configuration=smashers` for this project — the machine's
+  default gcloud config belongs to a different (work) account; never create
+  Smashers resources there.
 
 ## Read these before doing anything substantial
 Authoritative docs live in **[`docs/`](./docs/README.md)**. Most-used:

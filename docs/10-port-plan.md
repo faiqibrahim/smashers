@@ -117,7 +117,8 @@ the port — see Phase 4.)
   `restAdapter` in the browser → Next.js API routes on Netlify → Sheets API via a
   service account (key server-side only). Server-side: booking clash re-check
   before append, hashed passwords, httpOnly session cookie, staff passcode in env,
-  short config cache. Revisit (real DB, sheet as mirror) if traffic or
+  short config cache. Data lives in a **separate "Smashers App DB" sheet**,
+  not the accounting workbook — schema in [13-sheets-schema.md](./13-sheets-schema.md). Revisit (real DB, sheet as mirror) if traffic or
   double-booking becomes a problem.
 
 ### Still open with the product owner

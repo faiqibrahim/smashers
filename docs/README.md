@@ -22,6 +22,7 @@ Read in order, or jump to what you need:
 | [10-port-plan.md](./10-port-plan.md) | Phased migration plan to Next.js |
 | [11-observations.md](./11-observations.md) | Quirks, dead code, and conflicts to decide on |
 | [12-deploy.md](./12-deploy.md) | Netlify hosting: connect, custom domain, env vars |
+| [13-sheets-schema.md](./13-sheets-schema.md) | Google Sheets backend: access, tabs, value formats, init script |
 
 ## Reference material
 - [`../design-reference/`](../design-reference/) — the original imported design

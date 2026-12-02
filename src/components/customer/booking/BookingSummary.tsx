@@ -94,7 +94,7 @@ export function BookingSummary({
           <div className="flex items-center gap-2.5 text-[13.5px] leading-[1.45] text-[#dfffa0]">
             <span className="text-lg">✓</span>
             <span>
-              {placed.tableLabel} booked for {placed.sumDate}, {placed.rangeLabel}. Pay at the arena.
+              {placed.tableLabel} booked for {placed.sumDate}, {placed.rangeLabel}. Confirmation sent on WhatsApp.
             </span>
           </div>
           {isUser && (
@@ -110,7 +110,7 @@ export function BookingSummary({
       )}
 
       <div className="mt-3.5 text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
-        No card needed · pay at the arena
+        Held 10 min · pay by bank transfer · confirmed on WhatsApp
       </div>
     </div>
   );

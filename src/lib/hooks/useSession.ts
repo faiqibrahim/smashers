@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRepository, type NewUser } from "@/lib/data";
+import { getRepository, type LoginResult } from "@/lib/data";
 import { queryKeys } from "./queryKeys";
 
 /**
@@ -21,31 +21,39 @@ export function useSession() {
   });
 }
 
-export function useLogin() {
+/** Step 1: send a login code to a WhatsApp number. */
+export function useRequestCode() {
+  return useMutation({ mutationFn: (phone: string) => getRepository().requestLoginCode(phone) });
+}
+
+/** On a successful login (code or sign-up), cache the session + refetch personal lists. */
+function useApplyLogin() {
   const qc = useQueryClient();
+  return (res: LoginResult) => {
+    if (res.ok && res.session) {
+      qc.setQueryData(queryKeys.session, res.session);
+      qc.invalidateQueries({ queryKey: queryKeys.users });
+      refetchPersonal(qc);
+    }
+  };
+}
+
+/** Step 2: check the code. Known customers are logged in; new ones get `needsName`. */
+export function useVerifyCode() {
+  const apply = useApplyLogin();
   return useMutation({
-    mutationFn: ({ phone, password }: { phone: string; password: string }) =>
-      getRepository().login(phone, password),
-    onSuccess: (res) => {
-      if (res.ok) {
-        qc.setQueryData(queryKeys.session, res.session);
-        refetchPersonal(qc);
-      }
-    },
+    mutationFn: ({ phone, code }: { phone: string; code: string }) => getRepository().verifyLoginCode(phone, code),
+    onSuccess: apply,
   });
 }
 
-export function useRegister() {
-  const qc = useQueryClient();
+/** Step 3 (new numbers only): give a name → account created and logged in. */
+export function useCompleteSignup() {
+  const apply = useApplyLogin();
   return useMutation({
-    mutationFn: (input: NewUser) => getRepository().register(input),
-    onSuccess: (res) => {
-      if (res.ok) {
-        qc.setQueryData(queryKeys.session, res.session);
-        qc.invalidateQueries({ queryKey: queryKeys.users });
-        refetchPersonal(qc);
-      }
-    },
+    mutationFn: ({ firstName, lastName }: { firstName: string; lastName: string }) =>
+      getRepository().completeSignup(firstName, lastName),
+    onSuccess: apply,
   });
 }
 

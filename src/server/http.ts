@@ -7,14 +7,19 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Session } from "@/types";
+import { createHmac } from "node:crypto";
 import { createSheetsStore } from "./store";
 import { createService, HttpError, type Caller, type Service } from "./service";
-import { signToken, verifyToken } from "./crypto";
+import { safeEqual, signToken, verifyToken } from "./crypto";
+import { lazyKV } from "./storage";
+import { createCloudWhatsApp, createOutboxWhatsApp, type WhatsApp } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
 const CUSTOMER_TTL = 60 * 60 * 24 * 30; // 30 days
 const STAFF_TTL = 60 * 60 * 12; // 12 hours
+const SIGNUP_COOKIE = "smashers_signup";
+const SIGNUP_TTL = 60 * 15; // a verified number has 15 min to enter a name
 
 function env(name: string): string | undefined {
   const v = process.env[name];
@@ -32,11 +37,60 @@ export function getService(): Service {
   if (!sheetId || !clientEmail || !privateKey || !env("SESSION_SECRET")) {
     throw new HttpError(503, "backend-not-configured", "Backend is not configured");
   }
+  const kv = lazyKV();
   service = createService({
     store: createSheetsStore({ sheetId, clientEmail, privateKey }),
     staffPasscode: env("STAFF_PASSCODE"),
+    kv,
+    whatsapp: whatsappFromEnv(kv),
+    secret: env("SESSION_SECRET"),
+    screenshotLink: (id) => `${siteUrl()}/api/bookings/${encodeURIComponent(id)}/screenshot?t=${screenshotToken(id)}`,
   });
   return service;
+}
+
+/** Real WhatsApp when Meta credentials are set; the dev outbox when DEV_OUTBOX=1; else none. */
+function whatsappFromEnv(kv: ReturnType<typeof lazyKV>): WhatsApp | undefined {
+  const token = env("WHATSAPP_TOKEN");
+  const phoneNumberId = env("WHATSAPP_PHONE_NUMBER_ID");
+  const adminNumber = env("WHATSAPP_ADMIN_NUMBER");
+  if (token && phoneNumberId && adminNumber) {
+    return createCloudWhatsApp({ token, phoneNumberId, adminNumber, lang: env("WHATSAPP_TEMPLATE_LANG") });
+  }
+  if (devOutboxEnabled()) return createOutboxWhatsApp(kv, adminNumber);
+  return undefined;
+}
+
+/** The simulated WhatsApp outbox: local dev only, never with real credentials. */
+export function devOutboxEnabled(): boolean {
+  return env("DEV_OUTBOX") === "1" && !env("WHATSAPP_TOKEN");
+}
+
+export function whatsappEnv() {
+  return { appSecret: env("WHATSAPP_APP_SECRET"), verifyToken: env("WHATSAPP_VERIFY_TOKEN"), adminNumber: env("WHATSAPP_ADMIN_NUMBER") };
+}
+
+/** Public base URL (Netlify sets URL; local dev falls back to localhost). */
+export function siteUrl(): string {
+  return (env("URL") ?? "http://localhost:3000").replace(/\/$/, "");
+}
+
+/** Unguessable token for a staff screenshot link (HMAC of the booking id). */
+export function screenshotToken(id: string): string {
+  return createHmac("sha256", secret()).update(`screenshot:${id}`).digest("base64url");
+}
+
+export function validScreenshotToken(id: string, token: string | null): boolean {
+  return !!token && safeEqual(token, screenshotToken(id));
+}
+
+/** Client IP for rate limiting (Netlify header first). */
+export function clientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-nf-client-connection-ip") ??
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
 }
 
 function secret(): string {
@@ -82,6 +136,17 @@ export function setStaffCookie(res: NextResponse, unlocked: boolean): NextRespon
       maxAge: STAFF_TTL,
     });
   return res;
+}
+
+/** After a code is verified for a new number: remember the number for the name step. */
+export function setSignupCookie(res: NextResponse, phone: string | null): NextResponse {
+  if (!phone) res.cookies.set(SIGNUP_COOKIE, "", { ...cookieBase, maxAge: 0 });
+  else res.cookies.set(SIGNUP_COOKIE, signToken({ phone }, secret(), SIGNUP_TTL), { ...cookieBase, maxAge: SIGNUP_TTL });
+  return res;
+}
+
+export function getSignupPhone(req: NextRequest): string | null {
+  return verifyToken<{ phone: string }>(req.cookies.get(SIGNUP_COOKIE)?.value, secret())?.phone ?? null;
 }
 
 export const json = (data: unknown, status = 200) =>

@@ -129,10 +129,11 @@ export interface AccountBookingRow {
   meta: string;
   total: string;
   statusLabel: string;
-  /** true = confirmed (acid), false = cancelled (red). */
+  status: Booking["status"];
+  /** false = no longer valid (cancelled / denied / expired / no-show → red). */
   ok: boolean;
   cancelled: boolean;
-  /** Confirmed and not in the past → user may cancel. */
+  /** Held or confirmed and not in the past → user may cancel. */
   canCancel: boolean;
 }
 
@@ -147,8 +148,19 @@ export interface AccountView {
   regs: AccountRegRow[];
 }
 
+const STATUS_LABEL: Record<Booking["status"], string> = {
+  held: "Held — upload payment",
+  awaiting: "Awaiting approval",
+  confirmed: "Confirmed",
+  denied: "Payment not verified",
+  expired: "Hold expired",
+  cancelled: "Cancelled",
+  "no-show": "No-show",
+};
+
 function bookingRow(b: Booking, today: string): AccountBookingRow {
   const cancelled = b.status === "cancelled";
+  const dead = cancelled || b.status === "denied" || b.status === "expired" || b.status === "no-show";
   return {
     id: b.id,
     title: bookingTitle(b.tables),
@@ -156,10 +168,14 @@ function bookingRow(b: Booking, today: string): AccountBookingRow {
     time: `${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,
     meta: `${b.durLabel} · ${b.players} ${b.players === 1 ? "player" : "players"}`,
     total: money(b.total),
-    statusLabel: cancelled ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}` : "Confirmed",
-    ok: !cancelled,
-    cancelled,
-    canCancel: !cancelled && b.dateISO >= today,
+    statusLabel: cancelled
+      ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}`
+      : STATUS_LABEL[b.status],
+    status: b.status,
+    ok: !dead,
+    cancelled: dead,
+    // A paid booking awaiting approval can't be self-cancelled (refunds are manual).
+    canCancel: (b.status === "held" || b.status === "confirmed") && b.dateISO >= today,
   };
 }
 

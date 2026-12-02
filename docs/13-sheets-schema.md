@@ -50,23 +50,23 @@ malformed rows rather than fail.
 
 | Tab | Columns | Notes |
 |---|---|---|
-| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. |
-| **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt · source | `phone` unique when set. `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. See matching rules below. |
+| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · players · durLabel · baseTotal · total · status · cancelledBy · source · holdExpiresAt · submittedAt · decidedBy · decidedAt · screenshot | `status`: `held` / `awaiting` / `confirmed` / `denied` / `expired` / `cancelled` / `no-show` (lifecycle: [14-whatsapp-booking.md](./14-whatsapp-booking.md)). Timestamps are ISO (UTC). `decidedBy`: `admin` (WhatsApp tap) / `auto` (15-min) / `staff`. `screenshot` = signed staff link to the payment image. Append-only; changes update the row. |
+| **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt · source | `phone` (a WhatsApp number) unique when set. Login is by **WhatsApp code** — `passwordHash` is legacy/unused. `source` e.g. `accounts-import`. See matching rules below. |
 | **Registrations** | id · createdAt · eventId · phone · name · status | Linked to events by **id**, not title. |
 | **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date | `tables` are held on the grid between `start`–`end`; `date` overrides `days`. `day`/`month`/`time`/`price` are display-only. |
 | **Rates** | id · label · from · to · price · tables · days | **Row order = priority** (first match wins); `defaultRate` in Settings is the fallback. |
 | **Maintenance** | id · table · date · note | Blank `date` = blocked every day. |
-| **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, tables, defaultRate, membership, coaching, hoursWeekday, hoursWeekend, openFrom, openTo, contactPhone, contactEmail, address, ig, fb, wa. |
+| **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, tables, defaultRate, membership, coaching, hoursWeekday, hoursWeekend, openFrom, openTo, contactPhone, contactEmail, address, ig, fb, wa, **bankName, bankAccountTitle, bankAccountNumber** (shown to customers when paying). |
 
 ### Customer identity & matching (decided 2026-12-02)
-- Identity is the phone. **"Has an account" = has a `passwordHash`.** Records
-  without one (walk-ins, imported customers) can keep booking as guests.
+- Identity is the **WhatsApp number**, proven by a one-time code sent on
+  WhatsApp (docs/14). Booking requires being logged in; there are no guest
+  bookings and no passwords any more.
 - **Imported customers** (from the accounting workbook) have a name but **no
   phone**. They are matched by **exact name** (`firstName lastName`, same
   spelling and case; extra spaces ignored):
-  - a guest booking with no record for that phone and an exact name match →
-    the phone is attached to that customer row;
-  - a sign-up likewise claims the row (upgraded in place with phone + hash).
+  - at **sign-up** (first WhatsApp login, name step) an exact name match with
+    no phone yet is claimed: the phone is written into that row (no duplicate).
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
 

@@ -21,7 +21,22 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** A date in `YYYY-MM-DD` form. */
 export type DateISO = string;
 
-export type BookingStatus = "confirmed" | "cancelled" | "no-show";
+/**
+ * Booking lifecycle (docs/14-whatsapp-booking.md):
+ * `held` (10-min hold, awaiting payment screenshot) → `awaiting` (staff to
+ * approve on WhatsApp; auto-confirms after 15 min) → `confirmed` | `denied`.
+ * Unpaid holds become `expired`. `cancelled` / `no-show` as before.
+ */
+export type BookingStatus =
+  | "held"
+  | "awaiting"
+  | "confirmed"
+  | "denied"
+  | "expired"
+  | "cancelled"
+  | "no-show";
+/** Who approved a payment: staff via WhatsApp, the 15-min auto-confirm, or the staff portal. */
+export type Decider = "admin" | "auto" | "staff";
 export type RegistrationStatus = "confirmed" | "cancelled";
 /** Who performed a destructive action (e.g. a cancellation). */
 export type Actor = "admin" | "user";
@@ -124,6 +139,11 @@ export interface Config {
   /** `\n` becomes a line break when rendered. */
   address: string;
   social: Social;
+  /** Bank-transfer details shown when a customer pays for a held slot. */
+  bankName: string;
+  bankAccountTitle: string;
+  /** Account number or IBAN. */
+  bankAccountNumber: string;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
   events: ArenaEvent[];
@@ -156,6 +176,16 @@ export interface Booking {
   source?: string;
   /** `YYYY-MM-DD` the booking was created. */
   createdAt?: DateISO;
+  /** `held` only: ISO timestamp when the unpaid hold lapses. */
+  holdExpiresAt?: string;
+  /** ISO timestamp the payment screenshot was uploaded (`awaiting` from then). */
+  submittedAt?: string;
+  /** Who decided the payment, once `confirmed` / `denied` via the WhatsApp flow. */
+  decidedBy?: Decider;
+  /** ISO timestamp of that decision. */
+  decidedAt?: string;
+  /** Storage key of the payment screenshot (server-side only; never a public URL). */
+  screenshot?: string;
 }
 
 export interface User {

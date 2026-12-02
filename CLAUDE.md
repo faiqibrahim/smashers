@@ -13,7 +13,10 @@
   (personal service-account key → `.env.local` on the **dev** sheet) →
   `npm run dev`. Without GCP access, `npm run dev` runs on in-browser demo data.
   `npm run check:sheet` verifies sheet access.
-- **Open items / known follow-ups:** set `STAFF_PASSCODE` in Netlify (prod has
+- **Open items / known follow-ups:** WhatsApp go-live needs the owner's Meta
+  setup (docs/14 checklist) and real-number staging (see docs/14 "Testing with
+  real numbers"); the WhatsApp PR stays unmerged until then, because merging
+  switches production to code-login. Set `STAFF_PASSCODE` in Netlify (prod has
   none, so the staff gate can't unlock); replace placeholder content in the
   prod Settings/Events tabs (owner's job, in the sheet); accounting cut-over (the
   accountant switches to the App DB; old workbook → archive); `smash123` still
@@ -23,6 +26,30 @@
   2026-12-02 review (`docs/11-observations.md`).
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
+
+## WhatsApp booking flow (built 2026-12-02 — spec [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md))
+- Login = **WhatsApp one-time code** (no passwords, no guest bookings). Booking
+  = `held` (10 min) → upload bank-transfer screenshot → `awaiting` → staff tap
+  Confirm/Deny on the **Smashers Business WhatsApp (03707350426)**, sent by a
+  separate Cloud-API **bot number** → `confirmed`/`denied`; no answer in 15 min
+  → auto-confirm. Timers are pure functions in `lib/bookingStatus.ts` (applied
+  lazily on read) + a minute sweep (`netlify/functions/sweep.mts` →
+  `/api/cron/sweep`). Decisions in `docs/10-port-plan.md`.
+- Code: `src/server/whatsapp.ts` (Cloud API + dev outbox + webhook helpers),
+  `src/server/storage.ts` (Netlify Blobs / `.data/` for screenshots, codes,
+  rate limits — one store per sheet), routes `api/auth/{code,verify,signup}`,
+  `api/bookings/[id]/{payment,screenshot}`, `api/whatsapp/webhook`,
+  `api/cron/sweep`, `api/dev/outbox[/tap]`. Templates: `docs/whatsapp-templates.md`.
+- **Local testing without Meta:** `DEV_OUTBOX=1` (written by `npm run setup:dev`)
+  shows login codes on screen, logs messages to `GET /api/dev/outbox`, and
+  `POST /api/dev/outbox/tap {"payload":"confirm:<bookingId>"}` plays a staff tap.
+  Login codes are rate-limited (3/number/15 min, 10/IP/hour) — clear
+  `.data/rate` locally if automated tests hit it. Never set `DEV_OUTBOX` in
+  Netlify.
+- Security invariants: webhook requires a valid `X-Hub-Signature-256`; only
+  taps **from `WHATSAPP_ADMIN_NUMBER`** count; decisions are idempotent (only
+  `awaiting` changes); screenshots are private (staff cookie or HMAC-signed link
+  in the sheet's `screenshot` column).
 
 ## What this project is
 Smashers Arena: a two-surface web product (public **customer site** + **staff

@@ -41,6 +41,9 @@ export const DEFAULT_CONFIG: Config = {
   contactEmail: "hello@smashers.pk",
   address: "Block J3, Wapda Town\nLahore, Pakistan",
   social: { ig: "#", fb: "#", wa: "#" },
+  bankName: "",
+  bankAccountTitle: "",
+  bankAccountNumber: "",
   staffPass: "smash123",
   events: [
     {

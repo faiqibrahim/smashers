@@ -130,6 +130,18 @@ the port — see Phase 4.)
   2026-12-02; the old workbook becomes an archive) — see [13-sheets-schema.md](./13-sheets-schema.md). Revisit (real DB, sheet as mirror) if traffic or
   double-booking becomes a problem.
 
+- **Booking via WhatsApp payment approval** — ✅ decided 2026-12-02 (spec:
+  [14-whatsapp-booking.md](./14-whatsapp-booking.md)):
+  1. A slot is **held for 10 min** while the customer uploads a bank-transfer
+     screenshot; unpaid holds expire.
+  2. A **new dedicated WhatsApp API ("bot") number** sends the screenshot +
+     details to the existing **Smashers Business WhatsApp** with **Confirm / Deny**
+     buttons; Deny → staff refund manually.
+  3. Confirm → booking confirmed + customer notified on WhatsApp.
+  4. **No admin response in 15 min → auto-confirm** (staff can still cancel/refund).
+  5. **WhatsApp numbers only**, proven with a **one-time code sent on WhatsApp**.
+  6. **Login = WhatsApp code; passwords are removed.**
+
 ### Still open with the product owner
 - Whether the standalone (no-backend) build ships to anyone, or is dev-only.
 - Multi-staff roles in future (affects how strict `lib/auth` should be now).

@@ -107,5 +107,7 @@ From the visual/interaction review of the live customer site (not yet fixed):
 - The auth modal's demo-credentials hint (`03001234567 / smash`) only shows in
   demo mode (`NEXT_PUBLIC_DATA_BACKEND` unset); that account doesn't exist on
   production.
-- "Has an account" = has a password (walk-ins / imported customers may book as
-  guests). The design blocked any phone with a user record.
+- **Booking is prepaid and approved on WhatsApp** (docs/14): login by
+  WhatsApp code (no passwords, no guest bookings), 10-min hold, bank-transfer
+  screenshot, staff Confirm/Deny, auto-confirm after 15 min. The design's
+  "pay at the arena" / instant-confirm flow is gone.

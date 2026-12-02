@@ -7,6 +7,7 @@
  * single 30-min slot is just the interval `[slotMin, slotMin + 30)`.
  */
 
+import { blocksSlot } from "@/lib/bookingStatus";
 import type { ArenaEvent, Booking, Config, DateISO, Weekday } from "@/types";
 
 /** Do two half-open intervals `[aStart, aEnd)` and `[bStart, bEnd)` overlap? */
@@ -43,6 +44,8 @@ export interface AvailabilityQuery {
   endMin: number;
   /** Booking id to ignore (e.g. the one being edited in the staff composer). */
   ignoreBookingId?: string;
+  /** Clock for hold/approval timers (defaults to now). */
+  now?: Date;
 }
 
 /** Why a table is unavailable, or `null` if it is free. */
@@ -51,7 +54,7 @@ export type Unavailability = "event" | "maintenance" | "booking" | null;
 /**
  * Reason a table is unavailable over `[startMin, endMin)` on the given date, or
  * `null` if free. A table is blocked when an event holds it, a maintenance block
- * covers it, or a confirmed booking overlaps it (in that precedence).
+ * covers it, or a held / awaiting / confirmed booking overlaps it (in that precedence).
  */
 export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
   const { config, bookings, table, dateISO, dow, startMin, endMin } = q;
@@ -75,7 +78,7 @@ export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
   for (const b of bookings) {
     if (
       b.id !== q.ignoreBookingId &&
-      b.status === "confirmed" &&
+      blocksSlot(b, q.now) &&
       b.dateISO === dateISO &&
       b.tables.includes(table) &&
       overlaps(startMin, endMin, b.startMin, b.endMin)

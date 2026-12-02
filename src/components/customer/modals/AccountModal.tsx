@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ArenaEvent, Session } from "@/types";
 import {
   useBookings,
   useRegistrations,
   useUpdateBooking,
   useLogout,
+  useSubmitPayment,
 } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { buildAccountView, type AccountBookingRow } from "@/lib/events";
@@ -31,7 +32,10 @@ export function AccountModal({
   events: ArenaEvent[];
 }) {
   const { toast } = useToast();
-  const { data: bookingsData } = useBookings();
+  // Poll while anything of ours is held / awaiting approval so statuses stay live.
+  const [poll, setPoll] = useState(false);
+  const { data: bookingsData } = useBookings({ pollMs: open && poll ? 5000 : undefined });
+  const submitPayment = useSubmitPayment();
   const { data: regsData } = useRegistrations();
   const updateBooking = useUpdateBooking();
   const logout = useLogout();
@@ -47,6 +51,19 @@ export function AccountModal({
       }),
     [bookingsData, regsData, events, session],
   );
+
+  const pendingStatus = view.upcoming.some((r) => r.status === "held" || r.status === "awaiting");
+  if (pendingStatus !== poll) setPoll(pendingStatus);
+
+  const pay = (id: string, file: File) => {
+    submitPayment.mutate(
+      { id, file },
+      {
+        onSuccess: () => toast("Payment sent — we'll confirm on WhatsApp shortly", "success"),
+        onError: (e) => toast(e.message, "error"),
+      },
+    );
+  };
 
   const cancel = (id: string) => {
     updateBooking.mutate(
@@ -89,7 +106,7 @@ export function AccountModal({
       <SectionLabel className="text-[var(--acid)]">Upcoming</SectionLabel>
       <div className="mb-[26px] flex flex-col gap-2.5">
         {view.upcoming.map((row) => (
-          <BookingRow key={row.id} row={row} onCancel={() => cancel(row.id)} />
+          <BookingRow key={row.id} row={row} onCancel={() => cancel(row.id)} onPay={(f) => pay(row.id, f)} />
         ))}
         {view.upcoming.length === 0 && (
           <EmptyNote>
@@ -138,18 +155,22 @@ function BookingRow({
   row,
   past = false,
   onCancel,
+  onPay,
 }: {
   row: AccountBookingRow;
   past?: boolean;
   onCancel?: () => void;
+  /** Held rows: upload the payment screenshot from here too. */
+  onPay?: (file: File) => void;
 }) {
+  const waiting = row.status === "held" || row.status === "awaiting";
   return (
     <div
-      className={`flex items-center gap-3.5 rounded-xl border px-4 py-3.5 ${
+      className={`flex flex-wrap items-center gap-x-3.5 gap-y-2.5 rounded-xl border px-4 py-3.5 ${
         past ? "border-white/[0.06] bg-white/[0.02]" : "border-white/[0.07] bg-white/[0.03]"
       } ${row.cancelled ? "opacity-50" : ""}`}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[60%] flex-1">
         <div className={`text-[15px] font-bold ${past ? "text-[#c8c8cf]" : ""}`}>
           {row.title} · {row.date}
         </div>
@@ -161,12 +182,29 @@ function BookingRow({
         <div className={`text-sm font-bold ${past ? "text-[#c8c8cf]" : ""}`}>{row.total}</div>
         <div
           className={`mt-[3px] font-mono text-[9.5px] tracking-[0.06em] ${
-            row.ok ? "text-[var(--acid)]" : "text-[#ff8a7a]"
+            waiting ? "text-[var(--orange-2)]" : row.ok ? "text-[var(--acid)]" : "text-[#ff8a7a]"
           }`}
         >
           {row.statusLabel}
         </div>
       </div>
+      {row.status === "held" && onPay && (
+        <label
+          data-testid={`account-pay-${row.id}`}
+          className="cursor-pointer rounded-[9px] bg-[var(--orange)] px-3.5 py-[9px] text-xs font-bold text-[#0a0a0c]"
+        >
+          Upload payment
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onPay(f);
+            }}
+          />
+        </label>
+      )}
       {row.canCancel && onCancel && (
         <button
           type="button"

@@ -99,7 +99,15 @@ export function normalizePhone(v: string): string {
   return d;
 }
 
-const BOOKING_STATUS: BookingStatus[] = ["confirmed", "cancelled", "no-show"];
+/** WhatsApp-capable Pakistani mobile in canonical form: `03` + 9 digits. */
+export function isWhatsAppMobile(phone: string): boolean {
+  return /^03\d{9}$/.test(phone);
+}
+
+const BOOKING_STATUS: BookingStatus[] = [
+  "held", "awaiting", "confirmed", "denied", "expired", "cancelled", "no-show",
+];
+const DECIDERS = ["admin", "auto", "staff"] as const;
 const REG_STATUS: RegistrationStatus[] = ["confirmed", "cancelled"];
 
 function oneOf<T extends string>(v: string, allowed: T[], fallback: T): T {
@@ -153,6 +161,13 @@ export function bookingFromRow(r: Row): Booking | null {
   if (r.source?.trim()) b.source = r.source.trim();
   const created = parseDate(r.createdAt ?? "");
   if (created) b.createdAt = created;
+  for (const k of ["holdExpiresAt", "submittedAt", "decidedAt"] as const) {
+    const v = (r[k] ?? "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) b[k] = new Date(v).toISOString();
+  }
+  const by = (r.decidedBy ?? "").trim().toLowerCase();
+  if ((DECIDERS as readonly string[]).includes(by)) b.decidedBy = by as Booking["decidedBy"];
+  if (r.screenshot?.trim()) b.screenshot = r.screenshot.trim();
   return b;
 }
 
@@ -174,6 +189,11 @@ export function bookingToRow(b: Booking): Row {
     status: b.status,
     cancelledBy: b.cancelledBy ?? "",
     source: b.source ?? "",
+    holdExpiresAt: b.holdExpiresAt ?? "",
+    submittedAt: b.submittedAt ?? "",
+    decidedBy: b.decidedBy ?? "",
+    decidedAt: b.decidedAt ?? "",
+    screenshot: b.screenshot ?? "",
   };
 }
 
@@ -242,6 +262,7 @@ const SOCIAL_SETTINGS = new Set(["ig", "fb", "wa"]);
 const TEXT_SETTINGS = new Set([
   "arena", "heroEyebrow", "heroSub", "footerBlurb", "hoursWeekday", "hoursWeekend",
   "contactPhone", "contactEmail", "address",
+  "bankName", "bankAccountTitle", "bankAccountNumber",
 ]);
 
 /** Build a full `Config` from the four config tabs; gaps fall back to defaults. */

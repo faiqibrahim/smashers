@@ -26,20 +26,17 @@ export type NewRegistration = Omit<
   "id" | "createdAt" | "status"
 > & { status?: Registration["status"] };
 
-/** Sign-up payload. */
-export interface NewUser {
-  firstName: string;
-  lastName: string;
-  phone: string;
-  password: string;
-}
-
-export type AuthError = "not-found" | "bad-password" | "exists";
-
-export interface AuthResult {
+/** Result of the WhatsApp login steps (request code → verify → maybe sign up). */
+export interface LoginResult {
   ok: boolean;
-  session: Session | null;
-  error?: AuthError;
+  /** Known customer → logged in. */
+  session?: Session;
+  /** Verified number with no customer record yet → ask for the name. */
+  needsName?: boolean;
+  phone?: string;
+  error?: "invalid-phone" | "rate-limited" | "bad-code" | "expired" | "too-many-attempts";
+  /** Dev/demo only: the code, so it can be shown on screen instead of sent. */
+  devCode?: string;
 }
 
 export interface SmashersRepository {
@@ -52,14 +49,14 @@ export interface SmashersRepository {
   createBooking(input: NewBooking): Promise<Booking>;
   /** Patch a booking (status change, edit, cancel). Throws if id is unknown. */
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
+  /** Upload the bank-transfer screenshot for a held booking → `awaiting`. */
+  submitPayment(id: string, file: Blob): Promise<Booking>;
 
   // ── Users (identity = phone) ──
   listUsers(): Promise<User[]>;
   getUser(phone: string): Promise<User | null>;
   /** Upsert by phone (register, walk-in, staff edit). */
   saveUser(user: User): Promise<User>;
-  /** Whether any customer record owns this phone (guests must log in instead). */
-  phoneRegistered(phone: string): Promise<boolean>;
 
   // ── Event registrations ──
   listRegistrations(): Promise<Registration[]>;
@@ -69,10 +66,15 @@ export interface SmashersRepository {
     patch: Partial<Registration>,
   ): Promise<Registration>;
 
-  // ── Customer auth + session ──
-  login(phone: string, password: string): Promise<AuthResult>;
-  register(input: NewUser): Promise<AuthResult>;
+  // ── Customer login (WhatsApp one-time code) + session ──
+  /** Send a login code to a WhatsApp number. */
+  requestLoginCode(phone: string): Promise<LoginResult>;
+  /** Check the code: logs in a known customer, or returns `needsName`. */
+  verifyLoginCode(phone: string, code: string): Promise<LoginResult>;
+  /** Name step for a just-verified new number → logged in. */
+  completeSignup(firstName: string, lastName: string): Promise<LoginResult>;
   getSession(): Promise<Session | null>;
+  /** Only `null` (log out) is supported by every adapter. */
   setSession(session: Session | null): Promise<void>;
 
   // ── Staff passcode gate ──

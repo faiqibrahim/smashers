@@ -12,6 +12,10 @@ surfaces, one shared data layer:
 
 > **Status (2026-12-02)**
 > - **Customer site:** live, with real bookings, accounts and event registration.
+- **WhatsApp booking flow** (login by WhatsApp code, 10-minute hold, bank-transfer
+  screenshot, staff Confirm/Deny on WhatsApp): built and testable locally in
+  simulated mode. It goes live once the Meta setup in
+  [docs/14](./docs/14-whatsapp-booking.md) is done.
 > - **Backend:** Google Sheets, via Next.js API routes. The **"Smashers App DB"**
 >   spreadsheet is the single source of truth for app data *and* the accounting
 >   books.
@@ -59,8 +63,9 @@ npm run dev                               # http://localhost:3000
 ```
 
 **No Google access?** Skip `gcloud` and `setup:dev`; plain `npm run dev` runs
-on **in-browser demo data**. Demo login: `03001234567` / `smash`; staff passcode
-`smash123`, which only works in demo mode.
+on **in-browser demo data**. Demo login: WhatsApp number `03001234567`, and the
+code is shown on screen. Uploaded payments auto-approve after about 20 s. Staff
+passcode `smash123` only works in demo mode.
 
 ### Everyday commands
 ```bash
@@ -80,6 +85,7 @@ npm run check:sheet  # can my .env.local reach its sheet?
 | `SESSION_SECRET` | Signs login cookies |
 | `STAFF_PASSCODE` | Staff portal passcode (dev: `dev-staff-pass`) |
 | `NEXT_PUBLIC_DATA_BACKEND` | `sheets` = use the API; unset = demo data in the browser |
+| `WHATSAPP_*`, `CRON_SECRET` | WhatsApp booking flow ([docs/14](./docs/14-whatsapp-booking.md)). Locally `DEV_OUTBOX=1` **simulates** WhatsApp: login codes appear on screen, messages go to `/api/dev/outbox`, and `POST /api/dev/outbox/tap {"payload":"confirm:<bookingId>"}` plays a staff tap |
 
 Production values live only in **Netlify → Site configuration → Environment
 variables** (production context). Deploy Previews deliberately get none of them,

@@ -43,7 +43,8 @@ const c = DEFAULT_CONFIG;
 const TABS: Record<string, Cell[][]> = {
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
-     "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source"],
+     "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
+     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot"],
   ],
   Customers: [["phone", "firstName", "lastName", "passwordHash", "walkIn", "createdAt", "source"]],
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status"]],
@@ -85,6 +86,9 @@ const TABS: Record<string, Cell[][]> = {
     ["ig", c.social.ig],
     ["fb", c.social.fb],
     ["wa", c.social.wa],
+    ["bankName", c.bankName],
+    ["bankAccountTitle", c.bankAccountTitle],
+    ["bankAccountNumber", c.bankAccountNumber],
   ],
 };
 
@@ -143,6 +147,17 @@ async function main() {
         body: JSON.stringify({ values: [missing] }),
       });
       console.log(`✓ ${tab}: added column(s) ${missing.join(", ")}`);
+    }
+    // Settings migration: append any missing keys (with their default values).
+    const keys = (((await api(`/values/${encodeURIComponent("'Settings'!A:A")}`)) as { values?: string[][] })
+      .values ?? []).map((r) => r[0]);
+    const newRows = (TABS.Settings.slice(1) as Cell[][]).filter((r) => !keys.includes(String(r[0])));
+    if (newRows.length) {
+      await api(`/values/${encodeURIComponent("'Settings'!A1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+        method: "POST",
+        body: JSON.stringify({ values: newRows }),
+      });
+      console.log(`✓ Settings: added ${newRows.map((r) => r[0]).join(", ")}`);
     }
     return;
   }

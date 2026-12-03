@@ -24,9 +24,9 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Smashers Arena — Table Tennis in Lahore",
+  title: "Smashers Table Tennis Club — Book a table in Wapda Town, Lahore",
   description:
-    "Eight tournament-grade tables, real-time booking, leagues and coaching in Wapda Town, Lahore.",
+    "Smashers Table Tennis Club, 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. Pro tables, real-time online booking, a weekend ranking league and coached group training. Call +92 370 7350426.",
 };
 
 export default function RootLayout({

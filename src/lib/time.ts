@@ -45,3 +45,26 @@ export function slotCount(startMin: number, endMin: number): number {
 export function slotStartMin(openMin: number, index: number): number {
   return openMin + index * SLOT_MINUTES;
 }
+
+/** Times before 6 AM belong to the previous evening's session (the club closes after midnight). */
+export const ROLLOVER_MIN = 6 * 60;
+
+/** Day-minutes → an `<input type="time">` value, `1446 -> "00:06"`. */
+export function toTimeInput(min: number): string {
+  const h = Math.floor(min / 60) % 24;
+  return String(h).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+}
+
+/**
+ * An `<input type="time">` value (`"18:06"`) → day-minutes, or `null`. Times
+ * from midnight to 5:59 AM roll over to the next morning (`"00:30" -> 1470`).
+ */
+export function fromTimeInput(v: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(v.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mm = Number(m[2]);
+  if (h > 23 || mm > 59) return null;
+  const min = h * 60 + mm;
+  return min < ROLLOVER_MIN ? min + 1440 : min;
+}

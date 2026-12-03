@@ -10,6 +10,7 @@ const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: str
   event: { dot: "#2f86d8", label: "Event", text: "text-[#7fb6ec]" },
   free: { dot: "var(--acid)", label: "Free now", text: "text-[var(--acid)]" },
   closed: { dot: "#55555c", label: "Closed", text: "text-[#9d9da6]" },
+  blocked: { dot: "#8a8a93", label: "Table closed", text: "text-[#c8c8cf]" },
 };
 
 /**
@@ -116,10 +117,12 @@ export function LiveSection({ config }: { config: Config }) {
                     className={`rounded-md px-2 py-1 font-mono text-[10px] tracking-[0.08em] ${
                       u.kind === "event"
                         ? "bg-[rgba(47,134,216,0.15)] text-[#7fb6ec]"
-                        : "bg-white/[0.06] text-[#c8c8cf]"
+                        : u.kind === "closure"
+                          ? "bg-[rgba(255,94,26,0.12)] text-[#ffb792]"
+                          : "bg-white/[0.06] text-[#c8c8cf]"
                     }`}
                   >
-                    {u.kind === "event" ? "EVENT" : "BOOKED"}
+                    {u.kind === "event" ? "EVENT" : u.kind === "closure" ? "CLOSED" : "BOOKED"}
                   </span>
                 </div>
               </div>

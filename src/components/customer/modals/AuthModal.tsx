@@ -1,19 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
-import { useLogin, useRegister } from "@/lib/hooks";
+import { useLogin, useRegister, useRequestReset, useResetPassword } from "@/lib/hooks";
 import { DATA_BACKEND } from "@/lib/data";
 import { useToast } from "@/components/ui";
 import { ModalShell, ModalError, modalInputClass } from "./ModalShell";
+import { Logo } from "../Logo";
 
 type Tab = "login" | "register";
+type View = Tab | "forgot";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * Login / sign-up modal. Validates against the repository through
  * `useLogin`/`useRegister`; on success the session cache updates (nav + booking
  * react), a welcome toast fires and the modal closes. Mirrors the design's
- * `doLogin`/`doRegister` error copy.
+ * `doLogin`/`doRegister` error copy. Sign-up asks for an email too; "Forgot
+ * password?" sends a 6-digit code by WhatsApp, then sets a new password.
  */
 export function AuthModal({
   open,
@@ -27,12 +31,19 @@ export function AuthModal({
   const { toast } = useToast();
   const login = useLogin();
   const register = useRegister();
+  const requestReset = useRequestReset();
+  const resetPassword = useResetPassword();
 
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<View>(initialTab);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  // Forgot password: "request" (enter phone) → "verify" (code + new password).
+  const [resetStep, setResetStep] = useState<"request" | "verify">("request");
+  const [info, setInfo] = useState("");
   const [err, setErr] = useState("");
 
   // Reset to the requested tab + clear errors on the closed→open edge. This is
@@ -43,6 +54,7 @@ export function AuthModal({
     if (open) {
       setTab(initialTab);
       setErr("");
+      setInfo("");
     }
   }
 
@@ -50,13 +62,23 @@ export function AuthModal({
     setFirstName("");
     setLastName("");
     setPhone("");
+    setEmail("");
     setPassword("");
+    setCode("");
+    setResetStep("request");
+    setInfo("");
     setErr("");
   };
 
-  const switchTab = (t: Tab) => {
+  const switchTab = (t: View) => {
     setTab(t);
     setErr("");
+    setInfo("");
+    if (t === "forgot") {
+      setResetStep("request");
+      setCode("");
+      setPassword("");
+    }
   };
 
   const fail = (e: unknown) =>
@@ -78,14 +100,19 @@ export function AuthModal({
   };
 
   const doRegister = async () => {
-    if (!firstName.trim() || !lastName.trim() || !phone.trim() || !password) {
+    if (!firstName.trim() || !lastName.trim() || !phone.trim() || !email.trim() || !password) {
       setErr("Please fill in every field.");
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      setErr("Please enter a valid email address.");
       return;
     }
     const res = await register.mutateAsync({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       phone: phone.trim(),
+      email: email.trim(),
       password,
     }).catch((e) => {
       fail(e);
@@ -103,18 +130,54 @@ export function AuthModal({
     }
   };
 
+  const doRequestReset = async () => {
+    if (!phone.trim()) {
+      setErr("Enter the phone number of your account.");
+      return;
+    }
+    setErr("");
+    const res = await requestReset.mutateAsync(phone.trim()).catch((e) => {
+      fail(e);
+      return null;
+    });
+    if (!res) return;
+    setInfo(res.message);
+    // Demo mode (no WhatsApp): show the code on screen.
+    if (res.devCode) toast(`Demo mode — your code is ${res.devCode}`, "info");
+    setResetStep("verify");
+  };
+
+  const doResetPassword = async () => {
+    if (!/^\d{6}$/.test(code.trim())) {
+      setErr("Enter the 6-digit code from WhatsApp.");
+      return;
+    }
+    if (password.length < 4) {
+      setErr("Choose a new password (at least 4 characters).");
+      return;
+    }
+    const res = await resetPassword
+      .mutateAsync({ phone: phone.trim(), code: code.trim(), password })
+      .catch((e) => {
+        fail(e);
+        return null;
+      });
+    if (!res) return;
+    if (res.ok && res.session) {
+      toast(`Password updated — welcome back, ${res.session.firstName}!`, "success");
+      reset();
+      onClose();
+    } else {
+      setErr("That code is wrong or has expired. Request a new one.");
+    }
+  };
+
   return (
     <ModalShell open={open} onClose={onClose} testId="auth-modal">
-      <Image
-        src="/assets/smashers-logo.webp"
-        alt="Smashers"
-        width={30}
-        height={30}
-        className="mb-5"
-      />
+      <Logo height={44} className="-ml-1 mb-5" />
 
       <div className="mb-[22px] flex gap-1.5 rounded-[11px] bg-white/[0.04] p-1">
-        <TabButton active={tab === "login"} onClick={() => switchTab("login")}>
+        <TabButton active={tab !== "register"} onClick={() => switchTab("login")}>
           Log in
         </TabButton>
         <TabButton active={tab === "register"} onClick={() => switchTab("register")}>
@@ -150,6 +213,79 @@ export function AuthModal({
           <SubmitButton testId="auth-submit" pending={login.isPending}>
             Log in
           </SubmitButton>
+          <button
+            type="button"
+            data-testid="auth-forgot"
+            onClick={() => switchTab("forgot")}
+            className="self-center font-mono text-[11px] tracking-[0.06em] text-[#9d9da6] underline transition-colors hover:text-[var(--orange-2)]"
+          >
+            Forgot password?
+          </button>
+        </form>
+      ) : tab === "forgot" ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void (resetStep === "request" ? doRequestReset() : doResetPassword());
+          }}
+        >
+          <div className="text-[13.5px] leading-[1.5] text-[#c8c8cf]">
+            {resetStep === "request"
+              ? "Enter your account's phone number. We'll send a 6-digit code to it on WhatsApp."
+              : info}
+          </div>
+          <input
+            data-testid="auth-phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Phone number"
+            autoComplete="tel"
+            readOnly={resetStep === "verify"}
+            className={modalInputClass}
+          />
+          {resetStep === "verify" && (
+            <>
+              <input
+                data-testid="auth-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="6-digit code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                className={`${modalInputClass} font-mono tracking-[0.3em]`}
+              />
+              <input
+                data-testid="auth-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                placeholder="New password"
+                autoComplete="new-password"
+                className={modalInputClass}
+              />
+            </>
+          )}
+          <SubmitButton
+            testId="auth-submit"
+            pending={resetStep === "request" ? requestReset.isPending : resetPassword.isPending}
+          >
+            {resetStep === "request" ? "Send code on WhatsApp" : "Set new password"}
+          </SubmitButton>
+          <div className="flex justify-between font-mono text-[11px] tracking-[0.06em] text-[#9d9da6]">
+            <button type="button" onClick={() => switchTab("login")} className="underline hover:text-[var(--orange-2)]">
+              ← Back to log in
+            </button>
+            {resetStep === "verify" && (
+              <button
+                type="button"
+                onClick={() => void doRequestReset()}
+                className="underline hover:text-[var(--orange-2)]"
+              >
+                Send a new code
+              </button>
+            )}
+          </div>
         </form>
       ) : (
         <form
@@ -179,8 +315,17 @@ export function AuthModal({
             data-testid="auth-phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number"
+            placeholder="Phone number (WhatsApp)"
             autoComplete="tel"
+            className={modalInputClass}
+          />
+          <input
+            data-testid="auth-email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            type="email"
+            placeholder="Email"
+            autoComplete="email"
             className={modalInputClass}
           />
           <input

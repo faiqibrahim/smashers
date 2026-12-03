@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "@/lib/config";
-import { buildBookingView, durationLabel, tableName, tablesLabel, tableTag } from "@/lib/grid";
+import { buildBookingView, clampDraft, durationLabel, tableName, tablesLabel, tableTag } from "@/lib/grid";
 
 const base = { config: DEFAULT_CONFIG, bookings: [], sessionId: "" };
 const LIST = DEFAULT_CONFIG.tableList; // 1 = DC203, 2 = Apollo Onyx 2
@@ -41,14 +41,14 @@ describe("buildBookingView", () => {
       ...base,
       dateISO: TUE,
       dow: 2,
-      startSlot: 6, // 6:00 PM
+      startOffset: 180, // 6:00 PM
       durSlots: 3, // 1 hr 30 min
       selectedTables: [2],
       sessionId: "doubles",
     });
     expect(v.closed).toBe(false);
     expect(v.openMin).toBe(900);
-    expect(v.count).toBe(19); // 3 PM – 12:30 AM
+    expect(v.count).toBe(20); // 3 PM – 1 AM (bookings may end at closing)
     expect(v.rows[0].axisLabel).toBe("3 PM");
     expect(v.rangeLabel).toBe("6:00 PM – 7:30 PM");
     expect(v.activeTables).toEqual([2]);
@@ -62,27 +62,27 @@ describe("buildBookingView", () => {
   });
 
   it("defaults to the first session type and sums across tables", () => {
-    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startSlot: 0, durSlots: 1, selectedTables: [1, 2] });
+    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startOffset: 0, durSlots: 1, selectedTables: [1, 2] });
     expect(v.sessionId).toBe("singles");
     expect(v.total).toBe(1000); // 2 tables × Rs 500 for 30 min
   });
 
-  it("weekends run to 3:30 AM", () => {
-    const v = buildBookingView({ ...base, dateISO: "2026-12-11", dow: 5, startSlot: 0, durSlots: 2, selectedTables: [1] });
-    expect(v.count).toBe(25);
-    expect(v.rows[v.count - 1].axisLabel).toBe("3 AM"); // last slot: 3:00–3:30 AM
+  it("weekends run to 4 AM", () => {
+    const v = buildBookingView({ ...base, dateISO: "2026-12-11", dow: 5, startOffset: 0, durSlots: 2, selectedTables: [1] });
+    expect(v.count).toBe(26);
+    expect(v.rows[v.count - 2].axisLabel).toBe("3 AM"); // last slot: 3:30–4:00 AM
   });
 
   it("clamps a draft that does not fit the day's grid", () => {
-    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startSlot: 30, durSlots: 4, selectedTables: [1] });
+    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startOffset: 900, durSlots: 4, selectedTables: [1] });
     expect(v.startSlot + v.durSlots).toBe(v.count);
-    expect(v.rangeLabel).toBe("10:30 PM – 12:30 AM");
+    expect(v.rangeLabel).toBe("11:00 PM – 1:00 AM");
   });
 
   it("is closed (no grid) on a closed day", () => {
     const cfg = structuredClone(DEFAULT_CONFIG);
     cfg.hours = cfg.hours.filter((h) => h.day !== 2);
-    const v = buildBookingView({ ...base, config: cfg, dateISO: TUE, dow: 2, startSlot: 0, durSlots: 2, selectedTables: [1] });
+    const v = buildBookingView({ ...base, config: cfg, dateISO: TUE, dow: 2, startOffset: 0, durSlots: 2, selectedTables: [1] });
     expect(v.closed).toBe(true);
     expect(v.rows).toEqual([]);
     expect(v.valid).toBe(false);
@@ -94,7 +94,7 @@ describe("buildBookingView", () => {
       ...base,
       dateISO: "2026-12-12",
       dow: 6, // Saturday — Group Training holds both tables 5–7 PM
-      startSlot: 4,
+      startOffset: 120,
       durSlots: 2,
       selectedTables: [1],
     });
@@ -108,7 +108,7 @@ describe("buildBookingView", () => {
   });
 
   it("warns and is invalid when nothing is picked", () => {
-    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startSlot: 6, durSlots: 2, selectedTables: [] });
+    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startOffset: 180, durSlots: 2, selectedTables: [] });
     expect(v.valid).toBe(false);
     expect(v.warnMsg).toContain("Tap the highlighted tables");
   });
@@ -134,7 +134,7 @@ describe("buildBookingView", () => {
       bookings: [booking],
       dateISO: TUE,
       dow: 2,
-      startSlot: 6, // 6:00–7:00 PM overlaps the booking
+      startOffset: 180, // 6:00–7:00 PM overlaps the booking
       durSlots: 2,
       selectedTables: [2],
     });
@@ -142,5 +142,99 @@ describe("buildBookingView", () => {
     expect(v.activeTables).toEqual([]);
     const sixPM = v.rows.find((r) => r.slot === 6)!;
     expect(sixPM.cells[1].state).toBe("booked");
+  });
+});
+
+describe("flexible start times", () => {
+  const booking = (startMin: number, endMin: number) => ({
+    id: "b1",
+    phone: "0300",
+    firstName: "A",
+    lastName: "B",
+    tables: [1],
+    dateISO: TUE,
+    startMin,
+    endMin,
+    durLabel: "",
+    session: "singles",
+    total: 0,
+    status: "confirmed" as const,
+  });
+
+  it("starts at any minute and prices by duration (6:06 PM, 1 hr 30 min of Doubles)", () => {
+    const v = buildBookingView({
+      ...base,
+      dateISO: TUE,
+      dow: 2,
+      startOffset: 186, // 3 PM + 3 h 6 min = 6:06 PM
+      durSlots: 3,
+      selectedTables: [1],
+      sessionId: "doubles",
+    });
+    expect(v.startMin).toBe(1086);
+    expect(v.endMin).toBe(1176);
+    expect(v.rangeLabel).toBe("6:06 PM – 7:36 PM");
+    expect(v.total).toBe(2100);
+    expect(v.startSlot).toBe(6); // the 6:00 PM row holds the start
+    // Rows 6:00, 6:30, 7:00, 7:30 are all touched by the booking.
+    const picked = v.rows.filter((r) => r.cells[0].state === "picked").map((r) => r.slot);
+    expect(picked).toEqual([6, 7, 8, 9]);
+  });
+
+  it("shows a cell as booked when a booking covers only part of it", () => {
+    const v = buildBookingView({
+      ...base,
+      bookings: [booking(1086, 1146)], // 6:06–7:06 PM
+      dateISO: TUE,
+      dow: 2,
+      startOffset: 0,
+      durSlots: 1,
+      selectedTables: [2],
+    });
+    const states = v.rows.slice(5, 10).map((r) => r.cells[0].state);
+    // 5:30 open · 6:00 booked · 6:30 booked · 7:00 booked (7:00–7:06) · 7:30 open
+    expect(states).toEqual(["open", "booked", "booked", "booked", "open"]);
+  });
+
+  it("a start right after another booking ends is free (exact overlap)", () => {
+    const v = buildBookingView({
+      ...base,
+      bookings: [booking(1080, 1146)], // until 7:06 PM
+      dateISO: TUE,
+      dow: 2,
+      startOffset: 246, // 7:06 PM
+      durSlots: 2,
+      selectedTables: [1],
+    });
+    expect(v.activeTables).toEqual([1]);
+  });
+
+  it("the last booking may end exactly at closing", () => {
+    const v = buildBookingView({ ...base, dateISO: TUE, dow: 2, startOffset: 540, durSlots: 2, selectedTables: [1] });
+    expect(v.rangeLabel).toBe("12:00 AM – 1:00 AM");
+    expect(v.valid).toBe(true);
+  });
+
+  it("clampDraft keeps the booking inside the day", () => {
+    expect(clampDraft(186, 3, 600)).toEqual({ startOffset: 186, durSlots: 3 });
+    expect(clampDraft(590, 2, 600)).toEqual({ startOffset: 540, durSlots: 2 });
+    expect(clampDraft(-20, 0, 600)).toEqual({ startOffset: 0, durSlots: 1 });
+    expect(clampDraft(0, 40, 600)).toEqual({ startOffset: 0, durSlots: 20 });
+  });
+
+  it("marks closures with their range and note", () => {
+    const cfg = structuredClone(DEFAULT_CONFIG);
+    cfg.maintenance = [{ id: "m1", tables: [1], dateISO: TUE, startMin: 1080, endMin: 1200, note: "Re-netting" }];
+    const v = buildBookingView({ ...base, config: cfg, dateISO: TUE, dow: 2, startOffset: 180, durSlots: 2, selectedTables: [1, 2] });
+    const six = v.rows.find((r) => r.slot === 6)!;
+    expect(six.cells[0].state).toBe("maintenance");
+    expect(six.cells[0].title).toBe("Closed · 6:00 PM–8:00 PM · Re-netting");
+    expect(six.cells[1].state).not.toBe("maintenance");
+    expect(v.rows.find((r) => r.slot === 10)!.cells[0].state).not.toBe("maintenance"); // 8 PM: open again
+    expect(v.activeTables).toEqual([2]);
+    expect(v.eventsToday).toEqual([
+      { name: "Closed · Re-netting", color: "#8a8a93", range: "6:00 PM – 8:00 PM", tablesLabel: "DC203" },
+    ]);
+    expect(v.freeNote).toBe("1 closure");
   });
 });

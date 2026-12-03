@@ -10,6 +10,7 @@ import type { Session } from "@/types";
 import { createSheetsStore } from "./store";
 import { createService, HttpError, type Caller, type Service } from "./service";
 import { signToken, verifyToken } from "./crypto";
+import { whatsAppFromEnv } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
@@ -35,6 +36,7 @@ export function getService(): Service {
   service = createService({
     store: createSheetsStore({ sheetId, clientEmail, privateKey }),
     staffPasscode: env("STAFF_PASSCODE"),
+    whatsapp: whatsAppFromEnv(),
   });
   return service;
 }

@@ -17,6 +17,7 @@ import { SiteFooter } from "./SiteFooter";
 import { BookingSection } from "./booking/BookingSection";
 import { EventsSection } from "./events/EventsSection";
 import { LiveSection } from "./LiveSection";
+import { VisitSection } from "./VisitSection";
 import { AuthModal } from "./modals/AuthModal";
 import { AccountModal } from "./modals/AccountModal";
 
@@ -87,6 +88,7 @@ function CustomerContent() {
           onRequestLogin={() => openAuth("login")}
         />
         <CTABand />
+        <VisitSection config={config} />
       </main>
       <SiteFooter config={config} openNow={openNow} />
 

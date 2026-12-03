@@ -5,7 +5,6 @@ import type { Config, Session } from "@/types";
 import { useBookings } from "@/lib/hooks";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView } from "@/lib/grid";
-import { slotCount } from "@/lib/time";
 import { dayWindow } from "@/lib/hours";
 import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
 import { useToday } from "@/lib/hooks/useToday";
@@ -15,6 +14,7 @@ import { TimeControls } from "./TimeControls";
 import { BookingGrid } from "./BookingGrid";
 import { BookingSummary } from "./BookingSummary";
 import { BookingModal } from "../modals/BookingModal";
+import { useToast } from "@/components/ui";
 
 const DOWS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -59,9 +59,17 @@ export function BookingSection({
   const { data: bookingsData } = useBookings();
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
 
+  const { toast } = useToast();
   const [pending, setPending] = useState<BookingPending | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
+  // Booking needs an account: a logged-out confirm asks to log in, keeps the
+  // selection, and reopens the confirm step once the session arrives.
+  const [resumeAfterLogin, setResumeAfterLogin] = useState(false);
   const isUser = !!session;
+  if (resumeAfterLogin && session) {
+    setResumeAfterLogin(false);
+    setBookOpen(true);
+  }
 
   // `null` during SSR/hydration (the page is prerendered at build time); the
   // real date arrives right after. Until then a fixed placeholder date keeps the
@@ -81,12 +89,12 @@ export function BookingSection({
     });
   }, [today]);
 
-  const countFor = (i: number) => {
+  const windowFor = (i: number) => {
     const d = days[Math.min(i, days.length - 1)];
     const w = dayWindow(config, d.iso, d.dow);
-    return w ? slotCount(w.openMin, w.lastEndMin) : 0;
+    return w ? { openMin: w.openMin, span: w.lastEndMin - w.openMin } : { openMin: 0, span: 0 };
   };
-  const draft = useBookingDraft(countFor);
+  const draft = useBookingDraft(windowFor);
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
   const sumDate = draft.dateIndex === 0 ? "Today" : `${DOWS[selected.dow]} ${selected.num}`;
 
@@ -97,12 +105,12 @@ export function BookingSection({
         bookings,
         dateISO: selected.iso,
         dow: selected.dow,
-        startSlot: draft.startSlot,
+        startOffset: draft.startOffset,
         durSlots: draft.durSlots,
         selectedTables: draft.selectedTables,
         sessionId: draft.sessionId,
       }),
-    [config, bookings, selected.iso, selected.dow, draft.startSlot, draft.durSlots, draft.selectedTables, draft.sessionId],
+    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId],
   );
 
   const handleConfirm = () => {
@@ -120,6 +128,12 @@ export function BookingSection({
       sumDate,
       rangeLabel: view.rangeLabel,
     });
+    if (!session) {
+      setResumeAfterLogin(true);
+      toast("Log in or create an account to book", "info");
+      onRequestLogin();
+      return;
+    }
     setBookOpen(true);
   };
 
@@ -162,7 +176,9 @@ export function BookingSection({
               />
               <TimeControls
                 startLabel={view.rangeLabel.split(" – ")[0]}
+                startMin={view.startMin}
                 durLabel={view.durLabel}
+                onStartSet={draft.setStartMin}
                 onStartStep={draft.startStep}
                 onDurStep={draft.durStep}
                 onDurSet={draft.durSet}

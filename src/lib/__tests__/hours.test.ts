@@ -10,12 +10,12 @@ const SAT = "2026-12-12";
 const cfg = DEFAULT_CONFIG;
 
 describe("dayWindow", () => {
-  it("Mon–Thu: book 3 PM until 12:30 AM (club closes 1 AM)", () => {
-    expect(dayWindow(cfg, MON, 1)).toEqual({ openMin: 900, closeMin: 1500, lastEndMin: 1470 });
+  it("Mon–Thu: book 3 PM until the 1 AM close", () => {
+    expect(dayWindow(cfg, MON, 1)).toEqual({ openMin: 900, closeMin: 1500, lastEndMin: 1500 });
   });
 
-  it("Fri–Sun: book 3 PM until 3:30 AM (club closes 4 AM)", () => {
-    expect(dayWindow(cfg, FRI, 5)).toEqual({ openMin: 900, closeMin: 1680, lastEndMin: 1650 });
+  it("Fri–Sun: book 3 PM until the 4 AM close", () => {
+    expect(dayWindow(cfg, FRI, 5)).toEqual({ openMin: 900, closeMin: 1680, lastEndMin: 1680 });
   });
 
   it("a dated row overrides the weekday row", () => {

@@ -126,10 +126,16 @@ export function AccountModal({
           {view.regs.map((r) => (
             <div
               key={r.id}
-              className="flex items-center justify-between rounded-xl border border-white/[0.07] border-l-[3px] border-l-[var(--orange)] bg-white/[0.03] px-4 py-[13px]"
+              className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] border-l-[3px] border-l-[var(--orange)] bg-white/[0.03] px-4 py-[13px]"
             >
-              <span className="text-sm font-semibold">{r.name}</span>
-              <span className="font-mono text-[11px] text-[var(--acid)]">REGISTERED</span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">{r.name}</div>
+                {r.dates && <div className="mt-[3px] text-[12.5px] text-[#9d9da6]">{r.dates}</div>}
+              </div>
+              <div className="text-right">
+                {r.total && <div className="text-sm font-bold">{r.total}</div>}
+                <div className="mt-[3px] font-mono text-[11px] text-[var(--acid)]">REGISTERED</div>
+              </div>
             </div>
           ))}
         </div>

@@ -104,7 +104,7 @@ export function BookingSummary({
             : "cursor-not-allowed bg-[#33333b] text-[#85858d]"
         }`}
       >
-        {view.valid ? "Confirm booking" : "Select a table"}
+        {view.valid ? (isUser ? "Confirm booking" : "Log in to book") : "Select a table"}
       </button>
 
       {confirmed && placed && (

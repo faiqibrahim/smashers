@@ -50,31 +50,84 @@ malformed rows rather than fail.
 
 | Tab | Columns | Notes |
 |---|---|---|
-| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `session` = a Rates `id`; `players` only on older rows. |
-| **Customers** | phone · firstName · lastName · passwordHash · walkIn · createdAt · source | `phone` unique when set. `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. See matching rules below. |
-| **Registrations** | id · createdAt · eventId · phone · name · status | Linked to events by **id**, not title. |
-| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date | `tables` are held on the grid between `start`–`end`; `date` overrides `days`. `day`/`month`/`time`/`price` are display-only. |
+| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `start` can be **any minute** (`6:06 PM`); the length is whole 30-minute steps (≥ 30 min). `session` = a Rates `id`; `players` only on older rows. Every online booking belongs to a logged-in customer (no guest bookings since 2026-12-04). |
+| **Customers** | phone · firstName · lastName · email · passwordHash · walkIn · createdAt · source · resetHash · resetExpires · resetAttempts · resetSent | `phone` unique when set. `email` is required at sign-up (contact only; older accounts may have none and still log in). `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. `reset*` = the forgot-password state (hash of the pending code, its expiry, wrong guesses, recent send times) — written by the app, leave alone. See matching rules below. |
+| **Registrations** | id · createdAt · eventId · phone · name · status · dates · total | Linked to events by **id**, not title. `dates` = the event days registered for (comma list, `2026-12-05,2026-12-06`; blank on older rows = all days); `total` = Rs due (event `fee` × days, computed by the server). |
+| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date · fee · status | `tables` are held on the grid between `start`–`end`; `date` (a one-off) overrides `days` (weekly). `fee` = Rs **per participant per day**; customers pick days when registering and pay fee × days. `price` is display text — leave it blank to show the fee ("Rs 2,500 / day"). `capacity` (0 = no cap) counts **per day**. `status` = `cancelled` hides the event (site, grid, registration) without deleting the row; deleting the row also works. `day`/`month`/`time` are display-only. |
 | **Rates** | id · label · price | Session types customers pick (Singles / Doubles / Mix). `price` = Rs **per table per hour**; 30 minutes costs half. Row order = display order; the first row is the default. Old peak-rate rows (with `from`/`to`) are ignored. |
-| **Hours** | day · open · close · note | One row per weekday (`Mon`…`Sun`) for the normal hours, plus optional rows with a **date** in `day` (e.g. `20 Dec 2026`) that override that one day. `close` earlier than `open` = next morning (`3:00 PM` → `4:00 AM`). Write `Closed` in `open` to close a day. Bookings must end `closingBuffer` minutes before `close`. Missing tab → defaults (Mon–Thu 3 PM–1 AM, Fri–Sun 3 PM–4 AM). |
+| **Hours** | day · open · close · note | One row per weekday (`Mon`…`Sun`) for the normal hours, plus optional rows with a **date** in `day` (e.g. `20 Dec 2026`) that override that one day. `close` earlier than `open` = next morning (`3:00 PM` → `4:00 AM`). Write `Closed` in `open` to close a day. Bookings must end `closingBuffer` minutes before `close` (default **0** = the last booking may end exactly at closing). Missing tab → defaults (Mon–Thu 3 PM–1 AM, Fri–Sun 3 PM–4 AM). |
 | **Tables** | table · name · size | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count. |
-| **Maintenance** | id · table · date · note | Blank `date` = blocked every day. |
-| **Settings** | key · value | arena, heroEyebrow, heroSub, footerBlurb, closingBuffer (minutes, default 30), contactPhone, contactEmail, address, ig, fb, wa. A blank value falls back to the built-in default. |
+| **Maintenance** | id · tables · date · start · end · note | **Manual table closures.** `tables`: blank or `all` = every table, else `1` or `1,2`. `date`: blank = every day. `start`/`end`: blank = the whole day, else a time range (12-hour; end before start = next morning). `note` shows on the grid tooltip and the live board. Older sheets' single `table` column is still read. A row needs an `id` (any text). |
+| **Settings** | key · value | See "Settings keys" below. |
 
-**Upgrading an existing sheet** (2026-12-03 layout): `node --env-file=.env.local
-scripts/migrate-sheet.mts` prints the plan (adds Hours/Tables, the Bookings
-`session` column, replaces the old Rates/Events sample rows, cleans Settings);
-add `--write` to apply. It never touches Bookings/Customers/Registrations data
+### Settings keys
+
+| Key | Default | Notes |
+|---|---|---|
+| arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
+| heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
+| closingBuffer | 0 | Minutes before closing by which the last booking must end |
+| contactPhone | +92 370 7350426 | Shown as a `tel:` link |
+| contactEmail | (blank) | Blank = hidden |
+| address | 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. | Links to `mapsUrl` |
+| mapsUrl | https://maps.app.goo.gl/EuGtQ4aExVjQK5bd7?g_st=ac | Address link + "Get directions" buttons |
+| mapsEmbedQuery | Smashers Table Tennis Club, 336-K2 Chashma Road, Wapda Town, Lahore | Free, keyless Google Maps embed in "Visit us" (Google's place card shows the live rating). Blank hides the map |
+| googleRating | (blank) | e.g. `4.8` — the hero "★ 4.8 · 57 Google reviews" line. **Blank hides it** (owner copies the numbers from Google; free, no API) |
+| googleReviews | (blank) | Review count, e.g. `57` |
+| reviewsUrl | (blank → mapsUrl) | Where "Google reviews" links |
+| ig, fb, yt, wa | the club's Instagram / Facebook / YouTube / `https://wa.me/923707350426` | Footer social buttons; blank or `#` hides one |
+
+For other keys a blank value falls back to the built-in default.
+
+### How to… (staff, in the sheet)
+- **Close a table for a time range** (e.g. table 1, 6–8 PM today): add a
+  Maintenance row `id=m-20dec · tables=1 · date=20 Dec 2026 · start=6:00 PM ·
+  end=8:00 PM · note=Re-netting`. Leave `start`/`end` blank for the whole day,
+  `date` blank for every day, `tables` blank/`all` for every table. Delete the
+  row to reopen. The grid shows the cells as closed (note in the tooltip), the
+  live board says "Closed until 8:00 PM", and the server refuses bookings that
+  overlap it.
+- **End an event early / extend it**: edit that event's `end` (or `start`) in
+  the Events tab. Weekly events change for every week; for a single day, add a
+  dated copy of the row (`date` set) and edit that.
+- **Cancel an event**: set `status` to `cancelled` (or delete the row).
+- Changes to config tabs (Settings, Rates, Hours, Tables, Events, Maintenance)
+  reach the site within **~30 seconds** (server cache in `src/server/store.ts`)
+  plus the browser's next refresh.
+
+### Forgot password (WhatsApp code)
+"Forgot password?" in the login box → phone → the server sends a 6-digit code
+by WhatsApp (only to phones with an account; the answer is identical either
+way), valid **10 minutes**, **5 wrong tries** max, at most **1 code/minute and
+5/hour** per phone. Only a hash of the code is stored (Customers `reset*`).
+- **Production:** real WhatsApp delivery is **not part of this change** — it
+  comes with the separate WhatsApp PR (#8, pending), which plugs its sender
+  into `whatsAppFromEnv()` in `src/server/whatsapp.ts` (the service only needs
+  `{ available, send(message) }`; a message carries the code and a
+  `password_reset` template hint). Until then the reset form says "Password
+  reset by WhatsApp isn't available yet — please contact us on WhatsApp at …".
+- **Local dev** (no credentials): messages go to an in-memory **dev outbox** —
+  `GET http://localhost:3000/api/dev/outbox` (404 in production) and the dev
+  server console (`[whatsapp:outbox]`). Demo mode (no backend) shows the code
+  in a toast.
+
+**Upgrading an existing sheet** (2026-12-04 layout): `node --env-file=.env.local
+scripts/migrate-sheet.mts` prints the plan (adds Hours/Tables and any missing
+columns — Customers `email` + reset columns, Registrations `dates`/`total`,
+Events `fee`/`status`, Maintenance `tables`/`start`/`end`; sets Group Training /
+Ranking League fees; fills business-info Settings only where blank or still a
+placeholder; closingBuffer 30 → 0); add `--write` to apply. Safe to re-run. It never touches Bookings/Customers/Registrations data
 or the accounting tabs. Production only with the owner's go-ahead.
 
 ### Customer identity & matching (decided 2026-12-02)
-- Identity is the phone. **"Has an account" = has a `passwordHash`.** Records
-  without one (walk-ins, imported customers) can keep booking as guests.
+- Identity is the phone. **"Has an account" = has a `passwordHash`.** Booking
+  online requires an account (since 2026-12-04); walk-ins / imported customers
+  sign up to book (their row is upgraded in place).
 - **Imported customers** (from the accounting workbook) have a name but **no
   phone**. They are matched by **exact name** (`firstName lastName`, same
   spelling and case; extra spaces ignored):
-  - a guest booking with no record for that phone and an exact name match →
-    the phone is attached to that customer row;
-  - a sign-up likewise claims the row (upgraded in place with phone + hash).
+  - a sign-up with no record for that phone and an exact name match claims
+    the row (upgraded in place with phone + email + hash).
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
 
@@ -116,8 +169,10 @@ GOOGLE_SHEETS_ID=<prod id> node --env-file=.env.local scripts/import-customers.m
 
 ### Time
 "Today" / "now" are **arena time (Asia/Karachi)** in both the browser and the
-server (`lib/date` `todayISO` / `arenaClock`), never the device timezone. Guests
-and customers can book from today up to 13 days ahead; past dates are refused.
+server (`lib/date` `todayISO` / `arenaClock`), never the device timezone.
+Customers can book from today up to 13 days ahead; past dates are refused.
+Event registration offers the next 4 event days within 14 days (a dated
+one-off: up to 60 days ahead).
 
 The **staff passcode is not stored in the sheet** — it moves to a server env var.
 Sessions are signed httpOnly cookies, not sheet rows.

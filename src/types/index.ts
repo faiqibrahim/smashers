@@ -11,7 +11,7 @@
  * - Times are **day-minutes from midnight** (1020 = 17:00). `openTo`/`endMin` may
  *   exceed 1440 (1500 = 25:00 = 1 AM next day).
  * - Weekdays are JS `getDay()` numbers: 0 = Sunday … 6 = Saturday.
- * - Identity is the **phone number** (no email, no user id).
+ * - Identity is the **phone number** (email is contact info only; no user id).
  * - Currency is integer PKR (Pakistani Rupees).
  */
 
@@ -98,20 +98,31 @@ export interface ArenaEvent {
   days: Weekday[];
   /** A specific date; takes priority over `days`. `null` = recurring. */
   dateISO: DateISO | null;
+  /** Rs per participant per day (0 = free / not charged online). */
+  fee: number;
 }
 
+/**
+ * A manual table closure (the sheet's Maintenance tab): some or all tables,
+ * on one date or every day, for the whole day or a time range.
+ */
 export interface Maintenance {
   id: string;
-  /** Table number blocked. */
-  table: number;
-  /** Date of the block; `null` = blocked every day. */
+  /** Tables closed; empty = **all** tables. */
+  tables: number[];
+  /** Date of the closure; `null` = every day. */
   dateISO: DateISO | null;
+  /** Closure start (day-minutes); `null` (with `endMin`) = the whole day. */
+  startMin: number | null;
+  /** Closure end (day-minutes, may exceed 1440); `null` = the whole day. */
+  endMin: number | null;
   note: string;
 }
 
 export interface Social {
   ig: string;
   fb: string;
+  yt: string;
   wa: string;
 }
 
@@ -134,9 +145,20 @@ export interface Config {
   /** Minutes before closing by which the last booking must end. */
   closingBuffer: number;
   contactPhone: string;
+  /** Blank = hidden. */
   contactEmail: string;
   /** `\n` becomes a line break when rendered. */
   address: string;
+  /** Google Maps link to the club (address + "Get directions"). */
+  mapsUrl: string;
+  /** Query for the keyless Google Maps embed; blank hides the embed. */
+  mapsEmbedQuery: string;
+  /** Owner-entered Google rating (e.g. 4.8); `null` hides the rating line. */
+  googleRating: number | null;
+  /** Owner-entered Google review count; `null` = not shown. */
+  googleReviews: number | null;
+  /** Where "Google reviews" links to; blank = `mapsUrl`. */
+  reviewsUrl: string;
   social: Social;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
@@ -181,6 +203,8 @@ export interface User {
   phone: string;
   /** Plaintext in the design only; `null` for walk-ins. */
   password: string | null;
+  /** Contact email (required at sign-up; older accounts may have none). */
+  email?: string;
   /** Present when created by staff at the counter. */
   walkIn?: boolean;
 }
@@ -197,6 +221,10 @@ export interface Registration {
   eventName: string;
   createdAt: DateISO;
   status: RegistrationStatus;
+  /** The event days registered for (empty on older, undated registrations). */
+  dates?: DateISO[];
+  /** Rs due: event fee × number of days. */
+  total?: number;
 }
 
 /** The logged-in customer. Role is always `user`; `null` when logged out. */

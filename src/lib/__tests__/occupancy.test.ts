@@ -22,6 +22,7 @@ const friNightSmash: ArenaEvent = {
   price: "",
   public: true,
   capacity: 0,
+  fee: 0,
   tables: [1, 2],
   startMin: 1140,
   endMin: 1320,
@@ -81,21 +82,34 @@ describe("unavailabilityReason / isTableAvailable", () => {
 
   it("blocks a dated maintenance only on that date; null date blocks every day", () => {
     const dated: Config = clone(CFG);
-    dated.maintenance = [{ id: "m1", table: 1, dateISO: "2026-07-06", note: "Net" }];
+    dated.maintenance = [{ id: "m1", tables: [1], dateISO: "2026-07-06", startMin: null, endMin: null, note: "Net" }];
     expect(unavailabilityReason(query({ config: dated }))).toBe("maintenance");
     expect(
       unavailabilityReason(query({ config: dated, dateISO: "2026-07-07", dow: 2 })),
     ).toBeNull();
 
     const everyDay: Config = clone(CFG);
-    everyDay.maintenance = [{ id: "m2", table: 1, dateISO: null, note: "Out" }];
+    everyDay.maintenance = [{ id: "m2", tables: [1], dateISO: null, startMin: null, endMin: null, note: "Out" }];
     expect(unavailabilityReason(query({ config: everyDay }))).toBe("maintenance");
 
     // A blank date (e.g. an empty staff-form field) also means "every day",
     // matching the design's `!m.dateISO`.
     const blank: Config = clone(CFG);
-    blank.maintenance = [{ id: "m3", table: 1, dateISO: "" as never, note: "Out" }];
+    blank.maintenance = [{ id: "m3", tables: [1], dateISO: "" as never, startMin: null, endMin: null, note: "Out" }];
     expect(unavailabilityReason(query({ config: blank }))).toBe("maintenance");
+  });
+
+  it("time-range closures block only their window; empty tables = all tables", () => {
+    const c: Config = clone(CFG);
+    // Every day, all tables, 6–8 PM.
+    c.maintenance = [{ id: "m4", tables: [], dateISO: null, startMin: 1080, endMin: 1200, note: "" }];
+    const at = (table: number, startMin: number, endMin: number) =>
+      unavailabilityReason(query({ config: c, table, startMin, endMin }));
+    expect(at(1, 1080, 1110)).toBe("maintenance");
+    expect(at(2, 1170, 1230)).toBe("maintenance"); // overlaps the end
+    expect(at(2, 1200, 1260)).toBeNull(); // starts exactly when it reopens
+    expect(at(1, 1020, 1080)).toBeNull(); // ends exactly when it closes
+    expect(at(1, 1050, 1086)).toBe("maintenance"); // odd minutes still overlap
   });
 
   it("blocks when a confirmed booking overlaps, but ignores cancelled / no-show", () => {

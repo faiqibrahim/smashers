@@ -8,7 +8,7 @@
  */
 
 import type { Booking, Config, DateISO, TableInfo, Weekday } from "@/types";
-import { eventOn, unavailabilityReason } from "@/lib/occupancy";
+import { closureAt, closureOn, eventOn, unavailabilityReason } from "@/lib/occupancy";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { clockLabel, hourLabel, slotCount, slotStartMin, SLOT_MINUTES } from "@/lib/time";
@@ -60,10 +60,14 @@ export interface BookingView {
   closed: boolean;
   /** Day-minute the grid starts at (slot 0). */
   openMin: number;
+  /** Latest minute a booking may end on this day. */
+  lastEndMin: number;
   count: number;
-  /** The draft's start slot / duration, clamped to this day's grid. */
+  /** The grid row holding the start minute, and the draft's duration (30-min slots), clamped to this day. */
   startSlot: number;
   durSlots: number;
+  /** Minutes after opening the booking starts (any minute — not only on a slot). */
+  startOffset: number;
   tableHeads: TableHead[];
   rows: GridRow[];
   eventsToday: EventToday[];
@@ -88,7 +92,8 @@ export interface BookingView {
 }
 
 export interface BookingDraft {
-  startSlot: number;
+  /** Start, in minutes after the day's opening time (any minute). */
+  startOffset: number;
   durSlots: number;
   selectedTables: number[];
   /** Session type id (Singles / Doubles / Mix). */
@@ -139,16 +144,33 @@ function selectedTablesLabel(active: number[], list: TableInfo[]): string {
   return active.map((n) => tableName(list, n)).join(" + ");
 }
 
+/**
+ * Fit a draft into a day `span` minutes long (opening → last booking end):
+ * duration ≥ 1 slot and ≤ what fits, start ≥ 0 and early enough to finish.
+ */
+export function clampDraft(
+  startOffset: number,
+  durSlots: number,
+  span: number,
+): { startOffset: number; durSlots: number } {
+  const maxSlots = Math.max(1, Math.floor(span / SLOT_MINUTES));
+  const dur = Math.max(1, Math.min(Math.round(durSlots) || 1, maxSlots));
+  const start = Math.max(0, Math.min(Math.round(startOffset) || 0, span - dur * SLOT_MINUTES));
+  return { startOffset: Math.max(0, start), durSlots: dur };
+}
+
 export function buildBookingView(args: BuildArgs): BookingView {
   const { config, bookings, dateISO, dow, selectedTables, sessionId } = args;
   const tablesN = config.tables;
   const list = config.tableList;
   const window = dayWindow(config, dateISO, dow);
   const openMin = window?.openMin ?? 0;
+  const lastEndMin = window?.lastEndMin ?? 0;
   const count = window ? slotCount(window.openMin, window.lastEndMin) : 0;
-  // Clamp the draft to this day's grid (days can have different hours).
-  const durSlots = Math.max(1, Math.min(args.durSlots, Math.max(count, 1)));
-  const startSlot = Math.max(0, Math.min(args.startSlot, count - durSlots));
+  // Clamp the draft to this day's window (days can have different hours).
+  const clamped = clampDraft(args.startOffset, args.durSlots, lastEndMin - openMin);
+  const { startOffset, durSlots } = clamped;
+  const startSlot = Math.floor(startOffset / SLOT_MINUTES);
 
   // Events scheduled on this day, with their held tables + time range.
   const dayEvents = config.events.filter((e) => eventOn(e, dateISO, dow));
@@ -158,10 +180,31 @@ export function buildBookingView(args: BuildArgs): BookingView {
     range: clockLabel(e.startMin) + " – " + clockLabel(e.endMin),
     tablesLabel: tablesLabel(e.tables, list),
   }));
-  const noEvents = dayEvents.length === 0;
+  // Manual closures (Maintenance tab) on this day, listed alongside events.
+  const dayClosures = config.maintenance.filter((m) =>
+    list.some((t) => closureOn(m, t.number, dateISO)),
+  );
+  for (const m of dayClosures) {
+    const tables = list.map((t) => t.number).filter((t) => closureOn(m, t, dateISO));
+    eventsToday.push({
+      name: "Closed" + (m.note ? " · " + m.note : ""),
+      color: "#8a8a93",
+      range:
+        m.startMin != null && m.endMin != null
+          ? clockLabel(m.startMin) + " – " + clockLabel(m.endMin)
+          : "All day",
+      tablesLabel: tablesLabel(tables, list),
+    });
+  }
+  const noEvents = eventsToday.length === 0;
   const freeNote = noEvents
     ? "All tables open"
-    : dayEvents.length + (dayEvents.length === 1 ? " event" : " events");
+    : [
+        dayEvents.length ? dayEvents.length + (dayEvents.length === 1 ? " event" : " events") : "",
+        dayClosures.length ? dayClosures.length + (dayClosures.length === 1 ? " closure" : " closures") : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
   const reasonAt = (table: number, from: number, to: number) =>
     unavailabilityReason({ config, bookings, table, dateISO, dow, startMin: from, endMin: to });
@@ -172,11 +215,11 @@ export function buildBookingView(args: BuildArgs): BookingView {
       (e) => e.tables.includes(table) && min >= e.startMin && min < e.endMin,
     ) ?? null;
 
-  // A table is bookable if the whole requested span fits the grid and is free.
-  const bandStart = slotStartMin(openMin, startSlot);
+  // A table is bookable if the whole requested span fits the day and is free.
+  const bandStart = openMin + startOffset;
   const bandEnd = bandStart + durSlots * SLOT_MINUTES;
   const freeSpan = (table: number) =>
-    count > 0 && startSlot + durSlots <= count && reasonAt(table, bandStart, bandEnd) === null;
+    count > 0 && bandEnd <= lastEndMin && reasonAt(table, bandStart, bandEnd) === null;
 
   const tableHeads: TableHead[] = Array.from({ length: tablesN }, (_, k) => {
     const table = k + 1;
@@ -190,11 +233,11 @@ export function buildBookingView(args: BuildArgs): BookingView {
     };
   });
 
-  const bandEndSlot = startSlot + durSlots;
   const rows: GridRow[] = Array.from({ length: count }, (_, r) => {
     const min = slotStartMin(openMin, r);
     const onHour = min % 60 === 0;
-    const inBand = r >= startSlot && r < bandEndSlot;
+    // Rows the booking touches (a 6:06 start shades the 6:00 row).
+    const inBand = min < bandEnd && min + SLOT_MINUTES > bandStart;
     const cells: GridCell[] = Array.from({ length: tablesN }, (_, c) => {
       const table = c + 1;
       const reason = reasonAt(table, min, min + SLOT_MINUTES);
@@ -212,7 +255,18 @@ export function buildBookingView(args: BuildArgs): BookingView {
         };
       }
       if (reason === "maintenance") {
-        return { table, slot: r, state: "maintenance", title: "Blocked — maintenance", selectable: false };
+        const m = closureAt(config, table, dateISO, min, min + SLOT_MINUTES);
+        const range =
+          m && m.startMin != null && m.endMin != null
+            ? clockLabel(m.startMin) + "–" + clockLabel(m.endMin)
+            : "all day";
+        return {
+          table,
+          slot: r,
+          state: "maintenance",
+          title: "Closed · " + range + (m?.note ? " · " + m.note : ""),
+          selectable: false,
+        };
       }
       if (reason === "booking") {
         return { table, slot: r, state: "booked", title: "Booked", selectable: false };
@@ -258,9 +312,11 @@ export function buildBookingView(args: BuildArgs): BookingView {
   return {
     closed: !window,
     openMin,
+    lastEndMin,
     count,
     startSlot,
     durSlots,
+    startOffset,
     tableHeads,
     rows,
     eventsToday,

@@ -3,16 +3,15 @@
 import { useState } from "react";
 import type { Session } from "@/types";
 import type { BookingPending } from "../booking/BookingSection";
-import { useCreateBooking, useRegister } from "@/lib/hooks";
+import { useCreateBooking } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { money } from "@/lib/format";
-import { ModalShell, ModalError, modalInputClass } from "./ModalShell";
+import { ModalShell, ModalError } from "./ModalShell";
 
 /**
- * Confirms the grid's pending booking. Logged-in users see a prefilled note and
- * place immediately; guests enter name/phone (with an optional password to open
- * an account). Rejects a phone that already belongs to an account — that user
- * must log in. Mirrors the design's `placeBooking`.
+ * Confirms the grid's pending booking for the logged-in customer. Booking
+ * requires an account: a logged-out visitor is sent to log in / sign up first
+ * (BookingSection keeps the selection and reopens this modal afterwards).
  */
 export function BookingModal({
   open,
@@ -32,14 +31,8 @@ export function BookingModal({
 }) {
   const { toast } = useToast();
   const createBooking = useCreateBooking();
-  const register = useRegister();
-
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
-  // Covers the whole multi-request placement so a double-click can't fire twice.
+  // Covers the request so a double-click can't fire twice.
   const [busy, setBusy] = useState(false);
 
   // Clear any prior error on the closed→open edge (render-time, no effect).
@@ -50,78 +43,37 @@ export function BookingModal({
   }
 
   if (!pending) return null;
-  const isUser = !!session;
 
   const place = async () => {
-    if (busy) return;
+    if (busy || !session) return;
+    if (!pending.tables.length) {
+      setErr("Select at least one available table.");
+      return;
+    }
     setBusy(true);
     setErr("");
     try {
-      await placeUnsafe();
+      await createBooking.mutateAsync({
+        phone: session.phone,
+        firstName: session.firstName,
+        lastName: session.lastName,
+        tables: pending.tables,
+        dateISO: pending.dateISO,
+        startMin: pending.startMin,
+        endMin: pending.endMin,
+        durLabel: pending.durLabel,
+        session: pending.session,
+        total: pending.total,
+        status: "confirmed",
+      });
+      const n = pending.tables.length;
+      toast(`${n} ${n === 1 ? "table booked!" : "tables booked!"}`, "success");
+      onPlaced();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
     }
-  };
-
-  const placeUnsafe = async () => {
-    let fn: string, ln: string, ph: string;
-
-    if (session) {
-      fn = session.firstName;
-      ln = session.lastName;
-      ph = session.phone;
-    } else {
-      fn = firstName.trim();
-      ln = lastName.trim();
-      ph = phone.trim();
-      if (!fn || !ln || !ph) {
-        setErr("Please enter your name and phone number.");
-        return;
-      }
-      // A phone that already has an account is rejected by the repository
-      // (`account-exists`, surfaced via the catch in `place`).
-      // Optional account creation when a guest sets a password.
-      if (password) {
-        const res = await register.mutateAsync({ firstName: fn, lastName: ln, phone: ph, password });
-        if (!res.ok) {
-          setErr(
-            res.error === "exists"
-              ? "This number already has an account — please log in to book."
-              : "Could not create your account. Please try again.",
-          );
-          return;
-        }
-      }
-    }
-
-    if (!pending.tables.length) {
-      setErr("Select at least one available table.");
-      return;
-    }
-
-    await createBooking.mutateAsync({
-      phone: ph,
-      firstName: fn,
-      lastName: ln,
-      tables: pending.tables,
-      dateISO: pending.dateISO,
-      startMin: pending.startMin,
-      endMin: pending.endMin,
-      durLabel: pending.durLabel,
-      session: pending.session,
-      total: pending.total,
-      status: "confirmed",
-    });
-
-    const n = pending.tables.length;
-    toast(`${n} ${n === 1 ? "table booked!" : "tables booked!"}`, "success");
-    setFirstName("");
-    setLastName("");
-    setPhone("");
-    setPassword("");
-    onPlaced();
   };
 
   return (
@@ -142,57 +94,22 @@ export function BookingModal({
         </div>
       </div>
 
-      {isUser ? (
+      {session ? (
         <div className="mb-[18px] flex items-center gap-2.5 rounded-[11px] border border-[rgba(198,255,0,0.2)] bg-[rgba(198,255,0,0.07)] px-3.5 py-3 text-[13.5px] text-[#cfe98a]">
           <span className="h-[7px] w-[7px] rounded-full bg-[var(--acid)]" />
           {/* One text node: in a flex row, separate runs would drop the space before "—". */}
-          <span>{`Booking as ${session?.firstName ?? ""} — you'll find it under My bookings.`}</span>
+          <span>{`Booking as ${session.firstName} — you'll find it under My bookings.`}</span>
         </div>
       ) : (
-        <div className="mb-[18px] flex flex-col gap-[11px]">
-          <div className="font-mono text-[11px] tracking-[0.14em] text-[#9d9da6]">YOUR DETAILS</div>
-          <div className="flex gap-2.5">
-            <input
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="First name"
-              autoComplete="given-name"
-              className={modalInputClass}
-            />
-            <input
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Last name"
-              autoComplete="family-name"
-              className={modalInputClass}
-            />
-          </div>
-          <input
-            data-testid="book-phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number"
-            autoComplete="tel"
-            className={modalInputClass}
-          />
-          <input
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            placeholder="Set a password (optional)"
-            autoComplete="new-password"
-            className={modalInputClass}
-          />
-          <div className="text-[12.5px] text-[#9d9da6]">
-            Already have an account?{" "}
-            <button
-              type="button"
-              onClick={onRequestLogin}
-              className="font-semibold text-[var(--orange-2)] underline"
-            >
-              Log in
-            </button>
-          </div>
+        <div className="mb-[18px] rounded-[11px] border border-white/10 bg-white/[0.03] px-3.5 py-3 text-[13.5px] text-[#c8c8cf]">
+          Booking needs a free account.{" "}
+          <button
+            type="button"
+            onClick={onRequestLogin}
+            className="font-semibold text-[var(--orange-2)] underline"
+          >
+            Log in or sign up
+          </button>
         </div>
       )}
 
@@ -202,7 +119,7 @@ export function BookingModal({
         type="button"
         data-testid="book-confirm"
         onClick={() => void place()}
-        disabled={busy}
+        disabled={busy || !session}
         className="mt-3.5 w-full rounded-xl bg-[var(--orange)] p-[15px] text-base font-bold text-[#0a0a0c] shadow-[0_10px_30px_rgba(255,94,26,.4)] transition-transform hover:-translate-y-0.5 disabled:opacity-70"
       >
         {busy ? "Booking…" : "Confirm booking →"}

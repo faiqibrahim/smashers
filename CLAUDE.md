@@ -18,19 +18,36 @@
 - **Client spec (2026-12-03):** 2 tables (DC203 15×28 ft, Apollo Onyx 2
   11×21 ft); session pricing per table — Singles Rs 1,000/hr, Doubles 1,400,
   Mix 1,200 (30-min steps = half); booking from 3 PM, club closes 1 AM Mon–Thu /
-  4 AM Fri–Sun, last booking ends 30 min before close (all in the sheet's
-  Hours/Rates/Tables tabs); weekend Ranking League (Rs 800) + Group Training
-  (Rs 2,500, Sat/Sun 5–7 PM, holds both tables); no membership; public "Live
-  schedule" section. Sheet times are 12-hour ("3:00 PM"), never "25:00".
+  4 AM Fri–Sun (all in the sheet's Hours/Rates/Tables tabs); weekend Ranking
+  League (Rs 800/day) + Group Training (Rs 2,500/day, Sat/Sun 5–7 PM, holds both
+  tables); no membership; public "Live schedule" section. Sheet times are
+  12-hour ("3:00 PM"), never "25:00".
+- **Client spec (2026-12-04):** official name **Smashers Table Tennis Club**,
+  address/phone/Maps/IG/FB/YT/WA in Settings (defaults in `lib/config.ts`;
+  helpers in `lib/contact.ts`); bigger logo (`components/customer/Logo.tsx`
+  crops the square image to the wordmark); "Visit us" section with a free,
+  keyless Google Maps embed (`mapsEmbedQuery`) + directions / reviews buttons;
+  Google rating = owner-entered Settings `googleRating`/`googleReviews` (blank
+  hides it — no fake stats). **Accounts mandatory** for booking (email required
+  at sign-up); **forgot password** by 6-digit WhatsApp code
+  (`src/server/whatsapp.ts`; dev outbox at `/api/dev/outbox`). Manual table
+  closures by time range (Maintenance tab: tables/date/start/end). Events have
+  a per-day `fee` + `status` (cancelled); registration is **by day** (fee ×
+  days, `dates`/`total` in Registrations). Bookings start at **any minute**
+  (exact time input), length in 30-min steps; last booking may end at closing
+  (`closingBuffer` 0). Details: `docs/13-sheets-schema.md`.
 - **Get running:** `nvm use` → `npm ci` → (with GCP access)
   `gcloud auth login --configuration=smashers` once, then `npm run setup:dev`
   (personal service-account key → `.env.local` on the **dev** sheet) →
   `npm run dev`. Without GCP access, `npm run dev` runs on in-browser demo data.
   `npm run check:sheet` verifies sheet access.
 - **Open items / known follow-ups:** run `scripts/migrate-sheet.mts --write`
-  on the **production** sheet (owner's go-ahead) when the 2026-12-03 update
-  ships; real contact phone/email/address/social links still placeholders (prod
-  Settings tab); "2K+ members / 4.9★" hero stats are design placeholders;
+  on the **production** sheet (owner's go-ahead) when the 2026-12-04 update
+  ships (dev sheet already migrated); password-reset codes are only
+  delivered in dev (outbox) — real WhatsApp delivery arrives with the separate
+  WhatsApp PR #8 (pending; plugs into `whatsAppFromEnv()` in
+  `src/server/whatsapp.ts`), until then prod says "contact us on WhatsApp"; owner to enter the real
+  Google rating + review count (Settings `googleRating`/`googleReviews`);
   accounting cut-over (the accountant switches to the App DB; old workbook →
   archive); Sheets latency ~1 s per call (bookings take 3–5 s); mobile
   header/hero layout nits from the 2026-12-02 review (`docs/11-observations.md`).

@@ -5,7 +5,12 @@ import {
   buildAccountView,
   buildEventsView,
   eventBadge,
+  eventOccurrences,
+  eventPriceLabel,
   isoLabel,
+  regDayOptions,
+  registrationTotal,
+  spotsLeft,
 } from "@/lib/events";
 import { DEFAULT_CONFIG } from "@/lib/config";
 
@@ -13,17 +18,17 @@ const EVENTS: ArenaEvent[] = [
   {
     id: "e1", title: "Friday Night Smash", desc: "Knockout.", day: "03", month: "JUL",
     color: "#ff5e1a", time: "FRI · 7PM", price: "Rs 500", public: true, capacity: 2,
-    tables: [1, 2], startMin: 1140, endMin: 1320, days: [5], dateISO: null,
+    tables: [1, 2], startMin: 1140, endMin: 1320, days: [5], dateISO: null, fee: 0,
   },
   {
     id: "e2", title: "Corporate League", desc: "Teams.", day: "12", month: "JUL",
     color: "#2f86d8", time: "SAT · 5PM", price: "Team", public: false, capacity: 0,
-    tables: [1], startMin: 1020, endMin: 1140, days: [6], dateISO: null,
+    tables: [1], startMin: 1020, endMin: 1140, days: [6], dateISO: null, fee: 0,
   },
   {
     id: "e3", title: "Ladies' Night", desc: "Round robin.", day: "18", month: "JUL",
     color: "#7b2ff7", time: "THU · 6PM", price: "Free", public: true, capacity: 0,
-    tables: [5], startMin: 1080, endMin: 1260, days: [4], dateISO: null,
+    tables: [5], startMin: 1080, endMin: 1260, days: [4], dateISO: null, fee: 0,
   },
 ];
 
@@ -140,5 +145,63 @@ describe("buildAccountView", () => {
       events: EVENTS, session: SESSION, today,
     });
     expect(v.regs.map((r) => r.name)).toEqual(["Ladies' Night", "gone"]);
+  });
+});
+
+describe("registration by day", () => {
+  const GT = DEFAULT_CONFIG.events.find((e) => e.id === "group-training")!; // Sat & Sun, Rs 2,500
+  const FRI = "2026-12-04";
+  const r = (over: Partial<Registration>): Registration => ({
+    id: "r", phone: "0300", name: "A", eventName: GT.id, createdAt: FRI, status: "confirmed", ...over,
+  });
+
+  it("lists the next event days (14-day look-ahead, max 4)", () => {
+    expect(eventOccurrences(GT, FRI)).toEqual(["2026-12-05", "2026-12-06", "2026-12-12", "2026-12-13"]);
+    expect(eventOccurrences(GT, "2026-12-06")[0]).toBe("2026-12-06"); // today counts
+    const oneOff = { ...GT, dateISO: "2026-12-20" };
+    expect(eventOccurrences(oneOff, FRI)).toEqual(["2026-12-20"]);
+    expect(eventOccurrences(oneOff, "2026-12-21")).toEqual([]);
+    // Events without held tables (Ranking League) still have days.
+    const league = DEFAULT_CONFIG.events.find((e) => e.id === "ranking-league")!;
+    expect(eventOccurrences(league, FRI)).toHaveLength(4);
+  });
+
+  it("bills fee × days and derives the price label from fee", () => {
+    expect(registrationTotal(GT, 1)).toBe(2500);
+    expect(registrationTotal(GT, 2)).toBe(5000);
+    expect(registrationTotal({ ...GT, fee: 0 }, 3)).toBe(0);
+    expect(eventPriceLabel(GT)).toBe("Rs 2,500 / day");
+    expect(eventPriceLabel({ ...GT, price: "Rs 2,500 / player" })).toBe("Rs 2,500 / player");
+    expect(eventPriceLabel({ ...GT, fee: 0 })).toBe("");
+  });
+
+  it("counts capacity per day; undated legacy registrations count for every day", () => {
+    const capped = { ...GT, capacity: 2 };
+    const regs = [r({ dates: ["2026-12-05"] }), r({ phone: "0311" }), r({ dates: ["2026-12-06"], status: "cancelled" })];
+    expect(spotsLeft(capped, regs, "2026-12-05")).toBe(0);
+    expect(spotsLeft(capped, regs, "2026-12-06")).toBe(1);
+    expect(spotsLeft(GT, regs, "2026-12-05")).toBe(Infinity);
+    const opts = regDayOptions({ event: capped, registrations: [r({ dates: ["2026-12-05"] })], phone: "0300", today: FRI });
+    expect(opts[0]).toMatchObject({ label: "Sat 5 Dec", registered: true, full: false, note: "Registered" });
+    expect(opts[1]).toMatchObject({ label: "Sun 6 Dec", registered: false, note: "2 left" });
+  });
+
+  it("the card says Registered only once every offered day is booked", () => {
+    const view = (regs: Registration[]) =>
+      buildEventsView({ events: [GT], registrations: regs, session: SESSION, today: FRI })[0];
+    expect(view([r({ dates: ["2026-12-05"] })]).state).toBe("register");
+    expect(view([r({ dates: ["2026-12-05", "2026-12-06", "2026-12-12", "2026-12-13"] })]).state).toBe("registered");
+    expect(view([r({})]).state).toBe("registered"); // legacy undated registration
+  });
+
+  it("account view shows the days and total", () => {
+    const v = buildAccountView({
+      bookings: [],
+      registrations: [r({ dates: ["2026-12-05", "2026-12-06"], total: 5000 })],
+      events: [GT],
+      session: SESSION,
+      today: FRI,
+    });
+    expect(v.regs[0]).toMatchObject({ name: "Group Training", dates: "Sat 5 Dec · Sun 6 Dec", total: "Rs 5,000" });
   });
 });

@@ -7,5 +7,12 @@ export {
   useCreateRegistration,
   useUpdateRegistration,
 } from "./useRegistrations";
-export { useSession, useLogin, useRegister, useLogout } from "./useSession";
+export {
+  useSession,
+  useLogin,
+  useRegister,
+  useLogout,
+  useRequestReset,
+  useResetPassword,
+} from "./useSession";
 export { useStaffAuth, useStaffLogin, useStaffLogout } from "./useStaffAuth";

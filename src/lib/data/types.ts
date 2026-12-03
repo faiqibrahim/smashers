@@ -31,10 +31,20 @@ export interface NewUser {
   firstName: string;
   lastName: string;
   phone: string;
+  /** Required for new accounts (contact only — login stays phone + password). */
+  email: string;
   password: string;
 }
 
-export type AuthError = "not-found" | "bad-password" | "exists";
+export type AuthError = "not-found" | "bad-password" | "exists" | "bad-code";
+
+/** Answer to a "forgot password" request — generic, so it never reveals whether a phone has an account. */
+export interface ResetRequestResult {
+  ok: boolean;
+  message: string;
+  /** Demo mode only (no WhatsApp): the code, shown on screen. */
+  devCode?: string;
+}
 
 export interface AuthResult {
   ok: boolean;
@@ -72,6 +82,10 @@ export interface SmashersRepository {
   // ── Customer auth + session ──
   login(phone: string, password: string): Promise<AuthResult>;
   register(input: NewUser): Promise<AuthResult>;
+  /** Send a 6-digit reset code by WhatsApp (if the phone has an account). */
+  requestPasswordReset(phone: string): Promise<ResetRequestResult>;
+  /** Check the code, set the new password and log in. */
+  resetPassword(phone: string, code: string, password: string): Promise<AuthResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
 
@@ -95,5 +109,6 @@ export const STORAGE_KEYS = {
   users: "smashers_users",
   regs: "smashers_regs",
   session: "smashers_session",
+  resets: "smashers_resets",
   staffAuth: "smashers_staff_auth",
 } as const;

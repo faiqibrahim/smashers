@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { clampDraft } from "@/lib/grid";
+import { SLOT_MINUTES } from "@/lib/time";
 
 /** The booking grid's local draft state. Pricing/availability derive from this. */
 export interface BookingDraftState {
   dateIndex: number;
-  startSlot: number;
+  /** Start, in minutes after the selected day's opening time (any minute). */
+  startOffset: number;
+  /** Duration in 30-minute steps. */
   durSlots: number;
   selectedTables: number[];
   /** Session type id (Singles / Doubles / Mix); "" = the first configured type. */
@@ -13,31 +17,56 @@ export interface BookingDraftState {
   confirmed: boolean;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
+/** A day's bookable window as the draft needs it. */
+export interface DraftWindow {
+  openMin: number;
+  /** Minutes from opening to the latest booking end. */
+  span: number;
+}
 
 const INITIAL: BookingDraftState = {
   dateIndex: 0,
-  startSlot: 6, // 6:00 PM on a 3 PM grid
+  startOffset: 180, // 6:00 PM on a 3 PM day
   durSlots: 2, // 1 hr
   selectedTables: [1],
   sessionId: "",
   confirmed: false,
 };
 
+/** Apply a change to start/duration, then fit it into the day. */
+function fitDraft(
+  s: BookingDraftState,
+  win: DraftWindow,
+  startOffset: number,
+  durSlots: number,
+): BookingDraftState {
+  return { ...s, ...clampDraft(startOffset, durSlots, win.span), confirmed: false };
+}
+
+/** Duration changes keep the start fixed and cap the length at closing time. */
+function withDuration(s: BookingDraftState, win: DraftWindow, slots: number): BookingDraftState {
+  const cur = fitDraft(s, win, s.startOffset, s.durSlots);
+  const room = Math.floor((win.span - cur.startOffset) / SLOT_MINUTES);
+  return fitDraft(cur, win, cur.startOffset, Math.max(1, Math.min(slots, room)));
+}
+
 /**
  * Booking grid interactions, ported from the design's `pickCell` / `toggleTable`
- * / `startStep` / `durStep` / `durSet` handlers. `countFor(dateIndex)` gives the
- * number of slots on that day's grid (days can have different hours), used to
- * clamp the start + duration so a booking always fits; the grid view clamps too.
- * Any change clears the `confirmed` success flag, as in the design.
+ * / `startStep` / `durStep` / `durSet` handlers, plus an exact start time
+ * (`setStartMin`, e.g. 6:06 PM). `windowFor(dateIndex)` gives that day's hours
+ * (days differ), used to clamp the start + duration so a booking always fits;
+ * the grid view clamps too. Any change clears the `confirmed` success flag.
  */
-export function useBookingDraft(countFor: (dateIndex: number) => number) {
+export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
   const [state, setState] = useState<BookingDraftState>(INITIAL);
-  // Latest `countFor` without re-creating every handler on each render.
-  const countRef = useRef(countFor);
+  // Latest `windowFor` without re-creating every handler on each render.
+  const windowRef = useRef(windowFor);
   useLayoutEffect(() => {
-    countRef.current = countFor;
+    windowRef.current = windowFor;
   });
+
+  const fit = (s: BookingDraftState, startOffset: number, durSlots: number) =>
+    fitDraft(s, windowRef.current(s.dateIndex), startOffset, durSlots);
 
   const setDateIndex = useCallback((dateIndex: number) => {
     setState((s) => ({ ...s, dateIndex, confirmed: false }));
@@ -53,54 +82,53 @@ export function useBookingDraft(countFor: (dateIndex: number) => number) {
     }));
   }, []);
 
-  // Tapping the current start row toggles that table; any other row resets the
-  // start slot to it and selects only that table.
+  // Tapping the row holding the start toggles that table; any other row sets the
+  // start to that slot and selects only that table.
   const pickCell = useCallback((table: number, slot: number) => {
     setState((s) => {
-      const max = Math.max(countRef.current(s.dateIndex), 1);
-      const start = clamp(s.startSlot, 0, max - 1);
-      if (slot === start) {
+      const cur = fit(s, s.startOffset, s.durSlots);
+      if (slot === Math.floor(cur.startOffset / SLOT_MINUTES)) {
         return {
-          ...s,
-          startSlot: slot,
+          ...cur,
           selectedTables: s.selectedTables.includes(table)
             ? s.selectedTables.filter((t) => t !== table)
             : [...s.selectedTables, table],
-          confirmed: false,
         };
       }
-      return {
-        ...s,
-        startSlot: slot,
-        durSlots: clamp(s.durSlots, 1, max - slot),
-        selectedTables: [table],
-        confirmed: false,
-      };
+      // Keep the duration where possible: shorten only if it no longer fits.
+      const { span } = windowRef.current(s.dateIndex);
+      const start = slot * SLOT_MINUTES;
+      const dur = Math.max(1, Math.min(s.durSlots, Math.floor((span - start) / SLOT_MINUTES)));
+      return { ...fit(s, start, dur), selectedTables: [table] };
     });
   }, []);
 
+  /** Set an exact start time (absolute day-minutes, e.g. 1086 = 6:06 PM). */
+  const setStartMin = useCallback((min: number) => {
+    setState((s) => fit(s, min - windowRef.current(s.dateIndex).openMin, s.durSlots));
+  }, []);
+
+  // ± moves to the previous / next half-hour mark (6:06 → 6:30 / 6:00).
   const startStep = useCallback((delta: number) => {
     setState((s) => {
-      const max = Math.max(countRef.current(s.dateIndex), 1);
-      const dur = clamp(s.durSlots, 1, max);
-      return { ...s, durSlots: dur, startSlot: clamp(clamp(s.startSlot, 0, max - dur) + delta, 0, max - dur), confirmed: false };
+      const cur = fit(s, s.startOffset, s.durSlots).startOffset;
+      const next =
+        delta > 0
+          ? (Math.floor(cur / SLOT_MINUTES) + delta) * SLOT_MINUTES
+          : (Math.ceil(cur / SLOT_MINUTES) + delta) * SLOT_MINUTES;
+      return fit(s, next, s.durSlots);
     });
   }, []);
 
+  const withDur = (s: BookingDraftState, slots: number) =>
+    withDuration(s, windowRef.current(s.dateIndex), slots);
+
   const durStep = useCallback((delta: number) => {
-    setState((s) => {
-      const max = Math.max(countRef.current(s.dateIndex), 1);
-      const start = clamp(s.startSlot, 0, max - 1);
-      return { ...s, startSlot: start, durSlots: clamp(s.durSlots + delta, 1, max - start), confirmed: false };
-    });
+    setState((s) => withDur(s, s.durSlots + delta));
   }, []);
 
   const durSet = useCallback((slots: number) => {
-    setState((s) => {
-      const max = Math.max(countRef.current(s.dateIndex), 1);
-      const start = clamp(s.startSlot, 0, max - 1);
-      return { ...s, startSlot: start, durSlots: clamp(slots, 1, max - start), confirmed: false };
-    });
+    setState((s) => withDur(s, slots));
   }, []);
 
   const setSession = useCallback((sessionId: string) => {
@@ -116,6 +144,7 @@ export function useBookingDraft(countFor: (dateIndex: number) => number) {
     setDateIndex,
     toggleTable,
     pickCell,
+    setStartMin,
     startStep,
     durStep,
     durSet,

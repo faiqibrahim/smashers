@@ -165,6 +165,16 @@ export interface CustomerRecord {
   createdAt: string;
   /** Where the record came from, e.g. "accounts-import" (blank = the app). */
   source: string;
+  /** Contact email ("" on older accounts). */
+  email: string;
+  /** Password reset (forgot password by WhatsApp): scrypt hash of the pending code. */
+  resetHash: string;
+  /** When the pending code expires (ISO timestamp), "" = none. */
+  resetExpires: string;
+  /** Wrong guesses against the pending code. */
+  resetAttempts: number;
+  /** Recent code sends (epoch ms, comma list, last hour) — for rate limiting. */
+  resetSent: number[];
 }
 
 /** Name used for exact-spelling matching: trimmed, inner whitespace collapsed. */
@@ -239,6 +249,14 @@ export function customerFromRow(r: Row): CustomerRecord | null {
     walkIn: parseBool(r.walkIn ?? ""),
     createdAt: parseDate(r.createdAt ?? "") ?? "",
     source: (r.source ?? "").trim(),
+    email: (r.email ?? "").trim(),
+    resetHash: (r.resetHash ?? "").trim(),
+    resetExpires: (r.resetExpires ?? "").trim(),
+    resetAttempts: parseInt0(r.resetAttempts ?? ""),
+    resetSent: (r.resetSent ?? "")
+      .split(/[,;\s]+/)
+      .map(Number)
+      .filter((n) => Number.isFinite(n) && n > 0),
   };
 }
 
@@ -251,12 +269,17 @@ export function customerToRow(c: CustomerRecord): Row {
     walkIn: c.walkIn ? "TRUE" : "FALSE",
     createdAt: c.createdAt,
     source: c.source,
+    email: c.email,
+    resetHash: c.resetHash,
+    resetExpires: c.resetExpires,
+    resetAttempts: c.resetAttempts ? String(c.resetAttempts) : "",
+    resetSent: c.resetSent.join(","),
   };
 }
 
 export function registrationFromRow(r: Row): Registration | null {
   if (!r.id || !r.eventId) return null;
-  return {
+  const reg: Registration = {
     id: r.id.trim(),
     phone: normalizePhone(r.phone ?? ""),
     name: (r.name ?? "").trim(),
@@ -264,6 +287,13 @@ export function registrationFromRow(r: Row): Registration | null {
     createdAt: parseDate(r.createdAt ?? "") ?? "",
     status: oneOf(r.status ?? "", REG_STATUS, "confirmed"),
   };
+  const dates = (r.dates ?? "")
+    .split(/[,;]+/)
+    .map((d) => parseDate(d))
+    .filter((d): d is string => !!d);
+  if (dates.length) reg.dates = [...new Set(dates)].sort();
+  if ((r.total ?? "").trim()) reg.total = parseInt0(r.total);
+  return reg;
 }
 
 export function registrationToRow(r: Registration): Row {
@@ -274,6 +304,8 @@ export function registrationToRow(r: Registration): Row {
     phone: r.phone,
     name: r.name,
     status: r.status,
+    dates: (r.dates ?? []).join(","),
+    total: r.total != null ? String(r.total) : "",
   };
 }
 
@@ -292,10 +324,15 @@ export interface ConfigTabs {
 }
 
 const NUMERIC_SETTINGS = new Set(["closingBuffer"]);
-const SOCIAL_SETTINGS = new Set(["ig", "fb", "wa"]);
+/** Optional numbers: blank = not set (`null`). Decimals allowed (a 4.8 rating). */
+const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
+const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
 const TEXT_SETTINGS = new Set([
   "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
+  "mapsUrl", "mapsEmbedQuery", "reviewsUrl",
 ]);
+/** Settings where a blank value means "hide it" rather than "use the default". */
+const BLANK_MEANS_HIDE = new Set(["contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa"]);
 
 const CLOSED = /^(closed|close|off|-|—)$/i;
 
@@ -332,6 +369,27 @@ export function hoursFromRow(r: Row): HoursRule | null {
   };
 }
 
+/**
+ * A Maintenance (closure) row. `tables` blank / "all" = every table (older
+ * sheets: a single `table` column); `date` blank = every day; `start`/`end`
+ * blank = the whole day, else that time range (end before start = next morning).
+ */
+export function maintenanceFromRow(r: Row): Maintenance | null {
+  if (!(r.id ?? "").trim()) return null;
+  const rawTables = ((r.tables ?? "").trim() || (r.table ?? "").trim()).toLowerCase();
+  const tables = !rawTables || /^(all|\*|every)/.test(rawTables) ? [] : parseNumList(rawTables);
+  // Something typed but unreadable (e.g. "T1"): skip rather than close every table.
+  if (rawTables && !/^(all|\*|every)/.test(rawTables) && !tables.length) return null;
+  const rawDate = (r.date ?? "").trim();
+  const dateISO = parseDate(rawDate);
+  if (rawDate && !dateISO && !/^(every|all|daily)/i.test(rawDate)) return null;
+  let startMin = parseTime(r.start ?? "");
+  let endMin = parseTime(r.end ?? "");
+  if (startMin == null || endMin == null) startMin = endMin = null;
+  else if (endMin <= startMin) endMin += 1440;
+  return { id: r.id.trim(), tables, dateISO, startMin, endMin, note: (r.note ?? "").trim() };
+}
+
 function tableFromRow(r: Row, index: number): TableInfo | null {
   const name = (r.name ?? "").trim();
   if (!name) return null;
@@ -346,8 +404,19 @@ export function configFromTabs(t: ConfigTabs): Config {
   for (const row of t.settings) {
     const key = (row.key ?? "").trim();
     const value = row.value ?? "";
-    if (!key || value.trim() === "") continue;
-    if (NUMERIC_SETTINGS.has(key)) {
+    if (!key) continue;
+    if (value.trim() === "" || value.trim() === "#") {
+      // A listed-but-blank contact/social key hides it; other blanks use the default.
+      if (BLANK_MEANS_HIDE.has(key)) {
+        if (SOCIAL_SETTINGS.has(key)) social[key] = "";
+        else raw[key] = "";
+      }
+      continue;
+    }
+    if (OPTIONAL_NUMBER_SETTINGS.has(key)) {
+      const n = Number(value.replace(/[,\s★]/g, ""));
+      if (Number.isFinite(n) && n > 0) raw[key] = n;
+    } else if (NUMERIC_SETTINGS.has(key)) {
       const n = parseInt0(value, NaN);
       if (Number.isFinite(n)) raw[key] = n;
     } else if (SOCIAL_SETTINGS.has(key)) social[key] = value.trim();
@@ -372,6 +441,8 @@ export function configFromTabs(t: ConfigTabs): Config {
 
   raw.events = t.events
     .map((r): ArenaEvent | null => {
+      // status = cancelled (or off / hidden) takes an event off the site and the grid.
+      if (/^(cancel+ed|cancel|off|hidden|hide|no)$/i.test((r.status ?? "").trim())) return null;
       const startMin = parseTime(r.start ?? "");
       let endMin = parseTime(r.end ?? "");
       if (!r.id || !r.title || startMin == null || endMin == null) return null;
@@ -392,16 +463,11 @@ export function configFromTabs(t: ConfigTabs): Config {
         endMin,
         days: parseDays(r.days ?? ""),
         dateISO: parseDate(r.date ?? ""),
+        fee: Math.max(0, parseInt0(r.fee ?? "")),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);
-  raw.maintenance = t.maintenance
-    .map((r): Maintenance | null => {
-      const table = parseInt0(r.table ?? "");
-      if (!r.id || table < 1) return null;
-      return { id: r.id.trim(), table, dateISO: parseDate(r.date ?? ""), note: (r.note ?? "").trim() };
-    })
-    .filter((x): x is Maintenance => x !== null);
+  raw.maintenance = t.maintenance.map(maintenanceFromRow).filter((x): x is Maintenance => x !== null);
 
   const cfg = mergeConfig(raw);
   cfg.staffPass = ""; // never served from the sheet; the passcode lives in env
@@ -415,7 +481,9 @@ export function configToTabs(c: Config): ConfigTabs {
   const settings: Row[] = [
     ...[...TEXT_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config] ?? "") })),
     { key: "closingBuffer", value: String(c.closingBuffer) },
-    ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as "ig" | "fb" | "wa"] })),
+    { key: "googleRating", value: c.googleRating != null ? String(c.googleRating) : "" },
+    { key: "googleReviews", value: c.googleReviews != null ? String(c.googleReviews) : "" },
+    ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as keyof Config["social"]] })),
   ];
   return {
     settings,
@@ -443,11 +511,15 @@ export function configToTabs(c: Config): ConfigTabs {
       end: formatTime(e.endMin),
       days: formatDays(e.days),
       date: e.dateISO ? formatDate(e.dateISO) : "",
+      fee: e.fee ? String(e.fee) : "",
+      status: "",
     })),
     maintenance: c.maintenance.map((m) => ({
       id: m.id,
-      table: String(m.table),
+      tables: m.tables.length ? formatNumList(m.tables) : "all",
       date: m.dateISO ? formatDate(m.dateISO) : "",
+      start: m.startMin != null ? formatTime(m.startMin) : "",
+      end: m.endMin != null ? formatTime(m.endMin) : "",
       note: m.note,
     })),
   };

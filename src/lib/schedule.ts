@@ -6,14 +6,15 @@
  */
 
 import type { Booking, Config, DateISO } from "@/types";
-import { eventOn } from "./occupancy";
+import { closureOn, closureRange, eventOn } from "./occupancy";
 import { addDaysISO, weekdayOf } from "./date";
 import { businessNow, dayWindow } from "./hours";
 import { clockLabel } from "./time";
 import { isoLabel } from "./events";
 import { tablesLabel } from "./grid";
 
-export type TableNowState = "playing" | "event" | "free" | "closed";
+/** `closed` = the club is closed; `blocked` = this table is closed (Maintenance tab). */
+export type TableNowState = "playing" | "event" | "free" | "closed" | "blocked";
 
 export interface TableNow {
   table: number;
@@ -26,7 +27,7 @@ export interface TableNow {
 
 export interface UpcomingItem {
   key: string;
-  kind: "booking" | "event";
+  kind: "booking" | "event" | "closure";
   /** "Today" / "Tomorrow" / "Sat 6 Dec". */
   day: string;
   time: string;
@@ -44,7 +45,7 @@ export interface LiveBoard {
 }
 
 interface Slot {
-  kind: "booking" | "event";
+  kind: "booking" | "event" | "closure";
   dateISO: DateISO;
   startMin: number;
   endMin: number;
@@ -90,6 +91,25 @@ function slotsOn(config: Config, bookings: Booking[], dateISO: DateISO): Slot[] 
       key: `${e.id}-${dateISO}`,
     });
   }
+  // Manual closures (Maintenance tab): a time range, or the whole opening window.
+  for (const m of config.maintenance) {
+    const tables = config.tableList.map((t) => t.number).filter((t) => closureOn(m, t, dateISO));
+    if (!tables.length) continue;
+    const whole = m.startMin == null || m.endMin == null;
+    const r = closureRange(m);
+    const startMin = whole ? (window?.openMin ?? 0) : r.startMin;
+    const endMin = whole ? (window?.closeMin ?? 1440) : r.endMin;
+    if (window && (endMin <= window.openMin || startMin >= window.closeMin)) continue;
+    out.push({
+      kind: "closure",
+      dateISO,
+      startMin,
+      endMin,
+      tables,
+      label: m.note || "Closed",
+      key: `${m.id}-${dateISO}`,
+    });
+  }
   return out.sort((a, b) => a.startMin - b.startMin);
 }
 
@@ -113,10 +133,18 @@ export function buildLiveBoard(args: {
   const tables: TableNow[] = config.tableList.map((t) => {
     const base = { table: t.number, name: t.name, size: t.size };
     if (!open || !window) return { ...base, state: "closed", detail: "Closed now" };
-    const current = today.find(
-      (s) => s.tables.includes(t.number) && s.startMin <= now.minutes && now.minutes < s.endMin,
-    );
+    // A closure wins over anything else on the table.
+    const current =
+      today.find((s) => s.kind === "closure" && s.tables.includes(t.number) && s.startMin <= now.minutes && now.minutes < s.endMin) ??
+      today.find((s) => s.tables.includes(t.number) && s.startMin <= now.minutes && now.minutes < s.endMin);
     if (current) {
+      if (current.kind === "closure") {
+        return {
+          ...base,
+          state: "blocked",
+          detail: current.endMin >= window.closeMin ? "Closed today" : `Closed until ${clockLabel(current.endMin)}`,
+        };
+      }
       return current.kind === "event"
         ? { ...base, state: "event", detail: `${current.label} until ${clockLabel(current.endMin)}` }
         : { ...base, state: "playing", detail: `Booked until ${clockLabel(current.endMin)}` };

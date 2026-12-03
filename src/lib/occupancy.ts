@@ -7,7 +7,7 @@
  * single 30-min slot is just the interval `[slotMin, slotMin + 30)`.
  */
 
-import type { ArenaEvent, Booking, Config, DateISO, Weekday } from "@/types";
+import type { ArenaEvent, Booking, Config, DateISO, Maintenance, Weekday } from "@/types";
 
 /** Do two half-open intervals `[aStart, aEnd)` and `[bStart, bEnd)` overlap? */
 function overlaps(
@@ -25,9 +25,45 @@ function overlaps(
  */
 export function eventOn(e: ArenaEvent, dateISO: DateISO, dow: Weekday): boolean {
   if (!e.tables || !e.tables.length) return false;
+  return eventOccursOn(e, dateISO, dow);
+}
+
+/**
+ * Is the event scheduled on this date (whether or not it holds tables)? Used for
+ * registration days — e.g. the Ranking League runs Sat & Sun even before its
+ * tables are set.
+ */
+export function eventOccursOn(e: ArenaEvent, dateISO: DateISO, dow: Weekday): boolean {
   if (e.dateISO) return e.dateISO === dateISO;
   if (e.days && e.days.length) return e.days.includes(dow);
   return false;
+}
+
+/** A closure's interval on a date: its own range, or the whole day. */
+export function closureRange(m: Maintenance): { startMin: number; endMin: number } {
+  if (m.startMin == null || m.endMin == null) return { startMin: 0, endMin: 3 * 1440 };
+  return { startMin: m.startMin, endMin: m.endMin };
+}
+
+/** Does closure `m` apply to `table` on `dateISO`? (Ignores its time range.) */
+export function closureOn(m: Maintenance, table: number, dateISO: DateISO): boolean {
+  return (!m.dateISO || m.dateISO === dateISO) && (!m.tables.length || m.tables.includes(table));
+}
+
+/** The closure covering `table` over `[startMin, endMin)` on a date, if any. */
+export function closureAt(
+  config: Config,
+  table: number,
+  dateISO: DateISO,
+  startMin: number,
+  endMin: number,
+): Maintenance | null {
+  for (const m of config.maintenance) {
+    if (!closureOn(m, table, dateISO)) continue;
+    const r = closureRange(m);
+    if (overlaps(startMin, endMin, r.startMin, r.endMin)) return m;
+  }
+  return null;
 }
 
 /** Inputs for an availability check over a table + time interval on a date. */
@@ -50,8 +86,10 @@ export type Unavailability = "event" | "maintenance" | "booking" | null;
 
 /**
  * Reason a table is unavailable over `[startMin, endMin)` on the given date, or
- * `null` if free. A table is blocked when an event holds it, a maintenance block
- * covers it, or a confirmed booking overlaps it (in that precedence).
+ * `null` if free. A table is blocked when an event holds it, a closure (the
+ * Maintenance tab — whole day or a time range) overlaps it, or a confirmed
+ * booking overlaps it (in that precedence). All checks are exact interval
+ * overlaps, so bookings may start at any minute.
  */
 export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
   const { config, bookings, table, dateISO, dow, startMin, endMin } = q;
@@ -66,11 +104,7 @@ export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
     }
   }
 
-  for (const m of config.maintenance) {
-    if (m.table === table && (m.dateISO === dateISO || !m.dateISO)) {
-      return "maintenance";
-    }
-  }
+  if (closureAt(config, table, dateISO, startMin, endMin)) return "maintenance";
 
   for (const b of bookings) {
     if (

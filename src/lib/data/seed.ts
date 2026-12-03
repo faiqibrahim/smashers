@@ -14,6 +14,7 @@ export const SEED_USER: User = {
   firstName: "Ali",
   lastName: "Khan",
   phone: "03001234567",
+  email: "ali@example.com",
   password: "smash",
 };
 

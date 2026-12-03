@@ -17,6 +17,7 @@ import type {
 import { mergeConfig } from "@/lib/config";
 import { todayISO } from "@/lib/date";
 import { buildSeed } from "./seed";
+import { eventOccurrences, registrationTotal } from "@/lib/events";
 import { defaultStorage } from "./memoryStorage";
 import {
   STORAGE_KEYS as K,
@@ -24,6 +25,7 @@ import {
   type NewBooking,
   type NewRegistration,
   type NewUser,
+  type ResetRequestResult,
   type SmashersRepository,
   type StorageLike,
 } from "./types";
@@ -100,15 +102,14 @@ export function createLocalAdapter(
       return readBookings();
     },
     async createBooking(input: NewBooking): Promise<Booking> {
-      // Same rule as the API: a guest can't book with a phone that has an account.
+      // Same rule as the API: every booking needs a logged-in account (or staff).
       const session = read<Session | null>(K.session, null);
       const staff = read<boolean>(K.staffAuth, false);
-      const owner = readUsers().find((u) => u.phone === input.phone);
-      if (!staff && owner?.password != null && session?.phone !== input.phone) {
-        throw new Error("This number already has an account — please log in to book.");
-      }
+      if (!staff && !session) throw new Error("Please log in or create an account to book.");
+      const owner = session && !staff ? session : null;
       const booking: Booking = {
         ...input,
+        ...(owner ? { phone: owner.phone, firstName: owner.firstName, lastName: owner.lastName } : {}),
         id: input.id ?? `b${now().getTime()}-${randomSuffix()}`,
         createdAt: input.createdAt ?? todayISO(now()),
       };
@@ -152,8 +153,18 @@ export function createLocalAdapter(
       return readRegs();
     },
     async createRegistration(input: NewRegistration): Promise<Registration> {
+      if (!read<Session | null>(K.session, null) && !read<boolean>(K.staffAuth, false)) {
+        throw new Error("Log in to register for events");
+      }
+      // Bill like the API: fee × chosen days (only real upcoming event days).
+      const event = mergeConfig(read<unknown>(K.config, null)).events.find((e) => e.id === input.eventName);
+      const offered = event ? eventOccurrences(event, todayISO(now())) : [];
+      const dates = [...new Set(input.dates ?? [])].filter((d) => offered.includes(d)).sort();
+      if (!dates.length) throw new Error("Choose at least one day.");
       const reg: Registration = {
         ...input,
+        dates,
+        total: event ? registrationTotal(event, dates.length) : 0,
         id: `r${now().getTime()}-${randomSuffix()}`,
         createdAt: todayISO(now()),
         status: input.status ?? "confirmed",
@@ -204,6 +215,7 @@ export function createLocalAdapter(
         firstName: input.firstName,
         lastName: input.lastName,
         phone: input.phone,
+        email: input.email,
         password: input.password,
       };
       if (existing) {
@@ -222,6 +234,40 @@ export function createLocalAdapter(
       write(K.session, session);
       return { ok: true, session };
     },
+    // Demo mode has no WhatsApp: the code is returned so the UI can show it.
+    async requestPasswordReset(phone: string): Promise<ResetRequestResult> {
+      const message = "If this number has an account, we've sent a 6-digit code to it on WhatsApp.";
+      const user = readUsers().find((u) => u.phone === phone && u.password != null);
+      if (!user) return { ok: true, message };
+      const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+      const resets = read<Record<string, { code: string; exp: number; attempts: number }>>(K.resets, {});
+      resets[phone] = { code, exp: now().getTime() + 10 * 60_000, attempts: 0 };
+      write(K.resets, resets);
+      return { ok: true, message, devCode: code };
+    },
+    async resetPassword(phone: string, code: string, password: string): Promise<AuthResult> {
+      const resets = read<Record<string, { code: string; exp: number; attempts: number }>>(K.resets, {});
+      const r = resets[phone];
+      const fail: AuthResult = { ok: false, session: null, error: "bad-code" };
+      if (!r || r.exp < now().getTime() || r.attempts >= 5) return fail;
+      if (r.code !== code.trim()) {
+        r.attempts += 1;
+        write(K.resets, resets);
+        return fail;
+      }
+      delete resets[phone];
+      write(K.resets, resets);
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === phone);
+      if (i < 0) return fail;
+      all[i] = { ...all[i], password };
+      write(K.users, all);
+      const u = all[i];
+      const session: Session = { role: "user", phone: u.phone, firstName: u.firstName, lastName: u.lastName };
+      write(K.session, session);
+      return { ok: true, session };
+    },
+
     async getSession(): Promise<Session | null> {
       const s = read<Session | null>(K.session, null);
       // The design wipes any non-customer session on load.

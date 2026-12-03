@@ -1,6 +1,6 @@
 import type { EventToday } from "@/lib/grid";
 
-/** Events scheduled on the selected day, or a "nothing booked" note. */
+/** Events and table closures on the selected day, or a "nothing booked" note. */
 export function EventsTodayStrip({
   sumDate,
   freeNote,
@@ -28,9 +28,9 @@ export function EventsTodayStrip({
             No events scheduled — all {tablesN} tables open all day.
           </div>
         ) : (
-          events.map((ev) => (
+          events.map((ev, i) => (
             <div
-              key={ev.name}
+              key={`${ev.name}-${ev.range}-${i}`}
               className="flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
               style={{ borderLeft: `3px solid ${ev.color}` }}
             >

@@ -13,7 +13,7 @@ const WEEKDAY_HOURS = { openMin: 15 * 60, closeMin: 25 * 60 }; // 3 PM – 1 AM
 const WEEKEND_HOURS = { openMin: 15 * 60, closeMin: 28 * 60 }; // 3 PM – 4 AM
 
 export const DEFAULT_CONFIG: Config = {
-  arena: "Smashers",
+  arena: "Smashers Table Tennis Club",
   heroEyebrow: "WAPDA TOWN · LAHORE · OPEN FROM 3PM DAILY",
   heroSub:
     "Tournament-grade tables. Real-time booking. A weekend ranking league and coached group training — all under one roof in Wapda Town.",
@@ -31,7 +31,7 @@ export const DEFAULT_CONFIG: Config = {
       { id: "mix", label: "Singles & Doubles Mix", price: 1200 },
     ],
   },
-  // Mon–Thu 3 PM – 1 AM; Fri–Sun 3 PM – 4 AM. Last booking ends 30 min before close.
+  // Mon–Thu 3 PM – 1 AM; Fri–Sun 3 PM – 4 AM. The last booking may end at closing time.
   hours: ([1, 2, 3, 4, 5, 6, 0] as const).map((day) => ({
     day,
     dateISO: null,
@@ -39,11 +39,22 @@ export const DEFAULT_CONFIG: Config = {
     closed: false,
     note: "",
   })),
-  closingBuffer: 30,
-  contactPhone: "+92 300 000 0000",
-  contactEmail: "hello@smashers.pk",
-  address: "Block J3, Wapda Town\nLahore, Pakistan",
-  social: { ig: "#", fb: "#", wa: "#" },
+  closingBuffer: 0,
+  contactPhone: "+92 370 7350426",
+  contactEmail: "",
+  address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
+  mapsUrl: "https://maps.app.goo.gl/EuGtQ4aExVjQK5bd7?g_st=ac",
+  mapsEmbedQuery: "Smashers Table Tennis Club, 336-K2 Chashma Road, Wapda Town, Lahore",
+  // Owner-managed (Settings tab): unknown until the owner enters the real numbers.
+  googleRating: null,
+  googleReviews: null,
+  reviewsUrl: "",
+  social: {
+    ig: "https://www.instagram.com/smashers_tt",
+    fb: "https://www.facebook.com/share/1KAQNugALJ/",
+    yt: "https://youtube.com/@smashers_tt",
+    wa: "https://wa.me/923707350426",
+  },
   // Never ship a passcode in the client bundle; the staff gate is server-side only.
   staffPass: "",
   events: [
@@ -55,7 +66,8 @@ export const DEFAULT_CONFIG: Config = {
       month: "",
       color: "#ff5e1a",
       time: "SAT & SUN · FROM 3PM",
-      price: "Rs 800 / player",
+      price: "",
+      fee: 800,
       public: true,
       capacity: 0,
       // No tables held until the league's end time is set (add tables + end in the sheet).
@@ -73,7 +85,8 @@ export const DEFAULT_CONFIG: Config = {
       month: "",
       color: "#2f86d8",
       time: "SAT & SUN · 5–7PM",
-      price: "Rs 2,500 / player",
+      price: "",
+      fee: 2500,
       public: true,
       capacity: 0,
       tables: [1, 2],
@@ -132,7 +145,24 @@ export function mergeConfig(raw: unknown): Config {
   } as Config["social"];
 
   if (!Array.isArray(merged.events)) merged.events = clone(DEFAULT_CONFIG.events);
+  merged.events = merged.events.map((e) => ({ ...e, fee: typeof e.fee === "number" ? e.fee : 0 }));
   if (!Array.isArray(merged.maintenance)) merged.maintenance = [];
+  // Older saved closures had a single `table` and no time range.
+  merged.maintenance = merged.maintenance.map((m) => {
+    const legacy = m as typeof m & { table?: number };
+    return {
+      id: m.id,
+      tables: Array.isArray(m.tables) ? m.tables : legacy.table ? [legacy.table] : [],
+      dateISO: m.dateISO ?? null,
+      startMin: m.startMin ?? null,
+      endMin: m.endMin ?? null,
+      note: m.note ?? "",
+    };
+  });
+  for (const k of ["googleRating", "googleReviews"] as const) {
+    const v = merged[k];
+    if (typeof v !== "number" || !Number.isFinite(v)) merged[k] = null;
+  }
 
   // Drop fields from older saved configs (peak rules, membership, fixed hours).
   for (const k of ["openFrom", "openTo", "hoursWeekday", "hoursWeekend"]) delete merged[k];

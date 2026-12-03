@@ -1,16 +1,18 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ArenaEvent, Session } from "@/types";
-import { useRegistrations, useCreateRegistration } from "@/lib/hooks";
+import { useRegistrations } from "@/lib/hooks";
+import { useToday } from "@/lib/hooks/useToday";
 import { useToast } from "@/components/ui";
 import { buildEventsView } from "@/lib/events";
+import { RegisterModal } from "../modals/RegisterModal";
 import { EventCard } from "./EventCard";
 
 /**
- * `#events` — the live events catalog. Reads registrations for capacity/state
- * and registers the logged-in user via `useCreateRegistration` (linking by
- * `event.id`). A logged-out register attempt routes to the auth modal.
+ * `#events` — the live events catalog. Reads registrations for capacity/state;
+ * "Register" opens the by-day register modal (linking by `event.id`). A
+ * logged-out attempt routes to the auth modal, then continues after login.
  */
 export function EventsSection({
   events,
@@ -24,33 +26,28 @@ export function EventsSection({
   const { toast } = useToast();
   const { data: regsData } = useRegistrations();
   const registrations = useMemo(() => regsData ?? [], [regsData]);
-  const createReg = useCreateRegistration();
+  const today = useToday();
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Logged out: log in first, then reopen this event's register modal.
+  const [resumeId, setResumeId] = useState<string | null>(null);
+  if (resumeId && session) {
+    setResumeId(null);
+    setOpenId(resumeId);
+  }
 
   const cards = useMemo(
-    () => buildEventsView({ events, registrations, session }),
-    [events, registrations, session],
+    () => buildEventsView({ events, registrations, session, today }),
+    [events, registrations, session, today],
   );
 
-  const register = (eventId: string, title: string) => {
+  const register = (eventId: string) => {
     if (!session) {
+      setResumeId(eventId);
       onRequestLogin();
       toast("Log in to register for events", "warn");
       return;
     }
-    // Guard against a double-register if state is momentarily stale.
-    const already = registrations.some(
-      (r) => r.phone === session.phone && r.eventName === eventId && r.status !== "cancelled",
-    );
-    // A second click before the first mutation settles would also pass the
-    // `already` check (cache not refreshed yet), so drop it while pending.
-    if (already || createReg.isPending) return;
-    createReg.mutate(
-      { phone: session.phone, name: `${session.firstName} ${session.lastName}`, eventName: eventId },
-      {
-        onSuccess: () => toast(`Registered for ${title}!`, "success"),
-        onError: (e) => toast(e.message, "error"),
-      },
-    );
+    setOpenId(eventId);
   };
 
   return (
@@ -78,10 +75,18 @@ export function EventsSection({
           }`}
         >
           {cards.map((vm) => (
-            <EventCard key={vm.id} vm={vm} onRegister={() => register(vm.id, vm.title)} />
+            <EventCard key={vm.id} vm={vm} onRegister={() => register(vm.id)} />
           ))}
         </div>
       </div>
+      <RegisterModal
+        open={!!openId}
+        onClose={() => setOpenId(null)}
+        event={events.find((e) => e.id === openId) ?? null}
+        session={session}
+        registrations={registrations}
+        today={today}
+      />
     </section>
   );
 }

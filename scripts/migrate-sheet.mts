@@ -7,17 +7,24 @@
  *   node --env-file=.env.local scripts/migrate-sheet.mts --write    # apply
  *
  * What it does (each step is skipped when already done):
+ *  (2026-12-04 update: business info, accounts with email + password reset,
+ *  closures by time range, per-day event fees — see steps 2, 4b and 5.)
  *  1. Adds the **Hours** and **Tables** tabs with their default rows.
- *  2. Adds missing header columns (e.g. Bookings → `session`).
+ *  2. Adds missing header columns (Bookings `session`; Customers `email` +
+ *     reset columns; Registrations `dates`/`total`; Events `fee`/`status`;
+ *     Maintenance `tables`/`start`/`end` — the old `table` column is still read).
  *  3. **Rates**: replaces the old peak-rate rules (from/to columns) with the
  *     session types (Singles / Doubles / Mix).
  *  4. **Events**: replaces the old sample events with the defaults (Ranking
- *     League, Group Training). Skipped when the Events tab already holds only
- *     those ids.
+ *     League, Group Training) — only when none of the default ids is there yet
+ *     (events the owner added are never replaced).
+ *  4b. **Events `fee`**: Ranking League 800, Group Training 2500, where blank.
  *  5. **Settings**: drops keys the app no longer reads (openFrom, openTo,
  *     hoursWeekday, hoursWeekend, defaultRate, membership, coaching, tables),
- *     adds `closingBuffer`, and replaces the hero/footer text only where it is
- *     still the old sample copy. Contact details and social links are kept.
+ *     adds new keys (closingBuffer, mapsUrl, mapsEmbedQuery, yt, googleRating,
+ *     googleReviews, reviewsUrl), sets closingBuffer 30 → 0, and replaces text,
+ *     contact details and social links **only where blank or still the old
+ *     placeholder** (real values the owner typed are kept).
  *
  * The accounting tabs are never read or written. Do not run against production
  * without the owner's go-ahead (CLAUDE.md safety rules).
@@ -44,6 +51,25 @@ const OLD_COPY: Record<string, string> = {
     "Eight tournament-grade tables. Real-time booking. Leagues, coaching, and corporate nights — all under one roof in the heart of the city.",
   footerBlurb:
     "Lahore's home for serious table tennis. Eight pro tables, certified coaching, and a community that never stops rallying.",
+};
+/** Old placeholder values → replaced by the new defaults (business info). */
+const PLACEHOLDERS: Record<string, string[]> = {
+  arena: ["Smashers"],
+  contactPhone: ["+92 300 000 0000"],
+  contactEmail: ["hello@smashers.pk"],
+  address: ["Block J3, Wapda Town\nLahore, Pakistan"],
+  ig: ["#"],
+  fb: ["#"],
+  yt: ["#"],
+  wa: ["#"],
+  closingBuffer: ["30"],
+};
+const norm = (v: string) => v.replace(/\s+/g, " ").trim();
+const EVENT_FEES: Record<string, number> = { "ranking-league": 800, "group-training": 2500 };
+/** The previous default price text — blanked so the card shows the fee ("Rs 2,500 / day"). */
+const OLD_EVENT_PRICE: Record<string, string> = {
+  "ranking-league": "Rs 800 / player",
+  "group-training": "Rs 2,500 / player",
 };
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
@@ -183,13 +209,50 @@ async function main() {
     const idCol = (events[0] ?? []).indexOf("id");
     const ids = events.slice(1).map((r) => r[idCol] ?? "").filter(Boolean);
     const want = TABS.Events.slice(1).map((r) => String(r[0]));
-    if (ids.length !== want.length || ids.some((id) => !want.includes(id))) {
+    if (!ids.some((id) => want.includes(id))) {
       const titleCol = (events[0] ?? []).indexOf("title");
       plan.push(
         `~ Events: replace [${events.slice(1).map((r) => r[titleCol]).join(", ")}] with [` +
           TABS.Events.slice(1).map((r) => r[1]).join(", ") + "]",
       );
       steps.push(() => writeTab("Events", TABS.Events));
+    } else {
+      // 4b. Per-day fees for the known events, where blank.
+      const head = events[0] ?? [];
+      const feeCol = head.indexOf("fee");
+      const priceCol = head.indexOf("price");
+      const todo = events
+        .map((r, i) => ({ i, id: r[idCol] ?? "", fee: feeCol >= 0 ? (r[feeCol] ?? "").trim() : "" }))
+        .filter((x) => x.i > 0 && EVENT_FEES[x.id] != null && !x.fee);
+      const oldPrice = events
+        .map((r, i) => ({ i, id: r[idCol] ?? "", price: priceCol >= 0 ? (r[priceCol] ?? "").trim() : "" }))
+        .filter((x) => x.i > 0 && x.price && OLD_EVENT_PRICE[x.id] === x.price);
+      if (oldPrice.length) {
+        plan.push(`~ Events: clear old price text (${oldPrice.map((x) => `${x.id} "${x.price}"`).join(", ")}) → shown from fee`);
+        steps.push(async () => {
+          for (const x of oldPrice) {
+            await api(`/values/${range("Events", `${colName(priceCol)}${x.i + 1}`)}?valueInputOption=RAW`, {
+              method: "PUT",
+              body: JSON.stringify({ values: [[""]] }),
+            });
+          }
+        });
+      }
+      if (todo.length) {
+        plan.push(`~ Events: set fee ${todo.map((x) => `${x.id}=${EVENT_FEES[x.id]}`).join(", ")}`);
+        steps.push(async () => {
+          // Re-read: step 2 may just have added the fee column.
+          const now = await readTab("Events");
+          const col = (now[0] ?? []).indexOf("fee");
+          if (col < 0) throw new Error("Events has no fee column");
+          for (const x of todo) {
+            await api(`/values/${range("Events", `${colName(col)}${x.i + 1}`)}?valueInputOption=RAW`, {
+              method: "PUT",
+              body: JSON.stringify({ values: [[EVENT_FEES[x.id]]] }),
+            });
+          }
+        });
+      }
     }
   }
 
@@ -202,12 +265,17 @@ async function main() {
     for (const [key, def] of TABS.Settings.slice(1) as [string, Cell][]) {
       const have = current.get(key);
       const isOldCopy = have != null && OLD_COPY[key] != null && have.trim() === OLD_COPY[key];
+      const isPlaceholder = have != null && (PLACEHOLDERS[key] ?? []).some((p) => norm(p) === norm(have));
       if (have == null || have.trim() === "") {
         next.push([key, def]);
-        if (have == null) changes.push(`add ${key}=${def}`);
+        if (have == null) changes.push(`add ${key}=${JSON.stringify(def)}`);
+        else if (String(def) !== "") changes.push(`fill blank ${key}=${JSON.stringify(def)}`);
       } else if (isOldCopy) {
         next.push([key, def]);
         changes.push(`update ${key} (old sample text)`);
+      } else if (isPlaceholder) {
+        next.push([key, def]);
+        changes.push(`update ${key}: ${JSON.stringify(have)} → ${JSON.stringify(def)}`);
       } else {
         next.push([key, have]);
       }

@@ -95,3 +95,33 @@ describe("buildLiveBoard", () => {
     expect(late.tables[0]).toMatchObject({ state: "playing", detail: "Booked until 2:00 AM" });
   });
 });
+
+describe("buildLiveBoard — closures", () => {
+  const cfg = structuredClone(DEFAULT_CONFIG);
+  cfg.maintenance = [{ id: "m1", tables: [1], dateISO: MON, startMin: 1080, endMin: 1200, note: "Re-netting" }];
+
+  it("shows a closed table with its reopening time and lists the closure", () => {
+    const board = buildLiveBoard({ config: cfg, bookings: [], clock: { dateISO: MON, minutes: 1110 } });
+    expect(board.tables[0]).toMatchObject({ state: "blocked", detail: "Closed until 8:00 PM" });
+    expect(board.tables[1].state).toBe("free");
+    const before = buildLiveBoard({ config: cfg, bookings: [], clock: { dateISO: MON, minutes: 960 } });
+    expect(before.tables[0]).toMatchObject({ state: "free", detail: "Free until 6:00 PM" });
+    expect(before.upcoming[0]).toMatchObject({ kind: "closure", time: "6:00 PM – 8:00 PM", label: "Re-netting", tables: "DC203" });
+  });
+
+  it("a whole-day closure of every table says Closed today", () => {
+    const c = structuredClone(DEFAULT_CONFIG);
+    c.maintenance = [{ id: "m2", tables: [], dateISO: MON, startMin: null, endMin: null, note: "" }];
+    const board = buildLiveBoard({ config: c, bookings: [], clock: { dateISO: MON, minutes: 1110 } });
+    expect(board.tables.map((t) => t.detail)).toEqual(["Closed today", "Closed today"]);
+  });
+
+  it("shows exact booking minutes", () => {
+    const board = buildLiveBoard({
+      config: DEFAULT_CONFIG,
+      bookings: [booking({ startMin: 1086, endMin: 1176 })],
+      clock: { dateISO: MON, minutes: 960 },
+    });
+    expect(board.upcoming[0].time).toBe("6:06 PM – 7:36 PM");
+  });
+});

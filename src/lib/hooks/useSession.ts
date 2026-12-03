@@ -59,3 +59,25 @@ export function useLogout() {
     },
   });
 }
+
+/** Forgot password, step 1: send a reset code by WhatsApp. */
+export function useRequestReset() {
+  return useMutation({
+    mutationFn: (phone: string) => getRepository().requestPasswordReset(phone),
+  });
+}
+
+/** Forgot password, step 2: code + new password → logged in. */
+export function useResetPassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ phone, code, password }: { phone: string; code: string; password: string }) =>
+      getRepository().resetPassword(phone, code, password),
+    onSuccess: (res) => {
+      if (res.ok) {
+        qc.setQueryData(queryKeys.session, res.session);
+        refetchPersonal(qc);
+      }
+    },
+  });
+}

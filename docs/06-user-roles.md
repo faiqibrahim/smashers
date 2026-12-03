@@ -21,7 +21,7 @@ role system — staff access is a single shared passcode.
 |---|:--:|:--:|:--:|
 | View marketing site (hero, rates, events, visit) | ✅ | ✅ | ✅ |
 | View live booking grid & prices | ✅ | ✅ | ✅ |
-| Create a booking | ✅¹ | ✅ | ✅ (walk-in, any customer) |
+| Create a booking | ❌¹ | ✅ | ✅ (walk-in, any customer) |
 | See **my** bookings (upcoming/past) | ❌ | ✅ | — |
 | Cancel **my own** upcoming booking | ❌ | ✅² | — |
 | Register for a public event | ❌³ | ✅ | — |
@@ -36,9 +36,12 @@ role system — staff access is a single shared passcode.
 | Edit site content (hero, footer, hours, contact, social) | ❌ | ❌ | ✅ |
 | Change the staff passcode | ❌ | ❌ | ✅ |
 
-¹ **Guest booking:** a guest can complete a booking by entering name + phone in
-the booking modal. If they also supply a password an account is created and they
-are logged in. If the phone already has an account, they're told to log in first.
+¹ **Accounts are mandatory (2026-12-04):** a logged-out visitor can build a
+booking on the grid, but confirming opens log in / sign up (name, phone,
+**email**, password); the selection is kept and the confirm step reopens after
+login. The API refuses non-staff bookings without a customer session (401
+`login-required`). Forgotten passwords are reset with a 6-digit WhatsApp code
+(docs/13-sheets-schema.md).
 
 ² **Customer cancel rule:** only bookings with `status !== 'cancelled'` **and**
 `dateISO >= today` can be cancelled by the customer.

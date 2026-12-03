@@ -85,11 +85,17 @@ holds tables AND (`dateISO` matches, OR — when no `dateISO` — `dow` is in `d
 Note `day`/`month`/`time`/`price` are **display-only**; real scheduling uses
 `dateISO`/`days` + `startMin`/`endMin` + `tables`.
 
-### Maintenance block (`config.maintenance[]`)
+### Maintenance block / table closure (`config.maintenance[]`)
 ```js
-{ id: 'm1', table: 3, dateISO: '2026-07-01' | null, note: 'Net replacement' }
-// dateISO null = the table is blocked EVERY day
+{ id: 'm1', tables: [1] /* [] = all tables */, dateISO: '2026-07-01' | null,
+  startMin: 1080 | null, endMin: 1200 | null, note: 'Net replacement' }
+// dateISO null = every day; startMin/endMin null = the whole day.
+// A closure blocks a table when its time range overlaps the requested interval.
 ```
+(Design had `table: 3` and whole-day blocks only; the sheet's old `table`
+column is still read. Events also carry `fee` — Rs per participant per day —
+and registrations carry `dates` + `total`. Bookings may start at any minute;
+lengths are whole 30-minute steps.)
 
 ### Booking (`smashers_bookings[]`)
 ```js

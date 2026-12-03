@@ -6,10 +6,17 @@
  */
 
 import type { Booking, Config, Registration, Session, User } from "@/types";
-import type { AuthResult, NewBooking, NewRegistration, NewUser } from "@/lib/data/types";
+import type {
+  AuthResult,
+  NewBooking,
+  NewRegistration,
+  NewUser,
+  ResetRequestResult,
+} from "@/lib/data/types";
+import { eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
-import { isTableAvailable } from "@/lib/occupancy";
+import { unavailabilityReason } from "@/lib/occupancy";
 import { SLOT_MINUTES } from "@/lib/time";
 import { addDaysISO, todayISO, weekdayOf } from "@/lib/date";
 import {
@@ -27,6 +34,48 @@ import {
 } from "./codec";
 import { TABS, type TableStore } from "./store";
 import { hashPassword, safeEqual, verifyPassword } from "./crypto";
+import type { WhatsAppSender } from "./whatsapp";
+
+/** Password-reset rules (forgot password by WhatsApp code). */
+export const RESET = {
+  codeTtlMs: 10 * 60_000,
+  maxAttempts: 5,
+  /** At most one code per phone per minute, and 5 per hour. */
+  minGapMs: 60_000,
+  perHour: 5,
+} as const;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** A plausible email address (light check — it's contact info, not a login). */
+export function isValidEmail(v: string): boolean {
+  return v.length <= 200 && EMAIL_RE.test(v);
+}
+
+/** A fresh customer record with every field present. */
+export function newCustomer(over: Partial<CustomerRecord> & { phone: string }): CustomerRecord {
+  return {
+    firstName: "",
+    lastName: "",
+    passwordHash: "",
+    walkIn: false,
+    createdAt: "",
+    source: "",
+    email: "",
+    resetHash: "",
+    resetExpires: "",
+    resetAttempts: 0,
+    resetSent: [],
+    ...over,
+  };
+}
+
+const clearReset = (c: CustomerRecord): CustomerRecord => ({
+  ...c,
+  resetHash: "",
+  resetExpires: "",
+  resetAttempts: 0,
+});
 
 /** Who is calling: an optional customer session and/or an unlocked staff gate. */
 export interface Caller {
@@ -54,6 +103,12 @@ export function arenaToday(now: Date): string {
 
 const isInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+function durationText(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}
 
 function newId(prefix: string, now: Date): string {
   return `${prefix}${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -90,9 +145,29 @@ export interface ServiceOptions {
   /** Staff passcode from env; when unset the staff gate can never unlock. */
   staffPasscode?: string;
   now?: () => Date;
+  /** Sends password-reset codes; absent = reset unavailable. */
+  whatsapp?: WhatsAppSender;
+  /** Meta template name for reset codes. */
+  resetTemplate?: string;
+  /** 6-digit code generator (tests inject a fixed one). */
+  makeCode?: () => string;
 }
 
-export function createService({ store, staffPasscode, now = () => new Date() }: ServiceOptions) {
+function randomCode(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+  return String(n).padStart(6, "0");
+}
+
+export function createService({
+  store,
+  staffPasscode,
+  now = () => new Date(),
+  whatsapp,
+  resetTemplate = "password_reset",
+  makeCode = randomCode,
+}: ServiceOptions) {
+  /** Rate-limit log for phones without an account (so answers look identical). */
+  const unknownResets = new Map<string, number[]>();
   // ── Readers ──
   async function getConfig(): Promise<Config> {
     // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
@@ -181,12 +256,11 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
     },
 
     async createBooking(caller: Caller, input: NewBooking): Promise<Booking> {
-      const isGuest = !caller.staff && !caller.customer;
-      const [cfg, bookingRows, customers] = await Promise.all([
-        getConfig(),
-        readBookings(),
-        isGuest ? readCustomers() : Promise.resolve([] as CustomerHit[]),
-      ]);
+      // Every online booking belongs to an account (staff may book for anyone).
+      if (!caller.staff && !caller.customer) {
+        throw new HttpError(401, "login-required", "Please log in or create an account to book.");
+      }
+      const [cfg, bookingRows] = await Promise.all([getConfig(), readBookings()]);
       const tables = Array.isArray(input.tables) ? [...new Set(input.tables)] : [];
       const { startMin, endMin } = input;
       const dateISO = str(input.dateISO, 10);
@@ -194,9 +268,10 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         throw bad("Choose at least one valid table.");
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) throw bad("Invalid date.");
+      // Any start minute (e.g. 6:06 PM); the length is whole 30-minute steps, at least 30 min.
       if (
-        !isInt(startMin) || !isInt(endMin) || endMin <= startMin ||
-        startMin % SLOT_MINUTES !== 0 || endMin % SLOT_MINUTES !== 0
+        !isInt(startMin) || !isInt(endMin) || endMin - startMin < SLOT_MINUTES ||
+        (endMin - startMin) % SLOT_MINUTES !== 0
       ) {
         throw bad("Invalid time range.");
       }
@@ -216,36 +291,34 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         throw bad("That date can't be booked online.");
       }
 
-      // Identity: customers book as themselves; guests can't use a member's phone.
+      // Identity: customers book as themselves; staff book for anyone.
       let phone: string, firstName: string, lastName: string;
-      let link: CustomerHit | null = null;
       if (caller.staff) {
         phone = normalizePhone(str(input.phone));
         firstName = str(input.firstName);
         lastName = str(input.lastName);
-      } else if (caller.customer) {
-        ({ phone, firstName, lastName } = caller.customer);
       } else {
-        phone = normalizePhone(str(input.phone));
-        firstName = str(input.firstName);
-        lastName = str(input.lastName);
-        if (!phone || !firstName || !lastName) throw bad("Please enter your name and phone number.");
-        const owner = await findCustomer(phone, customers);
-        if (owner?.value.passwordHash) {
-          throw new HttpError(409, "account-exists", "This number already has an account — please log in to book.");
-        }
-        // First booking from a known (imported) customer: attach the phone by exact name.
-        if (!owner) link = findByExactName(customers, firstName, lastName);
+        ({ phone, firstName, lastName } = caller.customer!);
       }
 
       // Re-check availability against fresh data right before writing.
       const bookings = bookingRows.map((x) => x.value);
       const dow = weekdayOf(dateISO);
-      const clash = tables.filter(
-        (table) => !isTableAvailable({ config: cfg, bookings, table, dateISO, dow, startMin, endMin }),
-      );
+      const reasons = tables.map((table) => ({
+        table,
+        reason: unavailabilityReason({ config: cfg, bookings, table, dateISO, dow, startMin, endMin }),
+      }));
+      const clash = reasons.filter((r) => r.reason !== null);
       if (clash.length) {
-        throw new HttpError(409, "slot-taken", `Sorry — table ${clash.join(", ")} was just taken. Please pick another slot.`);
+        const names = clash.map((r) => r.table).join(", ");
+        const closed = clash.every((r) => r.reason === "maintenance");
+        throw new HttpError(
+          409,
+          "slot-taken",
+          closed
+            ? `Sorry — table ${names} is closed at that time. Please pick another slot.`
+            : `Sorry — table ${names} was just taken. Please pick another slot.`,
+        );
       }
 
       const computed = computeTotal(cfg, session.id, tables, (endMin - startMin) / SLOT_MINUTES);
@@ -258,7 +331,7 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         dateISO,
         startMin,
         endMin,
-        durLabel: str(input.durLabel, 40),
+        durLabel: str(input.durLabel, 40) || durationText(endMin - startMin),
         session: session.id,
         total: caller.staff && isInt(input.total) ? input.total : computed,
         status: "confirmed",
@@ -270,9 +343,6 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         if (source) booking.source = source;
       }
       await store.append(TABS.bookings, bookingToRow(booking));
-      if (link) {
-        await store.update(TABS.customers, link.rowNumber, customerToRow({ ...link.value, phone }));
-      }
       return booking;
     },
 
@@ -317,15 +387,14 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
       const phone = normalizePhone(str(user.phone));
       if (!phone) throw bad("Phone is required.");
       const hit = await findCustomer(phone);
-      const record: CustomerRecord = {
+      const record: CustomerRecord = newCustomer({
+        ...hit?.value, // keeps the password hash: staff never set passwords
         phone,
         firstName: str(user.firstName),
         lastName: str(user.lastName),
-        passwordHash: hit?.value.passwordHash ?? "", // staff never set passwords
         walkIn: hit ? hit.value.walkIn : true,
         createdAt: hit?.value.createdAt || arenaToday(now()),
-        source: hit?.value.source ?? "",
-      };
+      });
       if (hit) await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
       else await store.append(TABS.customers, customerToRow(record));
       return { ...user, phone, password: null, walkIn: record.walkIn || !record.passwordHash };
@@ -353,19 +422,39 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
         ? `${caller.customer.firstName} ${caller.customer.lastName}`
         : str(input.name);
       const regs = (await readRegistrations()).map((x) => x.value);
-      const live = regs.filter((r) => r.eventName === event.id && r.status !== "cancelled");
-      const existing = live.find((r) => r.phone === phone);
-      if (existing) return existing; // idempotent: double-clicks don't double-register
-      if (event.capacity > 0 && live.length >= event.capacity) {
-        throw new HttpError(409, "full", "Sorry, this event is full.");
+
+      // Registration is per event day: only real upcoming days (today included).
+      const today = arenaToday(now());
+      const offered = eventOccurrences(event, today);
+      const asked = Array.isArray(input.dates)
+        ? [...new Set(input.dates.map((d) => str(d, 10)))].sort()
+        : [];
+      if (!asked.length) throw bad("Choose at least one day.");
+      if (asked.some((d) => !offered.includes(d))) {
+        throw bad("One of those days isn't available any more. Please choose again.");
+      }
+      const already = registeredDates(regs, event.id, phone, asked);
+      const dates = asked.filter((d) => !already.includes(d));
+      if (!dates.length) {
+        // Idempotent: a double-click doesn't double-register.
+        const mine = regs.find(
+          (r) => r.eventName === event.id && r.phone === phone && r.status !== "cancelled",
+        );
+        if (mine) return mine;
+      }
+      const full = dates.filter((d) => spotsLeft(event, regs, d) <= 0);
+      if (full.length) {
+        throw new HttpError(409, "full", `Sorry, ${full.length === dates.length ? "this event is" : "one of those days is"} full.`);
       }
       const reg: Registration = {
         id: newId("r", now()),
         phone,
         name,
         eventName: event.id,
-        createdAt: arenaToday(now()),
+        createdAt: today,
         status: "confirmed",
+        dates,
+        total: registrationTotal(event, dates.length), // never the client's number
       };
       await store.append(TABS.registrations, registrationToRow(reg));
       return reg;
@@ -401,7 +490,9 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
       const firstName = str(input.firstName);
       const lastName = str(input.lastName);
       const password = typeof input.password === "string" ? input.password : "";
-      if (!phone || !firstName || !lastName || !password) throw bad("All fields are required.");
+      const email = str(input.email).toLowerCase();
+      if (!phone || !firstName || !lastName || !password || !email) throw bad("All fields are required.");
+      if (!isValidEmail(email)) throw bad("Please enter a valid email address.");
       if (password.length > 200) throw bad("Password too long.");
       const customers = await readCustomers();
       const byPhone = await findCustomer(phone, customers);
@@ -409,17 +500,102 @@ export function createService({ store, staffPasscode, now = () => new Date() }: 
       if (byPhone?.value.passwordHash) return { ok: false, session: null, error: "exists" };
       // No record for this phone → claim an imported customer with the exact same name.
       const hit = byPhone ?? findByExactName(customers, firstName, lastName);
-      const record: CustomerRecord = {
+      const record: CustomerRecord = newCustomer({
+        ...hit?.value,
         phone,
         firstName,
         lastName,
+        email,
         passwordHash: await hashPassword(password),
         walkIn: false,
         createdAt: hit?.value.createdAt || arenaToday(now()),
-        source: hit?.value.source ?? "",
-      };
+      });
       if (hit) await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
       else await store.append(TABS.customers, customerToRow(record));
+      return { ok: true, session: toSession(record) };
+    },
+
+    // ── Forgot password (6-digit code by WhatsApp) ──
+    /**
+     * Send a reset code to an account's WhatsApp. The answer is the same whether
+     * or not the phone has an account (no enumeration); only the rate limit and
+     * "WhatsApp not set up" can fail it.
+     */
+    async requestPasswordReset(phoneRaw: string): Promise<ResetRequestResult> {
+      const generic: ResetRequestResult = {
+        ok: true,
+        message: "If this number has an account, we've sent a 6-digit code to it on WhatsApp.",
+      };
+      const phone = normalizePhone(str(phoneRaw));
+      if (!/^03\d{9}$/.test(phone)) throw bad("Please enter your mobile number, e.g. 0300 1234567.");
+      if (!whatsapp?.available) {
+        const cfg = await getConfig().catch(() => null);
+        const contact = cfg?.contactPhone || "+92 370 7350426";
+        throw new HttpError(
+          503,
+          "reset-unavailable",
+          `Password reset by WhatsApp isn't available yet — please contact us on WhatsApp at ${contact}.`,
+        );
+      }
+      const t = now().getTime();
+      const limited = (sent: number[]) => {
+        const recent = sent.filter((x) => t - x < 3_600_000);
+        if (recent.some((x) => t - x < RESET.minGapMs)) {
+          throw new HttpError(429, "rate-limited", "Please wait a minute before asking for another code.");
+        }
+        if (recent.length >= RESET.perHour) {
+          throw new HttpError(429, "rate-limited", "Too many codes requested. Please try again in an hour.");
+        }
+        return [...recent, t];
+      };
+
+      const hit = await findCustomer(phone);
+      if (!hit?.value.passwordHash) {
+        unknownResets.set(phone, limited(unknownResets.get(phone) ?? []));
+        return generic;
+      }
+      const sent = limited(hit.value.resetSent);
+      const code = makeCode();
+      const record: CustomerRecord = {
+        ...hit.value,
+        resetHash: await hashPassword(code),
+        resetExpires: new Date(t + RESET.codeTtlMs).toISOString(),
+        resetAttempts: 0,
+        resetSent: sent,
+      };
+      await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
+      await whatsapp.send({
+        to: phone,
+        text: `${code} is your Smashers password reset code. It expires in 10 minutes. Don't share it with anyone.`,
+        template: { name: resetTemplate, params: [code], copyCode: code },
+      });
+      return generic;
+    },
+
+    /** Check a reset code and set a new password; logs the customer in. */
+    async resetPassword(phoneRaw: string, codeRaw: string, password: unknown): Promise<AuthResult> {
+      const phone = normalizePhone(str(phoneRaw));
+      const code = str(codeRaw, 12).replace(/\s/g, "");
+      const pw = typeof password === "string" ? password : "";
+      if (!pw) throw bad("Please choose a new password.");
+      if (pw.length > 200) throw bad("Password too long.");
+      const fail: AuthResult = { ok: false, session: null, error: "bad-code" };
+      const hit = await findCustomer(phone);
+      if (!hit?.value.passwordHash || !hit.value.resetHash) return fail;
+      const c = hit.value;
+      const expired = !c.resetExpires || Date.parse(c.resetExpires) <= now().getTime();
+      if (expired || c.resetAttempts >= RESET.maxAttempts) {
+        await store.update(TABS.customers, hit.rowNumber, customerToRow(clearReset(c)));
+        return fail;
+      }
+      if (!/^\d{6}$/.test(code) || !(await verifyPassword(code, c.resetHash))) {
+        const attempts = c.resetAttempts + 1;
+        const next = attempts >= RESET.maxAttempts ? clearReset(c) : { ...c, resetAttempts: attempts };
+        await store.update(TABS.customers, hit.rowNumber, customerToRow(next));
+        return fail;
+      }
+      const record = clearReset({ ...c, passwordHash: await hashPassword(pw) });
+      await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
       return { ok: true, session: toSession(record) };
     },
 

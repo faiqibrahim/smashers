@@ -1,10 +1,14 @@
 import type { BookingView, CellState, GridCell, TableHead } from "@/lib/grid";
 
+/** Closed tables (Maintenance tab): hatched, so they read differently from bookings. */
+const CLOSED_BG = "repeating-linear-gradient(45deg,var(--cell-maintenance) 0 4px,#24242a 4px 8px)";
+
 const LEGEND: { label: string; swatch: string }[] = [
   { label: "In slot", swatch: "rgba(255,94,26,.3)" },
   { label: "Picked", swatch: "#ff5e1a" },
   { label: "Booked", swatch: "#26262d" },
   { label: "Event", swatch: "#2f86d8" },
+  { label: "Closed", swatch: CLOSED_BG },
 ];
 
 /** Background for a grid cell by state (event cells carry their own color). */
@@ -13,7 +17,7 @@ function cellBg(state: CellState, color?: string): string {
     case "event":
       return (color ?? "#2f86d8") + "cc";
     case "maintenance":
-      return "var(--cell-maintenance)";
+      return CLOSED_BG;
     case "booked":
       return "var(--cell-booked)";
     case "picked":
@@ -50,7 +54,7 @@ export function BookingGrid({
         <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
           Tap a slot to start · tap tables to add
         </div>
-        <div className="flex gap-3 font-mono text-[10px] tracking-[0.06em] text-[#9d9da6]">
+        <div className="flex flex-wrap gap-3 font-mono text-[10px] tracking-[0.06em] text-[#9d9da6]">
           {LEGEND.map((l) => (
             <span key={l.label} className="flex items-center gap-1.5">
               <span className="h-[9px] w-[9px] rounded-[3px]" style={{ background: l.swatch }} />

@@ -10,7 +10,8 @@
  */
 
 import type { ArenaEvent, Booking, Registration, Session, SessionType, TableInfo } from "@/types";
-import { fromISODate } from "./date";
+import { addDaysISO, fromISODate, weekdayOf } from "./date";
+import { eventOccursOn } from "./occupancy";
 import { money } from "./format";
 import { clockLabel } from "./time";
 import { tableName } from "./grid";
@@ -54,6 +55,112 @@ export function eventBadge(e: ArenaEvent): { day: string; month: string } {
   };
 }
 
+// ── Registration by day ──
+
+/** How far ahead customers can register, and how many event days are offered. */
+export const REG_LOOKAHEAD_DAYS = 14;
+export const REG_MAX_DATES = 4;
+/** A dated one-off can be registered for this far ahead. */
+export const REG_ONE_OFF_DAYS = 60;
+
+/**
+ * The event's upcoming days customers can register for: from `today` (inclusive)
+ * over the next {@link REG_LOOKAHEAD_DAYS} days, at most {@link REG_MAX_DATES}.
+ * A dated one-off yields just its date (if not past and within
+ * {@link REG_ONE_OFF_DAYS}).
+ */
+export function eventOccurrences(
+  e: ArenaEvent,
+  today: string,
+  lookahead = REG_LOOKAHEAD_DAYS,
+  max = REG_MAX_DATES,
+): string[] {
+  if (e.dateISO) {
+    return e.dateISO >= today && e.dateISO <= addDaysISO(today, REG_ONE_OFF_DAYS) ? [e.dateISO] : [];
+  }
+  const out: string[] = [];
+  for (let i = 0; i < lookahead && out.length < max; i++) {
+    const d = addDaysISO(today, i);
+    if (eventOccursOn(e, d, weekdayOf(d))) out.push(d);
+  }
+  return out;
+}
+
+/** Rs due for registering for `days` event days (fee per participant per day). */
+export function registrationTotal(e: ArenaEvent, days: number): number {
+  return Math.max(0, e.fee || 0) * Math.max(0, days);
+}
+
+/** The card's price label: the sheet's `price` text, else derived from `fee`. */
+export function eventPriceLabel(e: ArenaEvent): string {
+  if (e.price) return e.price;
+  return e.fee > 0 ? `${money(e.fee)} / day` : "";
+}
+
+/** Live (not cancelled) registrations for an event. */
+function liveRegs(registrations: Registration[], eventId: string): Registration[] {
+  return registrations.filter((r) => r.eventName === eventId && r.status !== "cancelled");
+}
+
+/** Does a registration cover `date`? Older undated registrations count for every day. */
+export function regCovers(r: Registration, date: string): boolean {
+  return !r.dates || r.dates.length === 0 || r.dates.includes(date);
+}
+
+/** Dates this phone is already registered for (undated legacy registrations cover all). */
+export function registeredDates(
+  registrations: Registration[],
+  eventId: string,
+  phone: string,
+  dates: string[],
+): string[] {
+  const mine = liveRegs(registrations, eventId).filter((r) => r.phone === phone);
+  return dates.filter((d) => mine.some((r) => regCovers(r, d)));
+}
+
+/** Places left on `date` (`Infinity` when the event has no cap). */
+export function spotsLeft(e: ArenaEvent, registrations: Registration[], date: string): number {
+  if (!e.capacity) return Infinity;
+  const taken = liveRegs(registrations, e.id).filter((r) => regCovers(r, date)).length;
+  return Math.max(0, e.capacity - taken);
+}
+
+export interface RegDayOption {
+  dateISO: string;
+  /** "Sat 6 Dec" */
+  label: string;
+  /** Already registered for this day. */
+  registered: boolean;
+  /** Full (capacity reached). */
+  full: boolean;
+  /** "3 spots left" / "Full" / "" */
+  note: string;
+}
+
+/** The checkbox list for the register modal. */
+export function regDayOptions(args: {
+  event: ArenaEvent;
+  registrations: Registration[];
+  phone: string | null;
+  today: string;
+}): RegDayOption[] {
+  const { event, registrations, phone, today } = args;
+  const dates = eventOccurrences(event, today);
+  const mine = phone ? registeredDates(registrations, event.id, phone, dates) : [];
+  return dates.map((d) => {
+    const left = spotsLeft(event, registrations, d);
+    const registered = mine.includes(d);
+    const full = !registered && left <= 0;
+    return {
+      dateISO: d,
+      label: isoLabel(d),
+      registered,
+      full,
+      note: registered ? "Registered" : full ? "Full" : Number.isFinite(left) ? `${left} left` : "",
+    };
+  });
+}
+
 // ── Events catalog ──
 
 export type RegState = "register" | "registered" | "soldout" | "teams";
@@ -89,8 +196,10 @@ export function buildEventsView(args: {
   events: ArenaEvent[];
   registrations: Registration[];
   session: Session | null;
+  /** Arena today; when known, capacity + "registered" are judged per event day. */
+  today?: string | null;
 }): EventCardVM[] {
-  const { events, registrations, session } = args;
+  const { events, registrations, session, today } = args;
   const phone = session?.phone ?? null;
 
   const counts = new Map<string, number>();
@@ -101,14 +210,25 @@ export function buildEventsView(args: {
 
   return events.map((e) => {
     const pub = e.public !== false;
-    const registered =
-      !!phone &&
-      registrations.some(
-        (r) => r.phone === phone && r.eventName === e.id && r.status !== "cancelled",
-      );
     const cap = e.capacity || 0;
-    const joined = counts.get(e.id) ?? 0;
-    const full = cap > 0 && joined >= cap && !registered;
+    let registered: boolean;
+    let full: boolean;
+    let joined = counts.get(e.id) ?? 0;
+    const days = today ? eventOccurrences(e, today) : [];
+    if (today && days.length) {
+      // Per day: "registered" once every offered day is booked; "full" when no day has room.
+      const opts = regDayOptions({ event: e, registrations, phone, today });
+      registered = opts.every((o) => o.registered);
+      full = !registered && opts.every((o) => o.registered || o.full);
+      joined = cap > 0 ? cap - Math.max(...days.map((d) => spotsLeft(e, registrations, d))) : joined;
+    } else {
+      registered =
+        !!phone &&
+        registrations.some(
+          (r) => r.phone === phone && r.eventName === e.id && r.status !== "cancelled",
+        );
+      full = cap > 0 && joined >= cap && !registered;
+    }
 
     const state: RegState = !pub
       ? "teams"
@@ -126,7 +246,7 @@ export function buildEventsView(args: {
       title: e.title,
       desc: e.desc,
       time: e.time,
-      price: e.price,
+      price: eventPriceLabel(e),
       color: e.color,
       tag: pub ? "OPEN TO ALL" : "INVITE ONLY",
       tagPublic: pub,
@@ -164,6 +284,10 @@ export interface AccountBookingRow {
 export interface AccountRegRow {
   id: string;
   name: string;
+  /** "Sat 6 Dec · Sun 7 Dec" (blank for older undated registrations). */
+  dates: string;
+  /** "Rs 5,000" (blank when unknown). */
+  total: string;
 }
 
 export interface AccountView {
@@ -231,7 +355,12 @@ export function buildAccountView(args: {
   const titleOf = (id: string) => events.find((e) => e.id === id)?.title ?? id;
   const regs = registrations
     .filter((r) => r.phone === session.phone && r.status !== "cancelled")
-    .map((r) => ({ id: r.id, name: titleOf(r.eventName) }));
+    .map((r) => ({
+      id: r.id,
+      name: titleOf(r.eventName),
+      dates: (r.dates ?? []).map(isoLabel).join(" · "),
+      total: r.total != null && r.dates?.length ? money(r.total) : "",
+    }));
 
   return { upcoming, past, regs };
 }

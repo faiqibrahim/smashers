@@ -12,6 +12,10 @@ import {
   formatTime,
   formatDate,
   hoursFromRow,
+  maintenanceFromRow,
+  registrationFromRow,
+  registrationToRow,
+  customerFromRow,
 } from "@/server/codec";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import type { Booking } from "@/types";
@@ -194,5 +198,92 @@ describe("hours rows", () => {
     expect(hoursFromRow({ day: "", open: "3 PM", close: "1 AM" })).toBeNull();
     expect(hoursFromRow({ day: "Fri,Sat", open: "3 PM", close: "1 AM" })).toBeNull();
     expect(hoursFromRow({ day: "Fri", open: "soon", close: "1 AM" })).toBeNull();
+  });
+});
+
+describe("Maintenance (closures) rows", () => {
+  it("reads tables / date / time range, with blanks meaning all / every day / whole day", () => {
+    expect(maintenanceFromRow({ id: "m1", tables: "1", date: "20 Dec 2026", start: "6:00 PM", end: "8 PM", note: "Net" }))
+      .toEqual({ id: "m1", tables: [1], dateISO: "2026-12-20", startMin: 1080, endMin: 1200, note: "Net" });
+    expect(maintenanceFromRow({ id: "m2", tables: "", date: "", start: "", end: "", note: "" }))
+      .toMatchObject({ tables: [], dateISO: null, startMin: null, endMin: null });
+    expect(maintenanceFromRow({ id: "m3", tables: "All", date: "" })?.tables).toEqual([]);
+    expect(maintenanceFromRow({ id: "m4", tables: "1, 2" })?.tables).toEqual([1, 2]);
+    // Past midnight: 11 PM – 1 AM.
+    expect(maintenanceFromRow({ id: "m5", start: "11:00 PM", end: "1:00 AM" })).toMatchObject({ startMin: 1380, endMin: 1500 });
+  });
+
+  it("still reads the old single `table` column; skips unreadable rows", () => {
+    expect(maintenanceFromRow({ id: "m1", table: "2", date: "" })?.tables).toEqual([2]);
+    expect(maintenanceFromRow({ id: "", tables: "1" })).toBeNull();
+    expect(maintenanceFromRow({ id: "m1", tables: "T1" })).toBeNull();
+    expect(maintenanceFromRow({ id: "m1", tables: "1", date: "someday" })).toBeNull();
+  });
+
+  it("round-trips through configToTabs", () => {
+    const cfg = structuredClone(DEFAULT_CONFIG);
+    cfg.maintenance = [
+      { id: "m1", tables: [1], dateISO: "2026-12-20", startMin: 1080, endMin: 1200, note: "Net" },
+      { id: "m2", tables: [], dateISO: null, startMin: null, endMin: null, note: "" },
+    ];
+    const back = configFromTabs({ ...configToTabs(cfg) });
+    expect(back.maintenance).toEqual(cfg.maintenance);
+  });
+});
+
+describe("business-info settings", () => {
+  const settings = (rows: [string, string][]) =>
+    configFromTabs({ ...configToTabs(DEFAULT_CONFIG), settings: rows.map(([key, value]) => ({ key, value })) });
+
+  it("defaults to the club's official details", () => {
+    const c = settings([]);
+    expect(c.arena).toBe("Smashers Table Tennis Club");
+    expect(c.contactPhone).toBe("+92 370 7350426");
+    expect(c.social).toMatchObject({ yt: "https://youtube.com/@smashers_tt", wa: "https://wa.me/923707350426" });
+    expect(c.mapsUrl).toContain("maps.app.goo.gl");
+    expect(c.googleRating).toBeNull();
+    expect(c.closingBuffer).toBe(0);
+  });
+
+  it("reads the rating numbers; blank or '#' hides links / email", () => {
+    const c = settings([
+      ["googleRating", "4.8"], ["googleReviews", "1,057"], ["fb", "#"], ["yt", ""], ["contactEmail", ""],
+    ]);
+    expect(c.googleRating).toBe(4.8);
+    expect(c.googleReviews).toBe(1057);
+    expect(c.social.fb).toBe("");
+    expect(c.social.yt).toBe("");
+    expect(c.social.ig).toContain("instagram.com");
+    expect(c.contactEmail).toBe("");
+    expect(settings([["googleRating", ""]]).googleRating).toBeNull();
+  });
+});
+
+describe("events: fee + status", () => {
+  const events = (rows: Record<string, string>[]) =>
+    configFromTabs({ ...configToTabs(DEFAULT_CONFIG), events: rows }).events;
+  const row = { id: "x", title: "X", start: "5 PM", end: "7 PM", days: "Sat" };
+
+  it("reads the per-day fee and hides cancelled events", () => {
+    expect(events([{ ...row, fee: "2,500" }])[0].fee).toBe(2500);
+    expect(events([{ ...row, fee: "" }])[0].fee).toBe(0);
+    expect(events([{ ...row, status: "Cancelled" }])).toEqual([]);
+    expect(events([{ ...row, status: "active" }])).toHaveLength(1);
+  });
+});
+
+describe("registrations + customers rows", () => {
+  it("registrations carry dates and total", () => {
+    const r = registrationFromRow({ id: "r1", eventId: "gt", phone: "3001234567", dates: "2026-12-06, 6 Dec 2026,2026-12-05", total: "5000" });
+    expect(r).toMatchObject({ dates: ["2026-12-05", "2026-12-06"], total: 5000, phone: "03001234567" });
+    expect(registrationToRow(r!)).toMatchObject({ dates: "2026-12-05,2026-12-06", total: "5000" });
+    const legacy = registrationFromRow({ id: "r2", eventId: "gt" });
+    expect(legacy?.dates).toBeUndefined();
+    expect(registrationToRow(legacy!)).toMatchObject({ dates: "", total: "" });
+  });
+
+  it("customers without the new columns still parse", () => {
+    expect(customerFromRow({ phone: "03001234567", firstName: "A", lastName: "B", passwordHash: "h" }))
+      .toMatchObject({ email: "", resetHash: "", resetAttempts: 0, resetSent: [] });
   });
 });

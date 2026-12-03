@@ -32,14 +32,16 @@ export const TABS: Record<string, Cell[][]> = {
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source"],
   ],
-  Customers: [["phone", "firstName", "lastName", "passwordHash", "walkIn", "createdAt", "source"]],
-  Registrations: [["id", "createdAt", "eventId", "phone", "name", "status"]],
+  Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
+    "resetHash", "resetExpires", "resetAttempts", "resetSent"]],
+  Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date"],
+     "tables", "start", "end", "days", "date", "fee", "status"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
+      e.fee || "", "",
     ]),
   ],
   Rates: [
@@ -60,8 +62,11 @@ export const TABS: Record<string, Cell[][]> = {
     ...c.tableList.map((t) => [t.number, t.name, t.size]),
   ],
   Maintenance: [
-    ["id", "table", "date", "note"],
-    ...c.maintenance.map((m) => [m.id, m.table, m.dateISO ? date(m.dateISO) : "", m.note]),
+    ["id", "tables", "date", "start", "end", "note"],
+    ...c.maintenance.map((m) => [
+      m.id, m.tables.length ? list(m.tables) : "all", m.dateISO ? date(m.dateISO) : "",
+      m.startMin != null ? clock(m.startMin) : "", m.endMin != null ? clock(m.endMin) : "", m.note,
+    ]),
   ],
   Settings: [
     ["key", "value"],
@@ -73,8 +78,14 @@ export const TABS: Record<string, Cell[][]> = {
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],
+    ["mapsUrl", c.mapsUrl],
+    ["mapsEmbedQuery", c.mapsEmbedQuery],
+    ["googleRating", c.googleRating ?? ""],
+    ["googleReviews", c.googleReviews ?? ""],
+    ["reviewsUrl", c.reviewsUrl],
     ["ig", c.social.ig],
     ["fb", c.social.fb],
+    ["yt", c.social.yt],
     ["wa", c.social.wa],
   ],
 };

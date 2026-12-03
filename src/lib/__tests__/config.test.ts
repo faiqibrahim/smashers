@@ -10,7 +10,7 @@ describe("DEFAULT_CONFIG", () => {
     const fri = DEFAULT_CONFIG.hours.find((h) => h.day === 5)!;
     expect([mon.openMin, mon.closeMin]).toEqual([900, 1500]); // 3 PM – 1 AM
     expect([fri.openMin, fri.closeMin]).toEqual([900, 1680]); // 3 PM – 4 AM
-    expect(DEFAULT_CONFIG.closingBuffer).toBe(30);
+    expect(DEFAULT_CONFIG.closingBuffer).toBe(0);
     expect(DEFAULT_CONFIG.staffPass).toBe(""); // never ship a passcode to the client
   });
 });

@@ -90,8 +90,8 @@ Form: Category **Utility** → Name `booking_confirmed` → Language **English**
   ```
   Your Smashers booking is confirmed ✅
 
-  {{1}}
-  {{2}}
+  Table: {{1}}
+  When: {{2}}
   Ref: {{3}}
 
   See you at the arena!

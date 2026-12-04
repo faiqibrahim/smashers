@@ -31,8 +31,20 @@ export const GET = handle(async (req: NextRequest) => {
       await kv.setJSON("health/ping", { at: Date.now() });
       await kv.getJSON("health/ping");
     });
+    // A first-time login reads keys that don't exist yet (no rate-limit history).
+    const storageMissing = await timed(async () => {
+      const kv = await getKV();
+      await kv.getJSON(`health/missing-${Date.now()}`);
+    });
     const meta = await timed(() => fetch("https://graph.facebook.com/v21.0/", { cache: "no-store" }));
-    return json({ backend: "sheets", ok: sheet.ok && storage.ok, sheet, storage, meta });
+    return json({
+      backend: "sheets",
+      ok: sheet.ok && storage.ok && storageMissing.ok,
+      sheet,
+      storage,
+      storageMissing,
+      meta,
+    });
   }
   try {
     await getService().getConfig();

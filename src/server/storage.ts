@@ -83,8 +83,16 @@ async function createNetlifyKV(): Promise<KV> {
   // login codes, rate limits or screenshots (Netlify Blobs is site-wide).
   const scope = (process.env.GOOGLE_SHEETS_ID ?? "default").replace(/[^\w-]/g, "").slice(-12);
   const store = getStore({ name: `smashers-${scope}`, consistency: "strong" });
+  /**
+   * Reading a key that doesn't exist hangs on Netlify's Next.js runtime (seen
+   * 2026-12-05: existing keys ~100 ms, missing ones never return). Check
+   * existence with `list` first — a different request that answers normally.
+   */
+  const exists = async (key: string) =>
+    (await store.list({ prefix: key })).blobs.some((b) => b.key === key);
   return {
     async getJSON<T>(key: string) {
+      if (!(await exists(safe(key)))) return null;
       return ((await store.get(safe(key), { type: "json" })) ?? null) as T | null;
     },
     async setJSON(key, value) {
@@ -98,6 +106,7 @@ async function createNetlifyKV(): Promise<KV> {
       await store.set(safe(key), buf, { metadata: { contentType } });
     },
     async getFile(key) {
+      if (!(await exists(safe(key)))) return null;
       const hit = await store.getWithMetadata(safe(key), { type: "arrayBuffer" });
       if (!hit) return null;
       return {

@@ -36,13 +36,6 @@ export const GET = handle(async (req: NextRequest) => {
       const kv = await getKV();
       await kv.getJSON(`health/missing-${Date.now()}`);
     });
-    // Diagnostic: the same missing-key read with the store's default (eventual) consistency.
-    const eventualMissing = process.env.NETLIFY || process.env.SITE_ID
-      ? await timed(async () => {
-          const { getStore } = await import("@netlify/blobs");
-          await getStore("smashers-health").get(`missing-${Date.now()}`);
-        })
-      : null;
     const meta = await timed(() => fetch("https://graph.facebook.com/v21.0/", { cache: "no-store" }));
     return json({
       backend: "sheets",
@@ -50,7 +43,6 @@ export const GET = handle(async (req: NextRequest) => {
       sheet,
       storage,
       storageMissing,
-      eventualMissing,
       meta,
     });
   }

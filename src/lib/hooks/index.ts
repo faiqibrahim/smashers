@@ -1,6 +1,6 @@
 export { queryKeys } from "./queryKeys";
 export { useConfig, useSaveConfig } from "./useConfig";
-export { useBookings, useCreateBooking, useUpdateBooking } from "./useBookings";
+export { useBookings, useCreateBooking, useUpdateBooking, useSubmitPayment } from "./useBookings";
 export { useUsers, useSaveUser } from "./useUsers";
 export {
   useRegistrations,
@@ -9,11 +9,10 @@ export {
 } from "./useRegistrations";
 export {
   useSession,
-  useLogin,
-  useRegister,
+  useRequestCode,
+  useVerifyCode,
+  useCompleteSignup,
   useLogout,
-  useRequestReset,
-  useResetPassword,
 } from "./useSession";
 export { useStaffAuth, useStaffLogin, useStaffLogout } from "./useStaffAuth";
 export { useQuote } from "./useQuote";

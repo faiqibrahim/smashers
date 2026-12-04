@@ -3,6 +3,7 @@ import { createService, HttpError, type Caller } from "@/server/service";
 import { createMemoryStore, TABS } from "@/server/store";
 import { createMemoryLedger } from "@/server/ledger";
 import { configToTabs } from "@/server/codec";
+import { createMemoryKV } from "@/server/storage";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import type { NewBooking } from "@/lib/data/types";
 import type { Session } from "@/types";
@@ -34,8 +35,17 @@ function setup(opts: { sync?: boolean; deals?: Record<string, string>[]; plans?:
   });
   const ledger = createMemoryLedger({ "Table 1": "Revenue", "Table 2": "Revenue", Leagues: "Revenue" });
   let t = NOW.getTime();
-  const svc = createService({ store, ledger, now: () => new Date(t), staffPasscode: "x" });
+  const svc = createService({ store, ledger, now: () => new Date(t), staffPasscode: "x", kv: createMemoryKV() });
   return { store, svc, ledger, advance: (ms: number) => (t += ms) };
+}
+
+const png = { data: new Uint8Array([137, 80, 78, 71]), contentType: "image/png" };
+
+/** A customer booking only becomes a sale once paid + approved (docs/14-whatsapp-booking.md). */
+async function paidBooking(svc: ReturnType<typeof setup>["svc"], input: NewBooking) {
+  const b = await svc.createBooking(asSara, input);
+  await svc.submitPayment(asSara, b.id, png);
+  return svc.decide(b.id, "confirm", "admin");
 }
 
 const booking = (over: Partial<NewBooking> = {}): NewBooking => ({
@@ -51,9 +61,13 @@ describe("accounting sync", () => {
     expect(store.dump(TABS.bookings)[0].voucher ?? "").toBe("");
   });
 
-  it("a booking posts an SJV, opens the customer's account and records the voucher", async () => {
+  it("a hold / payment awaiting approval posts nothing; approval posts the SJV and records the voucher", async () => {
     const { svc, ledger, store } = setup();
-    await svc.createBooking(asSara, booking());
+    const held = await svc.createBooking(asSara, booking());
+    expect(held.status).toBe("held");
+    await svc.submitPayment(asSara, held.id, png);
+    expect(ledger.entries).toHaveLength(0);
+    await svc.decide(held.id, "confirm", "admin");
     expect(ledger.accounts.get("Sara Ahmed")).toBe("Current Assets");
     expect(ledger.entries).toHaveLength(1);
     expect(ledger.entries[0]).toMatchObject({ type: "SJV", no: 1, dateISO: "2026-12-07" });
@@ -67,7 +81,7 @@ describe("accounting sync", () => {
 
   it("cancelling reverses it once (JV); staff-typed columns survive updates", async () => {
     const { svc, ledger, store } = setup();
-    const b = await svc.createBooking(asSara, booking());
+    const b = await paidBooking(svc, booking());
     // Staff add a note in an extra column — app updates must keep it.
     const row = store.dump(TABS.bookings)[0];
     await store.update(TABS.bookings, 2, { ...row, note: "regular" });
@@ -78,6 +92,27 @@ describe("accounting sync", () => {
     expect(after).toMatchObject({ status: "cancelled", voucher: "1", reversal: "2", note: "regular" });
     await svc.updateBooking(staff, b.id, { status: "cancelled" });
     expect(ledger.entries).toHaveLength(2);
+  });
+
+  it("a 15-minute auto-confirm (sweep) and a staff confirmation also post; denied / expired never do", async () => {
+    const { svc, ledger, advance } = setup();
+    const auto = await svc.createBooking(asSara, booking());
+    await svc.submitPayment(asSara, auto.id, png);
+    advance(15 * 60_000);
+    expect(await svc.sweep()).toEqual({ expired: 0, autoConfirmed: 1 });
+    expect(ledger.entries).toHaveLength(1);
+    const denied = await svc.createBooking(asSara, booking({ tables: [2] }));
+    await svc.submitPayment(asSara, denied.id, png);
+    await svc.decide(denied.id, "deny", "admin");
+    const lapsed = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1200, endMin: 1260 }));
+    advance(11 * 60_000);
+    expect(await svc.sweep()).toEqual({ expired: 1, autoConfirmed: 0 });
+    expect(ledger.entries).toHaveLength(1);
+    // Staff confirming a held booking by hand makes it a sale.
+    const byHand = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1320, endMin: 1380 }));
+    await svc.updateBooking(staff, byHand.id, { status: "confirmed" });
+    expect(ledger.entries).toHaveLength(2);
+    void lapsed;
   });
 
   it("event registration posts one SJV per day to the event's account", async () => {
@@ -93,7 +128,7 @@ describe("accounting sync", () => {
   it("sign-up opens a Chart of Accounts entry (suffixed when the name is taken)", async () => {
     const { svc, ledger, store } = setup();
     ledger.accounts.set("Bilal Raza", "Current Assets"); // someone else in the books
-    await svc.register({ phone: "03004445555", firstName: "Bilal", lastName: "Raza", email: "b@example.com", password: "pw" });
+    await svc.completeSignup("03004445555", { firstName: "Bilal", lastName: "Raza", email: "b@example.com" });
     expect(ledger.accounts.has("Bilal Raza (5555)")).toBe(true);
     expect(store.dump(TABS.customers).find((c) => c.phone === "03004445555")?.account).toBe("Bilal Raza (5555)");
   });
@@ -104,7 +139,7 @@ describe("accounting sync", () => {
     ledger.post = async () => {
       throw new Error("Sheets down");
     };
-    const b = await svc.createBooking(asSara, booking());
+    const b = await paidBooking(svc, booking());
     expect(b.status).toBe("confirmed");
     expect(ledger.entries).toHaveLength(0);
     ledger.post = post;
@@ -130,7 +165,7 @@ describe("discounts on bookings and registrations", () => {
       kind: "booking", tables: [1], dateISO: "2026-12-07", startMin: 960, endMin: 1020, session: "singles", promoCode: "welcome10",
     });
     expect(q).toEqual({ base: 1000, discount: 200, total: 800, label: "Happy hour · 20% off", codeStatus: "not-better" });
-    const b = await svc.createBooking(asSara, booking({ startMin: 1080, endMin: 1140, promoCode: "WELCOME10" }));
+    const b = await paidBooking(svc, booking({ startMin: 1080, endMin: 1140, promoCode: "WELCOME10" }));
     expect(b).toMatchObject({ total: 900, baseTotal: 1000, deal: "WELCOME10 · 10% off" });
     expect(store.dump(TABS.bookings)[0]).toMatchObject({ total: "900", baseTotal: "1000", deal: "WELCOME10 · 10% off" });
     expect(ledger.entries[0].lines[0]).toEqual({ account: "Sara Ahmed", debit: 900 });

@@ -5,18 +5,12 @@
  * stay thin and the rules are unit-testable.
  */
 
-import type { Booking, Config, Registration, Session, User } from "@/types";
-import type {
-  AuthResult,
-  NewBooking,
-  NewRegistration,
-  NewUser,
-  Quote,
-  QuoteRequest,
-  ResetRequestResult,
-} from "@/lib/data/types";
+import type { Booking, Config, Decider, Registration, Session, User } from "@/types";
+import { createHash, randomInt } from "node:crypto";
+import type { LoginResult, NewBooking, NewRegistration, Quote, QuoteRequest } from "@/lib/data/types";
+import { effectiveBooking, holdExpiry } from "@/lib/bookingStatus";
 import { activePlan, bestDiscount, type Deal, type Discount } from "@/lib/discounts";
-import { cutoffLabel, eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
+import { bookingTitle, cutoffLabel, eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { unavailabilityReason } from "@/lib/occupancy";
@@ -30,6 +24,7 @@ import {
   customerFromRow,
   customerToRow,
   dealFromRow,
+  isWhatsAppMobile,
   matchName,
   normalizePhone,
   registrationFromRow,
@@ -48,17 +43,23 @@ import {
   type AccountingSettings,
 } from "./accounting";
 import { TABS, type TableStore } from "./store";
-import { hashPassword, safeEqual, verifyPassword } from "./crypto";
-import type { WhatsAppSender } from "./whatsapp";
+import { safeEqual } from "./crypto";
+import type { KV } from "./storage";
+import type { BookingMessage, Decision, WhatsApp } from "./whatsapp";
 
-/** Password-reset rules (forgot password by WhatsApp code). */
-export const RESET = {
-  codeTtlMs: 10 * 60_000,
-  maxAttempts: 5,
-  /** At most one code per phone per minute, and 5 per hour. */
-  minGapMs: 60_000,
-  perHour: 5,
-} as const;
+/** WhatsApp login codes (docs/14-whatsapp-booking.md). */
+export const CODE_TTL_MS = 10 * 60_000;
+export const CODE_MAX_ATTEMPTS = 5;
+export const SENDS_PER_PHONE = 3; // per 15 minutes
+export const SENDS_PER_IP = 10; // per hour
+
+interface CodeState {
+  hash: string;
+  exp: number;
+  attempts: number;
+}
+
+const screenshotKey = (bookingId: string) => `screenshots/${bookingId}`;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -88,13 +89,6 @@ export function newCustomer(over: Partial<CustomerRecord> & { phone: string }): 
     ...over,
   };
 }
-
-const clearReset = (c: CustomerRecord): CustomerRecord => ({
-  ...c,
-  resetHash: "",
-  resetExpires: "",
-  resetAttempts: 0,
-});
 
 /** Who is calling: an optional customer session and/or an unlocked staff gate. */
 export interface Caller {
@@ -158,6 +152,11 @@ export function redactBooking(b: Booking): Booking {
   };
 }
 
+/** The owner's own booking: storage links are replaced by a flag. */
+function forOwner(b: Booking): Booking {
+  return { ...b, screenshot: b.screenshot ? "uploaded" : undefined };
+}
+
 export function redactRegistration(r: Registration): Registration {
   return { ...r, phone: "", name: "" };
 }
@@ -167,12 +166,14 @@ export interface ServiceOptions {
   /** Staff passcode from env; when unset the staff gate can never unlock. */
   staffPasscode?: string;
   now?: () => Date;
-  /** Sends password-reset codes; absent = reset unavailable. */
-  whatsapp?: WhatsAppSender;
-  /** Meta template name for reset codes. */
-  resetTemplate?: string;
-  /** 6-digit code generator (tests inject a fixed one). */
-  makeCode?: () => string;
+  /** Private storage: payment screenshots, login codes, rate limits. */
+  kv?: KV;
+  /** WhatsApp sender (Meta Cloud API, or the dev outbox). Absent = login codes unavailable. */
+  whatsapp?: WhatsApp;
+  /** Mixed into login-code hashes (SESSION_SECRET). */
+  secret?: string;
+  /** Staff-facing link to a booking's screenshot, written to the sheet's `screenshot` column. */
+  screenshotLink?: (bookingId: string) => string;
   /**
    * The books (General Entries + Chart of Accounts). Absent = no accounting
    * sync. Even when present, nothing is posted unless Settings
@@ -186,23 +187,29 @@ export interface ServiceOptions {
   defer?: (task: () => Promise<void>) => void;
 }
 
-function randomCode(): string {
-  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
-  return String(n).padStart(6, "0");
-}
-
 export function createService({
   store,
   staffPasscode,
   now = () => new Date(),
+  kv,
   whatsapp,
-  resetTemplate = "password_reset",
-  makeCode = randomCode,
+  secret = "dev",
+  screenshotLink,
   ledger,
   defer,
 }: ServiceOptions) {
-  /** Rate-limit log for phones without an account (so answers look identical). */
-  const unknownResets = new Map<string, number[]>();
+  const needKV = () => {
+    if (!kv) throw new HttpError(503, "backend-not-configured", "Storage is not configured");
+    return kv;
+  };
+  const needWA = () => {
+    if (!whatsapp) {
+      throw new HttpError(503, "whatsapp-unavailable", "WhatsApp login isn't available right now. Please try again later.");
+    }
+    return whatsapp;
+  };
+  const codeHash = (phone: string, code: string) =>
+    createHash("sha256").update(`${secret}:${phone}:${code}`).digest("hex");
   // ── Readers ──
   async function getConfig(): Promise<Config> {
     // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
@@ -234,10 +241,74 @@ export function createService({
     return rows.map((x) => dealFromRow(x.row)).filter((d): d is Deal => d !== null);
   }
 
+  /**
+   * Bookings with the hold / approval timers applied as of now: `value` is the
+   * effective booking (expired holds, auto-confirms), `stored` is the sheet row.
+   */
   async function readBookings() {
+    const t = now();
     return (await store.read(TABS.bookings, { fresh: true }))
-      .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, value: bookingFromRow(s.row) }))
-      .filter((x): x is { rowNumber: number; raw: Row; value: Booking } => x.value !== null);
+      .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, stored: bookingFromRow(s.row) }))
+      .filter((x): x is { rowNumber: number; raw: Row; stored: Booking } => x.stored !== null)
+      .map((x) => ({ ...x, value: effectiveBooking(x.stored, t) }));
+  }
+
+  type BookingHit = Awaited<ReturnType<typeof readBookings>>[number];
+
+  /** Update a booking row, keeping columns the app doesn't own (voucher, reversal…). */
+  async function writeBooking(hit: Pick<BookingHit, "rowNumber" | "raw">, b: Booking) {
+    await store.update(TABS.bookings, hit.rowNumber, { ...hit.raw, ...bookingToRow(b) });
+  }
+
+  /** Resolve the club's table names (e.g. "DC203") for a WhatsApp message. */
+  async function forMessage(b: Booking): Promise<BookingMessage> {
+    const cfg = await getConfig().catch(() => null);
+    return { ...b, tablesLabel: bookingTitle(b.tables, cfg?.tableList ?? []) };
+  }
+
+  /** Notify without failing the request: a WhatsApp outage must not undo a decision. */
+  async function notify(fn: () => Promise<void>, what: string) {
+    try {
+      await fn();
+    } catch (e) {
+      console.error(`[whatsapp] ${what} failed`, e);
+    }
+  }
+
+  /** Post the sale for a booking that just became confirmed (once; after the response). */
+  async function postConfirmed(b: Booking, raw: Row) {
+    if (vouchers(raw.voucher).length) return;
+    await later(async () => {
+      const acc = await accounting();
+      if (acc && b.createdAt && b.createdAt >= acc.from) await postBooking(await getConfig(), b, acc);
+    });
+  }
+
+  /** Apply a payment decision once (idempotent: only an `awaiting` booking changes). */
+  async function decide(id: string, decision: Decision, by: Decider): Promise<Booking> {
+    const hit = (await readBookings()).find((x) => x.value.id === id);
+    if (!hit) throw new HttpError(404, "not-found", "Booking not found");
+    // Already decided — including an auto-confirm that happened first — is a no-op.
+    if (hit.stored.status !== "awaiting" || hit.value.status !== "awaiting") return hit.value;
+    const updated: Booking = {
+      ...hit.stored,
+      status: decision === "confirm" ? "confirmed" : "denied",
+      decidedBy: by,
+      decidedAt: now().toISOString(),
+    };
+    await writeBooking(hit, updated);
+    if (updated.status === "confirmed") await postConfirmed(updated, hit.raw);
+    const wa = whatsapp;
+    if (wa) {
+      await notify(
+        async () => {
+          const m = await forMessage(updated);
+          await (decision === "confirm" ? wa.sendConfirmed(m) : wa.sendDenied(m));
+        },
+        `notify ${decision} ${id}`,
+      );
+    }
+    return updated;
   }
 
   async function readCustomers() {
@@ -406,9 +477,14 @@ export function createService({
       const all = (await readBookings()).map((x) => x.value);
       if (caller.staff) return all;
       const mine = caller.customer?.phone;
-      return all.map((b) => (mine && b.phone === mine ? b : redactBooking(b)));
+      return all.map((b) => (mine && b.phone === mine ? forOwner(b) : redactBooking(b)));
     },
 
+    /**
+     * Customers **hold** a slot (`held`, 10 minutes to upload the bank-transfer
+     * screenshot — docs/14-whatsapp-booking.md). Staff walk-ins are confirmed
+     * (and posted to the books) straight away.
+     */
     async createBooking(caller: Caller, input: NewBooking): Promise<Booking> {
       // Every online booking belongs to an account (staff may book for anyone).
       if (!caller.staff && !caller.customer) {
@@ -460,7 +536,7 @@ export function createService({
       const dow = weekdayOf(dateISO);
       const reasons = tables.map((table) => ({
         table,
-        reason: unavailabilityReason({ config: cfg, bookings, table, dateISO, dow, startMin, endMin }),
+        reason: unavailabilityReason({ config: cfg, bookings, table, dateISO, dow, startMin, endMin, now: now() }),
       }));
       const clash = reasons.filter((r) => r.reason !== null);
       if (clash.length) {
@@ -497,9 +573,11 @@ export function createService({
         durLabel: str(input.durLabel, 40) || durationText(endMin - startMin),
         session: session.id,
         total: caller.staff && isInt(input.total) ? input.total : computed - discount.amount,
-        status: "confirmed",
+        status: caller.staff ? "confirmed" : "held",
         createdAt: today,
       };
+      if (caller.staff) booking.decidedBy = "staff";
+      else booking.holdExpiresAt = holdExpiry(now());
       if (discount.amount > 0) {
         booking.baseTotal = computed;
         booking.deal = discount.label;
@@ -510,11 +588,70 @@ export function createService({
         if (source) booking.source = source;
       }
       await store.append(TABS.bookings, bookingToRow(booking));
-      await later(async () => {
-        const acc = await accounting();
-        if (acc && booking.createdAt! >= acc.from) await postBooking(cfg, booking, acc);
-      });
+      // Only a confirmed booking is a sale: holds post when they're approved.
+      if (booking.status === "confirmed") await postConfirmed(booking, {});
       return booking;
+    },
+
+    /** Owner uploads the bank-transfer screenshot for a live hold → `awaiting` + staff notified. */
+    async submitPayment(caller: Caller, id: string, file: { data: Uint8Array; contentType: string }): Promise<Booking> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      const hit = (await readBookings()).find((x) => x.value.id === id);
+      if (!hit) throw new HttpError(404, "not-found", "Booking not found");
+      if (hit.value.phone !== caller.customer.phone) throw forbidden();
+      if (hit.value.status === "expired") {
+        throw new HttpError(409, "hold-expired", "Your 10-minute hold expired — please pick the slot again.");
+      }
+      if (hit.value.status !== "held") throw new HttpError(409, "not-held", "This booking isn't waiting for payment.");
+      if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.contentType)) {
+        throw bad("Please upload a screenshot image (JPG, PNG, WebP or HEIC).");
+      }
+      if (file.data.byteLength > 5 * 1024 * 1024) throw bad("That image is too large (max 5 MB).");
+      await needKV().putFile(screenshotKey(id), file.data, file.contentType);
+      const updated: Booking = {
+        ...hit.stored,
+        status: "awaiting",
+        holdExpiresAt: undefined,
+        submittedAt: now().toISOString(),
+        screenshot: screenshotLink ? screenshotLink(id) : screenshotKey(id),
+      };
+      await writeBooking(hit, updated);
+      const wa = whatsapp;
+      if (wa) await notify(async () => wa.sendPaymentReview(await forMessage(updated), file), `payment review ${id}`);
+      return forOwner(updated);
+    },
+
+    /** A staff Confirm/Deny tap on WhatsApp (webhook / dev outbox). */
+    decide,
+
+    /** Staff-only access to a payment screenshot (the route checks staff / signed link). */
+    async getScreenshot(id: string) {
+      const hit = (await readBookings()).find((x) => x.value.id === id);
+      if (!hit?.stored.screenshot) return null;
+      return needKV().getFile(screenshotKey(id));
+    },
+
+    /**
+     * Persist the lazy timers (expired holds, 15-minute auto-confirms), post
+     * auto-confirmed sales and send their WhatsApps. Run every minute.
+     */
+    async sweep(): Promise<{ expired: number; autoConfirmed: number }> {
+      let expired = 0;
+      let autoConfirmed = 0;
+      for (const x of await readBookings()) {
+        if (x.stored.status === x.value.status) continue;
+        if (x.value.status === "expired") {
+          await writeBooking(x, x.value);
+          expired++;
+        } else if (x.value.status === "confirmed" && x.stored.status === "awaiting") {
+          await writeBooking(x, x.value);
+          autoConfirmed++;
+          await postConfirmed(x.value, x.raw);
+          const wa = whatsapp;
+          if (wa) await notify(async () => wa.sendConfirmed(await forMessage(x.value)), `auto-confirm ${x.value.id}`);
+        }
+      }
+      return { expired, autoConfirmed };
     },
 
     async updateBooking(caller: Caller, id: string, patch: Partial<Booking>): Promise<Booking> {
@@ -527,16 +664,23 @@ export function createService({
         const own = caller.customer && caller.customer.phone === hit.value.phone;
         const isCancel = patch.status === "cancelled";
         if (!own || !isCancel) throw forbidden();
-        if (hit.value.status !== "confirmed") throw forbidden("This booking can no longer be cancelled.");
+        // An unpaid hold can be dropped any time. Paid-but-pending bookings go
+        // through staff (refunds are manual); confirmed ones respect the cutoff.
+        const held = hit.value.status === "held";
+        if (!held && hit.value.status !== "confirmed") {
+          throw forbidden("This booking can't be cancelled online. Please call or WhatsApp us.");
+        }
         const cutoff = (await getConfig()).cancelCutoff;
-        if (minutesUntil(hit.value.dateISO, hit.value.startMin, arenaClock(now())) < cutoff) {
+        if (!held && minutesUntil(hit.value.dateISO, hit.value.startMin, arenaClock(now())) < cutoff) {
           throw forbidden(
             `Bookings can be cancelled online up to ${cutoffLabel(cutoff)} before the start. Please call or WhatsApp us.`,
           );
         }
         updated = { ...hit.value, status: "cancelled", cancelledBy: "user" };
       }
-      await store.update(TABS.bookings, hit.rowNumber, { ...hit.raw, ...bookingToRow(updated) });
+      await writeBooking(hit, updated);
+      // Staff confirming a booking by hand makes it a sale too.
+      if (updated.status === "confirmed" && hit.stored.status !== "confirmed") await postConfirmed(updated, hit.raw);
       const saleNo = vouchers(hit.raw.voucher)[0];
       if (updated.status === "cancelled" && saleNo && !vouchers(hit.raw.reversal).length) {
         await later(async () => {
@@ -627,19 +771,14 @@ export function createService({
     },
 
     // ── Users ──
-    /** Whether a phone belongs to a real account (has a password) — guests must log in. */
-    async phoneRegistered(phone: string): Promise<boolean> {
-      return !!(await findCustomer(phone))?.value.passwordHash;
-    },
-
     async listUsers(caller: Caller): Promise<User[]> {
       if (!caller.staff) throw forbidden();
       return (await readCustomers()).map(({ value: c }) => ({
         firstName: c.firstName,
         lastName: c.lastName,
         phone: c.phone,
-        password: null, // credentials never leave the server
-        walkIn: c.walkIn || !c.passwordHash,
+        password: null, // there are no passwords: login is by WhatsApp code
+        walkIn: c.walkIn,
       }));
     },
 
@@ -649,7 +788,7 @@ export function createService({
       if (!phone) throw bad("Phone is required.");
       const hit = await findCustomer(phone);
       const record: CustomerRecord = newCustomer({
-        ...hit?.value, // keeps the password hash: staff never set passwords
+        ...hit?.value,
         phone,
         firstName: str(user.firstName),
         lastName: str(user.lastName),
@@ -658,7 +797,7 @@ export function createService({
       });
       if (hit) await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       else await store.append(TABS.customers, customerToRow(record));
-      return { ...user, phone, password: null, walkIn: record.walkIn || !record.passwordHash };
+      return { ...user, phone, password: null, walkIn: record.walkIn };
     },
 
     // ── Registrations ──
@@ -760,30 +899,71 @@ export function createService({
       return updated;
     },
 
-    // ── Customer auth ──
-    async login(phone: string, password: string): Promise<AuthResult> {
-      const hit = await findCustomer(str(phone));
-      if (!hit) return { ok: false, session: null, error: "not-found" };
-      if (!hit.value.passwordHash || !(await verifyPassword(String(password ?? ""), hit.value.passwordHash))) {
-        return { ok: false, session: null, error: "bad-password" };
+    // ── Customer login: WhatsApp one-time code (docs/14-whatsapp-booking.md) ──
+    async requestLoginCode(rawPhone: string, ip: string): Promise<LoginResult> {
+      const phone = normalizePhone(str(rawPhone));
+      if (!isWhatsAppMobile(phone)) return { ok: false, error: "invalid-phone" };
+      const store_ = needKV();
+      const wa = needWA();
+      const t = now().getTime();
+      // Step timings in the server log (no phone numbers or codes).
+      const t0 = Date.now();
+      const step = (s: string) => console.info(`[login-code] ${s} +${Date.now() - t0}ms`);
+      // Rate limits: every message costs money.
+      const limited = async (key: string, max: number, windowMs: number) => {
+        const sends = ((await store_.getJSON<number[]>(key)) ?? []).filter((x) => x > t - windowMs);
+        if (sends.length >= max) return true;
+        await store_.setJSON(key, [...sends, t]);
+        return false;
+      };
+      if ((await limited(`rate/phone/${phone}`, SENDS_PER_PHONE, 15 * 60_000)) ||
+          (await limited(`rate/ip/${ip || "unknown"}`, SENDS_PER_IP, 60 * 60_000))) {
+        return { ok: false, error: "rate-limited" };
       }
-      return { ok: true, session: toSession(hit.value) };
+      step("rate limits checked");
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      await store_.setJSON(`otp/${phone}`, { hash: codeHash(phone, code), exp: t + CODE_TTL_MS, attempts: 0 } satisfies CodeState);
+      step("code stored");
+      await wa.sendLoginCode(phone, code);
+      step("whatsapp sent");
+      return { ok: true, phone, ...(wa.mode === "outbox" ? { devCode: code } : {}) };
     },
 
-    async register(input: NewUser): Promise<AuthResult> {
-      const phone = normalizePhone(str(input.phone));
-      const firstName = str(input.firstName);
-      const lastName = str(input.lastName);
-      const password = typeof input.password === "string" ? input.password : "";
-      const email = str(input.email).toLowerCase();
-      if (!phone || !firstName || !lastName || !password || !email) throw bad("All fields are required.");
+    /** Check the code. Known customers get a session; new numbers must give a name + email. */
+    async verifyLoginCode(rawPhone: string, rawCode: string): Promise<LoginResult> {
+      const phone = normalizePhone(str(rawPhone));
+      const code = str(rawCode, 10).replace(/\D/g, "");
+      const store_ = needKV();
+      const state = await store_.getJSON<CodeState>(`otp/${phone}`);
+      if (!state || state.exp < now().getTime()) return { ok: false, error: "expired" };
+      if (state.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, error: "too-many-attempts" };
+      if (!safeEqual(codeHash(phone, code), state.hash)) {
+        await store_.setJSON(`otp/${phone}`, { ...state, attempts: state.attempts + 1 });
+        return { ok: false, error: "bad-code" };
+      }
+      await store_.delete(`otp/${phone}`); // single use
+      const hit = await findCustomer(phone);
+      if (hit && !hit.value.walkIn && (hit.value.firstName || hit.value.lastName)) {
+        return { ok: true, phone, session: toSession(hit.value) };
+      }
+      return { ok: true, phone, needsName: true, firstName: hit?.value.firstName, lastName: hit?.value.lastName };
+    },
+
+    /**
+     * Create (or complete) the account for a number verified in the last 15
+     * minutes (the route checks the signed cookie). A walk-in with this phone is
+     * upgraded in place; an imported customer with exactly this name and no
+     * phone yet is claimed instead of creating a duplicate.
+     */
+    async completeSignup(verifiedPhone: string, input: { firstName: string; lastName: string; email: string }): Promise<Session> {
+      const phone = normalizePhone(verifiedPhone);
+      const firstName = str(input?.firstName, 60);
+      const lastName = str(input?.lastName, 60);
+      const email = str(input?.email).toLowerCase();
+      if (!firstName || !lastName || !email) throw bad("Please enter your name and email.");
       if (!isValidEmail(email)) throw bad("Please enter a valid email address.");
-      if (password.length > 200) throw bad("Password too long.");
       const customers = await readCustomers();
       const byPhone = await findCustomer(phone, customers);
-      // A real member already owns this phone → conflict; a walk-in is upgraded.
-      if (byPhone?.value.passwordHash) return { ok: false, session: null, error: "exists" };
-      // No record for this phone → claim an imported customer with the exact same name.
       const hit = byPhone ?? findByExactName(customers, firstName, lastName);
       const record: CustomerRecord = newCustomer({
         ...hit?.value,
@@ -791,7 +971,6 @@ export function createService({
         firstName,
         lastName,
         email,
-        passwordHash: await hashPassword(password),
         walkIn: false,
         createdAt: hit?.value.createdAt || arenaToday(now()),
       });
@@ -802,91 +981,7 @@ export function createService({
         const acc = await accounting();
         if (acc) await customerAccount(phone, firstName, lastName, acc);
       });
-      return { ok: true, session: toSession(record) };
-    },
-
-    // ── Forgot password (6-digit code by WhatsApp) ──
-    /**
-     * Send a reset code to an account's WhatsApp. The answer is the same whether
-     * or not the phone has an account (no enumeration); only the rate limit and
-     * "WhatsApp not set up" can fail it.
-     */
-    async requestPasswordReset(phoneRaw: string): Promise<ResetRequestResult> {
-      const generic: ResetRequestResult = {
-        ok: true,
-        message: "If this number has an account, we've sent a 6-digit code to it on WhatsApp.",
-      };
-      const phone = normalizePhone(str(phoneRaw));
-      if (!/^03\d{9}$/.test(phone)) throw bad("Please enter your mobile number, e.g. 0300 1234567.");
-      if (!whatsapp?.available) {
-        const cfg = await getConfig().catch(() => null);
-        const contact = cfg?.contactPhone || "+92 370 7350426";
-        throw new HttpError(
-          503,
-          "reset-unavailable",
-          `Password reset by WhatsApp isn't available yet — please contact us on WhatsApp at ${contact}.`,
-        );
-      }
-      const t = now().getTime();
-      const limited = (sent: number[]) => {
-        const recent = sent.filter((x) => t - x < 3_600_000);
-        if (recent.some((x) => t - x < RESET.minGapMs)) {
-          throw new HttpError(429, "rate-limited", "Please wait a minute before asking for another code.");
-        }
-        if (recent.length >= RESET.perHour) {
-          throw new HttpError(429, "rate-limited", "Too many codes requested. Please try again in an hour.");
-        }
-        return [...recent, t];
-      };
-
-      const hit = await findCustomer(phone);
-      if (!hit?.value.passwordHash) {
-        unknownResets.set(phone, limited(unknownResets.get(phone) ?? []));
-        return generic;
-      }
-      const sent = limited(hit.value.resetSent);
-      const code = makeCode();
-      const record: CustomerRecord = {
-        ...hit.value,
-        resetHash: await hashPassword(code),
-        resetExpires: new Date(t + RESET.codeTtlMs).toISOString(),
-        resetAttempts: 0,
-        resetSent: sent,
-      };
-      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
-      await whatsapp.send({
-        to: phone,
-        text: `${code} is your Smashers password reset code. It expires in 10 minutes. Don't share it with anyone.`,
-        template: { name: resetTemplate, params: [code], copyCode: code },
-      });
-      return generic;
-    },
-
-    /** Check a reset code and set a new password; logs the customer in. */
-    async resetPassword(phoneRaw: string, codeRaw: string, password: unknown): Promise<AuthResult> {
-      const phone = normalizePhone(str(phoneRaw));
-      const code = str(codeRaw, 12).replace(/\s/g, "");
-      const pw = typeof password === "string" ? password : "";
-      if (!pw) throw bad("Please choose a new password.");
-      if (pw.length > 200) throw bad("Password too long.");
-      const fail: AuthResult = { ok: false, session: null, error: "bad-code" };
-      const hit = await findCustomer(phone);
-      if (!hit?.value.passwordHash || !hit.value.resetHash) return fail;
-      const c = hit.value;
-      const expired = !c.resetExpires || Date.parse(c.resetExpires) <= now().getTime();
-      if (expired || c.resetAttempts >= RESET.maxAttempts) {
-        await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(clearReset(c)) });
-        return fail;
-      }
-      if (!/^\d{6}$/.test(code) || !(await verifyPassword(code, c.resetHash))) {
-        const attempts = c.resetAttempts + 1;
-        const next = attempts >= RESET.maxAttempts ? clearReset(c) : { ...c, resetAttempts: attempts };
-        await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(next) });
-        return fail;
-      }
-      const record = clearReset({ ...c, passwordHash: await hashPassword(pw) });
-      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
-      return { ok: true, session: toSession(record) };
+      return toSession(record);
     },
 
     // ── Staff gate ──

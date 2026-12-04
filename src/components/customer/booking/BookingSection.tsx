@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Config, Session } from "@/types";
 import { useBookings, useStaffAuth } from "@/lib/hooks";
 import { unavailabilityReason } from "@/lib/occupancy";
@@ -180,10 +180,9 @@ export function BookingSection({
     setBookOpen(true);
   };
 
-  const handlePlaced = () => {
-    setBookOpen(false);
-    draft.setConfirmed(true);
-  };
+  // The modal stays open on confirmation (it shows the outcome); just flag the summary.
+  const { setConfirmed } = draft;
+  const handlePlaced = useCallback(() => setConfirmed(true), [setConfirmed]);
 
   return (
     <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] pt-[60px] sm:px-10">
@@ -259,6 +258,7 @@ export function BookingSection({
         onClose={() => setBookOpen(false)}
         session={session}
         pending={pending}
+        config={config}
         onPlaced={handlePlaced}
         onRequestLogin={() => {
           setBookOpen(false);

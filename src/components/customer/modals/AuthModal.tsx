@@ -1,24 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { rememberedPhone, savedLogin, saveToPasswordManager, setRememberedPhone } from "@/lib/credentials";
-import { useLogin, useRegister, useRequestReset, useResetPassword } from "@/lib/hooks";
-import { DATA_BACKEND } from "@/lib/data";
+import { useState } from "react";
+import { rememberedPhone, setRememberedPhone } from "@/lib/credentials";
+import { useCompleteSignup, useRequestCode, useVerifyCode } from "@/lib/hooks";
+import type { LoginResult } from "@/lib/data";
 import { useToast } from "@/components/ui";
 import { ModalShell, ModalError, modalInputClass } from "./ModalShell";
 import { Logo } from "../Logo";
 
-type Tab = "login" | "register";
-type View = Tab | "forgot";
+type Step = "phone" | "code" | "name";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+const ERRORS: Record<NonNullable<LoginResult["error"]>, string> = {
+  "invalid-phone": "Enter a Pakistani WhatsApp mobile number, e.g. 0300 1234567.",
+  "rate-limited": "Too many codes requested — please wait a few minutes and try again.",
+  "bad-code": "That code isn't right. Check the WhatsApp message and try again.",
+  expired: "That code has expired — request a new one.",
+  "too-many-attempts": "Too many wrong attempts — request a new code.",
+};
+
+const failText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
+
 /**
- * Login / sign-up modal. Validates against the repository through
- * `useLogin`/`useRegister`; on success the session cache updates (nav + booking
- * react), a welcome toast fires and the modal closes. Mirrors the design's
- * `doLogin`/`doRegister` error copy. Sign-up asks for an email too; "Forgot
- * password?" sends a 6-digit code by WhatsApp, then sets a new password.
+ * Login / sign-up by WhatsApp (docs/14-whatsapp-booking.md): enter a WhatsApp
+ * number → type the 6-digit code we send there → new numbers add name + email.
+ * There are no passwords; "Log in" and "Sign up" are the same flow
+ * (`initialTab` only picks the heading). In demo/dev the code is shown on
+ * screen instead of sent.
  */
 export function AuthModal({
   open,
@@ -26,324 +35,187 @@ export function AuthModal({
   onClose,
 }: {
   open: boolean;
-  initialTab: Tab;
+  initialTab: "login" | "register";
   onClose: () => void;
 }) {
   const { toast } = useToast();
-  const login = useLogin();
-  const register = useRegister();
-  const requestReset = useRequestReset();
-  const resetPassword = useResetPassword();
+  const requestCode = useRequestCode();
+  const verify = useVerifyCode();
+  const signup = useCompleteSignup();
 
-  const [tab, setTab] = useState<View>(initialTab);
+  const [step, setStep] = useState<Step>("phone");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  // "Keep me logged in" (opt-in): a 10-day login cookie instead of a browser-session one.
-  const [remember, setRemember] = useState(false);
-  // Forgot password: "request" (enter phone) → "verify" (code + new password).
-  const [resetStep, setResetStep] = useState<"request" | "verify">("request");
-  const [info, setInfo] = useState("");
+  // "Keep me logged in" (default on): a 30-day login, so customers rarely need a new code.
+  const [remember, setRemember] = useState(true);
   const [err, setErr] = useState("");
 
-  // Reset to the requested tab + clear errors on the closed→open edge. This is
-  // React's "adjust state during render when a prop changes" pattern — no effect.
+  // Start over on the closed→open edge ("adjust state during render", no effect).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setTab(initialTab);
+      setStep("phone");
+      setCode("");
+      setDevCode(null);
       setErr("");
-      setInfo("");
-      // "Keep me logged in" last time → the phone is remembered on this device.
       const saved = rememberedPhone();
-      if (saved && !phone) {
-        setPhone(saved);
-        setRemember(true);
-      }
+      if (saved && !phone) setPhone(saved);
     }
   }
 
-  // Ask the browser's password manager for a saved login (Chrome / Edge /
-  // Android) and fill both fields. Elsewhere the browser's own autofill applies.
-  useEffect(() => {
-    if (!open || tab !== "login") return;
-    let live = true;
-    void savedLogin().then((c) => {
-      if (!live || !c) return;
-      setPhone(c.phone);
-      setPassword(c.password);
-      setRemember(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [open, tab]);
-
-  /** After a successful login / sign-up / reset: remember (or forget) this device's login. */
-  const keepLogin = (name: string) => {
-    const p = phone.trim();
-    if (remember) {
-      setRememberedPhone(p);
-      void saveToPasswordManager(p, password, name);
-    } else {
-      setRememberedPhone(null);
-    }
-  };
-
-  const reset = () => {
+  const done = (name: string, isNew: boolean) => {
+    setRememberedPhone(remember ? phone : null);
+    toast(isNew ? `Welcome to Smashers, ${name}!` : `Welcome back, ${name}!`, "success");
+    setCode("");
     setFirstName("");
     setLastName("");
-    setPhone("");
     setEmail("");
-    setPassword("");
+    onClose();
+  };
+
+  const sendCode = async () => {
+    setErr("");
+    const res = await requestCode.mutateAsync(phone.trim()).catch((e) => {
+      setErr(failText(e));
+      return null;
+    });
+    if (!res) return;
+    if (!res.ok) return setErr(ERRORS[res.error ?? "invalid-phone"]);
+    setPhone(res.phone ?? phone);
+    setDevCode(res.devCode ?? null);
     setCode("");
-    setResetStep("request");
-    setInfo("");
-    setErr("");
+    setStep("code");
   };
 
-  const switchTab = (t: View) => {
-    setTab(t);
+  const checkCode = async () => {
     setErr("");
-    setInfo("");
-    if (t === "forgot") {
-      setResetStep("request");
-      setCode("");
-      setPassword("");
-    }
-  };
-
-  const fail = (e: unknown) =>
-    setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
-
-  const doLogin = async () => {
-    const res = await login.mutateAsync({ phone: phone.trim(), password, remember }).catch((e) => {
-      fail(e);
+    const res = await verify.mutateAsync({ phone, code, remember }).catch((e) => {
+      setErr(failText(e));
       return null;
     });
     if (!res) return;
-    if (res.ok && res.session) {
-      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
-      toast(`Welcome back, ${res.session.firstName}!`, "success");
-      reset();
-      onClose();
-    } else {
-      setErr("Wrong number or password.");
-    }
+    if (!res.ok) return setErr(ERRORS[res.error ?? "bad-code"]);
+    if (res.session) return done(res.session.firstName, false);
+    if (res.firstName) setFirstName(res.firstName);
+    if (res.lastName) setLastName(res.lastName);
+    setStep("name");
   };
 
-  const doRegister = async () => {
-    if (!firstName.trim() || !lastName.trim() || !phone.trim() || !email.trim() || !password) {
-      setErr("Please fill in every field.");
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      setErr("Please enter a valid email address.");
-      return;
-    }
-    const res = await register.mutateAsync({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      password,
-      remember,
-    }).catch((e) => {
-      fail(e);
-      return null;
-    });
-    if (!res) return;
-    if (res.ok && res.session) {
-      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
-      toast(`Account created — welcome, ${res.session.firstName}!`, "success");
-      reset();
-      onClose();
-    } else if (res.error === "exists") {
-      setErr("That number is already registered — log in instead.");
-    } else {
-      setErr("Could not create your account. Please try again.");
-    }
-  };
-
-  const doRequestReset = async () => {
-    if (!phone.trim()) {
-      setErr("Enter the phone number of your account.");
-      return;
-    }
+  const saveName = async () => {
     setErr("");
-    const res = await requestReset.mutateAsync(phone.trim()).catch((e) => {
-      fail(e);
-      return null;
-    });
-    if (!res) return;
-    setInfo(res.message);
-    // Demo mode (no WhatsApp): show the code on screen.
-    if (res.devCode) toast(`Demo mode — your code is ${res.devCode}`, "info");
-    setResetStep("verify");
-  };
-
-  const doResetPassword = async () => {
-    if (!/^\d{6}$/.test(code.trim())) {
-      setErr("Enter the 6-digit code from WhatsApp.");
-      return;
-    }
-    if (password.length < 4) {
-      setErr("Choose a new password (at least 4 characters).");
-      return;
-    }
-    const res = await resetPassword
-      .mutateAsync({ phone: phone.trim(), code: code.trim(), password, remember })
+    if (!firstName.trim() || !lastName.trim()) return setErr("Please enter your first and last name.");
+    if (!EMAIL_RE.test(email.trim())) return setErr("Please enter a valid email address.");
+    const res = await signup
+      .mutateAsync({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), remember })
       .catch((e) => {
-        fail(e);
+        setErr(failText(e));
         return null;
       });
     if (!res) return;
-    if (res.ok && res.session) {
-      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
-      toast(`Password updated — welcome back, ${res.session.firstName}!`, "success");
-      reset();
-      onClose();
-    } else {
-      setErr("That code is wrong or has expired. Request a new one.");
-    }
+    if (!res.ok || !res.session) return setErr("Your code expired — please start again.");
+    done(res.session.firstName, true);
   };
+
+  const heading = step === "name" ? "One last thing" : initialTab === "register" ? "Join Smashers" : "Log in";
 
   return (
     <ModalShell open={open} onClose={onClose} testId="auth-modal">
       <Logo height={44} className="-ml-1 mb-5" />
+      <h3 className="mb-1.5 font-display text-[26px] uppercase">{heading}</h3>
 
-      <div className="mb-[22px] flex gap-1.5 rounded-[11px] bg-white/[0.04] p-1">
-        <TabButton active={tab !== "register"} onClick={() => switchTab("login")}>
-          Log in
-        </TabButton>
-        <TabButton active={tab === "register"} onClick={() => switchTab("register")}>
-          Sign up
-        </TabButton>
-      </div>
-
-      {tab === "login" ? (
+      {step === "phone" && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void doLogin();
+            void sendCode();
           }}
         >
+          <p className="mb-1 text-[13.5px] leading-[1.5] text-[#9d9da6]">
+            Enter your WhatsApp number — we&apos;ll send you a 6-digit code. No password needed.
+          </p>
           <input
             data-testid="auth-phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number"
-            name="username"
+            placeholder="WhatsApp number, e.g. 0300 1234567"
             type="tel"
             inputMode="tel"
-            // "username" lets the browser's password manager offer to save + fill this login.
-            autoComplete="username"
-            className={modalInputClass}
-          />
-          <input
-            data-testid="auth-password"
-            name="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            placeholder="Password"
-            autoComplete="current-password"
+            autoComplete="tel"
             className={modalInputClass}
           />
           <RememberMe checked={remember} onChange={setRemember} />
-          <SubmitButton testId="auth-submit" pending={login.isPending}>
-            Log in
+          <SubmitButton testId="auth-submit" pending={requestCode.isPending}>
+            Send code on WhatsApp
+          </SubmitButton>
+        </form>
+      )}
+
+      {step === "code" && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void checkCode();
+          }}
+        >
+          <p className="mb-1 text-[13.5px] leading-[1.5] text-[#9d9da6]">
+            We sent a code to <span className="font-semibold text-[#f4f4f6]">{phone}</span> on WhatsApp.
+          </p>
+          {devCode && (
+            <div
+              data-testid="auth-dev-code"
+              className="rounded-[11px] border border-dashed border-white/15 px-3.5 py-2.5 font-mono text-[12px] text-[#9d9da6]"
+            >
+              DEMO — no WhatsApp is sent. Your code:{" "}
+              <span className="font-bold text-[var(--orange-2)]">{devCode}</span>
+            </div>
+          )}
+          <input
+            data-testid="auth-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="6-digit code"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            className={`${modalInputClass} text-center font-mono text-lg tracking-[0.4em]`}
+          />
+          <SubmitButton testId="auth-submit" pending={verify.isPending}>
+            Verify
           </SubmitButton>
           <button
             type="button"
-            data-testid="auth-forgot"
-            onClick={() => switchTab("forgot")}
+            data-testid="auth-change-number"
+            onClick={() => {
+              setStep("phone");
+              setErr("");
+            }}
             className="self-center font-mono text-[11px] tracking-[0.06em] text-[#9d9da6] underline transition-colors hover:text-[var(--orange-2)]"
           >
-            Forgot password?
+            Use a different number / resend
           </button>
         </form>
-      ) : tab === "forgot" ? (
+      )}
+
+      {step === "name" && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void (resetStep === "request" ? doRequestReset() : doResetPassword());
+            void saveName();
           }}
         >
-          <div className="text-[13.5px] leading-[1.5] text-[#c8c8cf]">
-            {resetStep === "request"
-              ? "Enter your account's phone number. We'll send a 6-digit code to it on WhatsApp."
-              : info}
-          </div>
-          <input
-            data-testid="auth-phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number"
-            autoComplete="tel"
-            readOnly={resetStep === "verify"}
-            className={modalInputClass}
-          />
-          {resetStep === "verify" && (
-            <>
-              <input
-                data-testid="auth-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="6-digit code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                className={`${modalInputClass} font-mono tracking-[0.3em]`}
-              />
-              <input
-                data-testid="auth-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                type="password"
-                placeholder="New password"
-                autoComplete="new-password"
-                className={modalInputClass}
-              />
-            </>
-          )}
-          {resetStep === "verify" && <RememberMe checked={remember} onChange={setRemember} />}
-          <SubmitButton
-            testId="auth-submit"
-            pending={resetStep === "request" ? requestReset.isPending : resetPassword.isPending}
-          >
-            {resetStep === "request" ? "Send code on WhatsApp" : "Set new password"}
-          </SubmitButton>
-          <div className="flex justify-between font-mono text-[11px] tracking-[0.06em] text-[#9d9da6]">
-            <button type="button" onClick={() => switchTab("login")} className="underline hover:text-[var(--orange-2)]">
-              ← Back to log in
-            </button>
-            {resetStep === "verify" && (
-              <button
-                type="button"
-                onClick={() => void doRequestReset()}
-                className="underline hover:text-[var(--orange-2)]"
-              >
-                Send a new code
-              </button>
-            )}
-          </div>
-        </form>
-      ) : (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void doRegister();
-          }}
-        >
+          <p className="mb-1 text-[13.5px] leading-[1.5] text-[#9d9da6]">
+            Number verified ✓ — tell us who you are to create your account.
+          </p>
           <div className="flex gap-2.5">
             <input
+              data-testid="auth-first"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="First name"
@@ -351,6 +223,7 @@ export function AuthModal({
               className={modalInputClass}
             />
             <input
+              data-testid="auth-last"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="Last name"
@@ -358,15 +231,6 @@ export function AuthModal({
               className={modalInputClass}
             />
           </div>
-          <input
-            data-testid="auth-phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone number (WhatsApp)"
-            name="username"
-            autoComplete="username"
-            className={modalInputClass}
-          />
           <input
             data-testid="auth-email"
             value={email}
@@ -376,35 +240,18 @@ export function AuthModal({
             autoComplete="email"
             className={modalInputClass}
           />
-          <input
-            data-testid="auth-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            placeholder="Create a password"
-            autoComplete="new-password"
-            className={modalInputClass}
-          />
-          <RememberMe checked={remember} onChange={setRemember} />
-          <SubmitButton testId="auth-submit" pending={register.isPending}>
+          <SubmitButton testId="auth-submit" pending={signup.isPending}>
             Create account
           </SubmitButton>
         </form>
       )}
 
       <ModalError message={err} />
-
-      {/* The seeded demo account only exists in the in-browser demo mode. */}
-      {DATA_BACKEND === "local" && (
-        <div className="mt-5 border-t border-white/[0.08] pt-4 font-mono text-[10.5px] leading-[1.8] tracking-[0.03em] text-[#6b6b74]">
-          DEMO PLAYER · 03001234567 / smash
-        </div>
-      )}
     </ModalShell>
   );
 }
 
-/** Opt-in persistent login. The password is never stored by the site — only a signed httpOnly cookie. */
+/** Persistent login (default on). Only a signed httpOnly cookie is kept — there is no password. */
 function RememberMe({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-start gap-2.5 py-0.5 text-[13px] text-[#c8c8cf]">
@@ -418,33 +265,10 @@ function RememberMe({ checked, onChange }: { checked: boolean; onChange: (v: boo
       <span>
         Keep me logged in
         <span className="block text-[11.5px] text-[#6b6b74]">
-          Stay signed in on this device for 10 days, and let your browser save your number and
-          password to fill in next time. Don&apos;t tick on a shared device.
+          Stay signed in on this device for 30 days and remember your number. Untick on a shared device.
         </span>
       </span>
     </label>
-  );
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex-1 rounded-lg p-2.5 text-[13px] font-semibold transition-colors ${
-        active ? "bg-[var(--orange)] text-[#0a0a0c]" : "bg-transparent text-[#c8c8cf]"
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -464,7 +288,7 @@ function SubmitButton({
       disabled={pending}
       className="mt-1 w-full rounded-[11px] bg-[var(--orange)] p-3.5 text-[15px] font-bold text-[#0a0a0c] transition-transform hover:-translate-y-0.5 disabled:opacity-70"
     >
-      {children}
+      {pending ? "Please wait…" : children}
     </button>
   );
 }

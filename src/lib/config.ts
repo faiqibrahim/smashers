@@ -50,6 +50,10 @@ export const DEFAULT_CONFIG: Config = {
   googleRating: null,
   googleReviews: null,
   reviewsUrl: "",
+  // Bank-transfer details for paying a held booking (owner fills these in the Settings tab).
+  bankName: "",
+  bankAccountTitle: "",
+  bankAccountNumber: "",
   social: {
     ig: "https://www.instagram.com/smashers_tt",
     fb: "https://www.facebook.com/share/1KAQNugALJ/",

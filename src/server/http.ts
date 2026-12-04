@@ -10,16 +10,23 @@ import type { Session } from "@/types";
 import { createSheetsClient, createSheetsStore } from "./store";
 import { createSheetsLedger } from "./ledger";
 import { createService, HttpError, type Caller, type Service } from "./service";
-import { signToken, verifyToken } from "./crypto";
-import { whatsAppFromEnv } from "./whatsapp";
+import { createHmac } from "node:crypto";
+import { safeEqual, signToken, verifyToken } from "./crypto";
+import { lazyKV } from "./storage";
+import { createCloudWhatsApp, createOutboxWhatsApp, parseAdminNumbers, type WhatsApp } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
-/** "Keep me logged in": a persistent 10-day cookie. */
-const CUSTOMER_TTL = 60 * 60 * 24 * 10; // 10 days
+/**
+ * "Keep me logged in" (default on): a persistent 30-day cookie. Every login is
+ * a paid WhatsApp code, so long sessions keep costs down.
+ */
+const CUSTOMER_TTL = 60 * 60 * 24 * 30; // 30 days
 /** Otherwise a browser-session cookie (gone when the browser closes), token valid ≤ 1 day. */
 const CUSTOMER_SESSION_TTL = 60 * 60 * 24;
 const STAFF_TTL = 60 * 60 * 12; // 12 hours
+const SIGNUP_COOKIE = "smashers_signup";
+const SIGNUP_TTL = 60 * 15; // a verified new number has 15 min to give name + email
 
 function env(name: string): string | undefined {
   const v = process.env[name];
@@ -38,10 +45,14 @@ export function getService(): Service {
     throw new HttpError(503, "backend-not-configured", "Backend is not configured");
   }
   const client = createSheetsClient({ sheetId, clientEmail, privateKey });
+  const kv = lazyKV();
   service = createService({
     store: createSheetsStore(client),
     staffPasscode: env("STAFF_PASSCODE"),
-    whatsapp: whatsAppFromEnv(),
+    kv,
+    whatsapp: whatsappFromEnv(kv),
+    secret: env("SESSION_SECRET"),
+    screenshotLink: (id) => `${siteUrl()}/api/bookings/${encodeURIComponent(id)}/screenshot?t=${screenshotToken(id)}`,
     // The books live in the same spreadsheet; posting is still off until the
     // owner sets Settings accountingSync = TRUE + accountingFrom.
     ledger: createSheetsLedger(client),
@@ -49,6 +60,55 @@ export function getService(): Service {
     defer: (task) => after(task),
   });
   return service;
+}
+
+/** Real WhatsApp when Meta credentials are set; the dev outbox when DEV_OUTBOX=1; else none. */
+function whatsappFromEnv(kv: ReturnType<typeof lazyKV>): WhatsApp | undefined {
+  const token = env("WHATSAPP_TOKEN");
+  const phoneNumberId = env("WHATSAPP_PHONE_NUMBER_ID");
+  const adminNumbers = adminNumbersEnv();
+  if (token && phoneNumberId && adminNumbers.length) {
+    return createCloudWhatsApp({ token, phoneNumberId, adminNumbers, lang: env("WHATSAPP_TEMPLATE_LANG") });
+  }
+  if (devOutboxEnabled()) return createOutboxWhatsApp(kv, adminNumbers.length ? adminNumbers : undefined);
+  return undefined;
+}
+
+/** Staff approver numbers (`WHATSAPP_ADMIN_NUMBERS`, comma-separated). */
+function adminNumbersEnv(): string[] {
+  return parseAdminNumbers(env("WHATSAPP_ADMIN_NUMBERS"));
+}
+
+/** The simulated WhatsApp outbox: local dev only, never with real credentials. */
+export function devOutboxEnabled(): boolean {
+  return env("DEV_OUTBOX") === "1" && !env("WHATSAPP_TOKEN");
+}
+
+export function whatsappEnv() {
+  return { appSecret: env("WHATSAPP_APP_SECRET"), verifyToken: env("WHATSAPP_VERIFY_TOKEN"), adminNumbers: adminNumbersEnv() };
+}
+
+/** Public base URL (Netlify sets URL; local dev falls back to localhost). */
+export function siteUrl(): string {
+  return (env("URL") ?? "http://localhost:3000").replace(/\/$/, "");
+}
+
+/** Unguessable token for a staff screenshot link (HMAC of the booking id). */
+export function screenshotToken(id: string): string {
+  return createHmac("sha256", secret()).update(`screenshot:${id}`).digest("base64url");
+}
+
+export function validScreenshotToken(id: string, token: string | null): boolean {
+  return !!token && safeEqual(token, screenshotToken(id));
+}
+
+/** Client IP for rate limiting (Netlify header first). */
+export function clientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-nf-client-connection-ip") ??
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
 }
 
 function secret(): string {
@@ -77,8 +137,8 @@ const cookieBase = {
 };
 
 /**
- * Log the customer in with a signed httpOnly cookie (never the password).
- * `remember` = persistent for 10 days; otherwise a session cookie the browser
+ * Log the customer in with a signed httpOnly cookie.
+ * `remember` = persistent for 30 days; otherwise a session cookie the browser
  * drops when it closes. `null` logs out.
  */
 export function setCustomerCookie(res: NextResponse, session: Session | null, remember = false): NextResponse {
@@ -100,6 +160,17 @@ export function setStaffCookie(res: NextResponse, unlocked: boolean): NextRespon
       maxAge: STAFF_TTL,
     });
   return res;
+}
+
+/** After a code is verified for a new number: remember it for the name + email step. */
+export function setSignupCookie(res: NextResponse, phone: string | null): NextResponse {
+  if (!phone) res.cookies.set(SIGNUP_COOKIE, "", { ...cookieBase, maxAge: 0 });
+  else res.cookies.set(SIGNUP_COOKIE, signToken({ phone }, secret(), SIGNUP_TTL), { ...cookieBase, maxAge: SIGNUP_TTL });
+  return res;
+}
+
+export function getSignupPhone(req: NextRequest): string | null {
+  return verifyToken<{ phone: string }>(req.cookies.get(SIGNUP_COOKIE)?.value, secret())?.phone ?? null;
 }
 
 export const json = (data: unknown, status = 200) =>

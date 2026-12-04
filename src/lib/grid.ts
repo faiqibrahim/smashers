@@ -10,6 +10,7 @@
 import type { Booking, Config, DateISO, TableInfo, Weekday } from "@/types";
 import { closureAt, closureOn, eventOn, unavailabilityReason } from "@/lib/occupancy";
 import { closureRange } from "@/lib/occupancy";
+import { blocksSlot } from "@/lib/bookingStatus";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { clockLabel, hourLabel, slotCount, slotStartMin, SLOT_MINUTES } from "@/lib/time";
@@ -447,7 +448,7 @@ function buildBars(a: {
   }
 
   for (const b of a.bookings) {
-    if (b.dateISO !== a.dateISO || b.status !== "confirmed") continue;
+    if (b.dateISO !== a.dateISO || !blocksSlot(b)) continue;
     const mine = !!viewer.phone && b.phone === viewer.phone;
     const name = `${b.firstName} ${b.lastName}`.trim();
     // Everyone sees who booked the slot (client request); the customer sees "You".

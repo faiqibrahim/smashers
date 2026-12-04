@@ -1,15 +1,58 @@
 # WhatsApp message templates
 
-Create these in **WhatsApp Manager → Message templates** for the Smashers number's (03707350426)
-WhatsApp Business Account. Names, categories, variable order and buttons must
-match exactly, because the code sends them by name with parameters in this order
-(`src/server/whatsapp.ts`). Language: **English** (`en`). If you choose a
-different language code, set `WHATSAPP_TEMPLATE_LANG` to match.
+WhatsApp only lets a business **start** a conversation (login codes, booking
+confirmations, staff payment reviews) with **pre-approved templates**. Create
+these four exactly as below: the code sends them **by name**, with the
+variables in this order (`src/server/whatsapp.ts`). Language: **English**
+(`en`). If you choose another language, set `WHATSAPP_TEMPLATE_LANG` to its
+code.
+
+## Where to create them
+
+You need admin access to the **Smashers** business portfolio.
+
+| What | Value |
+|---|---|
+| Business portfolio | Smashers (id `728747466985398`) |
+| WhatsApp Business Account | **Smashers Table Tennis Club** (id `676829571845822`). **Not** "Test Messaging Account". |
+| Sending number | +92 370 7350426 (phone number id `694061513793944`) |
+
+**Path (always works):**
+1. Open **https://business.facebook.com** and pick the **Smashers** portfolio
+   (top-left switcher).
+2. Left menu → **All tools** (☰) → **WhatsApp Manager**.
+3. Top-left account dropdown → choose **Smashers Table Tennis Club**.
+4. Left menu → **Account tools → Message templates** (sometimes shown as
+   **Manage templates**).
+5. Click **Create template**.
+
+**Direct link (shortcut, unverified):**
+`https://business.facebook.com/wa/manage/message-templates/?waba_id=676829571845822`.
+This older link format usually redirects to the same page, but it can't be
+checked without your login. If it lands somewhere else, use the path above.
+
+**The create form** (Meta's current layout, top to bottom):
+1. **Category**: Marketing / **Utility** / **Authentication**, as given per template below.
+2. **Name**: exactly as below (lowercase with underscores, e.g. `payment_review`).
+3. **Language**: **English** (`en`).
+4. **Next** → the content editor: Header, Body, Footer, Buttons. Each `{{1}}`,
+   `{{2}}` … in the body needs a **sample value** (Meta asks for them so its
+   reviewer can read an example). Use the samples given below.
+5. **Submit**. The status shows **In review**, then **Active – Quality pending**
+   or **Approved**, usually within minutes (at most 24 h). If one is
+   **Rejected**, the reason appears next to it; tell the developer.
+
+**Check:** once all four are approved, the agent can confirm through the API.
+They appear under the Smashers Table Tennis Club account with status `APPROVED`.
+
+**Alternative:** the agent can create all four for you through the API, using
+the token already set up, so they match the code exactly. Just ask.
 
 ---
 
 ## 1. `login_code` (category: **Authentication**)
-Meta generates the body for authentication templates. Choose:
+Form: Category **Authentication** → Name `login_code` → Language **English** → Next.
+Meta writes the body for authentication templates itself. Choose:
 - Code delivery: **Copy code**
 - Add security recommendation: on
 - Code expiration: **10 minutes**
@@ -20,7 +63,8 @@ security, do not share this code."* plus a **Copy code** button.
 ---
 
 ## 2. `payment_review` (category: **Utility**), sent to each staff approver's personal WhatsApp
-- **Header:** Media → **Image** (upload any sample image for the review)
+Form: Category **Utility** → Name `payment_review` → Language **English** → Next.
+- **Header:** **Media → Image** (upload any sample image, such as a screenshot; it's only an example for review)
 - **Body:**
   ```
   New booking payment to check
@@ -34,12 +78,14 @@ security, do not share this code."* plus a **Copy code** button.
 
   Please check the transfer in the screenshot. If nobody responds within 15 minutes, the booking is confirmed automatically.
   ```
-  Sample values: `Ali Khan`, `03001234567`, `Table 05`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `Rs 900`, `b1796…`
-- **Buttons:** Quick reply ×2, in this order: **Confirm**, then **Deny**
+  Sample values: `Ali Khan`, `03001234567`, `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `Rs 1,000`, `b1796…`
+- **Buttons:** **Add button → Custom (Quick reply)** twice, in this order: **Confirm**, then **Deny**.
+  The order matters: the code treats button 1 as Confirm and button 2 as Deny.
 
 ---
 
 ## 3. `booking_confirmed` (category: **Utility**), sent to the customer
+Form: Category **Utility** → Name `booking_confirmed` → Language **English** → Next. No header and no buttons.
 - **Body:**
   ```
   Your Smashers booking is confirmed ✅
@@ -50,11 +96,12 @@ security, do not share this code."* plus a **Copy code** button.
 
   See you at the arena!
   ```
-  Samples: `Table 05`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `b1796…`
+  Samples: `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `b1796…`
 
 ---
 
 ## 4. `booking_denied` (category: **Utility**), sent to the customer
+Form: Category **Utility** → Name `booking_denied` → Language **English** → Next. No header and no buttons.
 - **Body:**
   ```
   We couldn't verify the payment for your Smashers booking (ref {{1}}, {{2}}), so the slot has been released.

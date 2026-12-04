@@ -77,6 +77,41 @@
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
 
+## WhatsApp auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
+- **Flow:** WhatsApp-code login → hold (`held`, 10 min) → bank-transfer
+  screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /
+  `denied`; 15 min without an answer → auto-confirm. Timers are pure
+  (`src/lib/bookingStatus.ts`), applied lazily on every read, and persisted by
+  a minute sweep (`netlify/functions/sweep.mts` → `/api/cron/sweep`; scheduled
+  functions run on **production only**).
+- **Server:** `src/server/service.ts` (`requestLoginCode` / `verifyLoginCode` /
+  `completeSignup`, `createBooking` → hold, `submitPayment`, `decide`,
+  `sweep`, `getScreenshot`; accounting posts only on confirm via
+  `postConfirmed`), `src/server/whatsapp.ts` (Meta Cloud API sender, dev
+  outbox, webhook signature + button parsing), `src/server/storage.ts`
+  (Netlify Blobs / `.data/` locally; one store per sheet), `src/server/http.ts`
+  (env wiring, cookies incl. the 15-min sign-up cookie, signed screenshot links).
+- **Routes:** `api/auth/{code,verify,signup,session}`,
+  `api/bookings/[id]/{payment,screenshot}`, `api/whatsapp/webhook`,
+  `api/cron/sweep`, `api/dev/outbox[/tap]` (local only), `api/health?deep=1`
+  (times sheet, storage incl. a missing-key read, and reach to Meta).
+- **UI:** `components/customer/modals/AuthModal.tsx` (phone → code → name +
+  email), `BookingModal.tsx` (quote/promo → hold → countdown + bank details +
+  upload → awaiting → outcome), `AccountModal.tsx` (upload payment for held
+  rows; statuses), grid/schedule/history treat held + awaiting as taken.
+- **Gotchas:**
+  - Netlify Blobs: reading a **missing** key hangs on Netlify's Next runtime —
+    `storage.ts` checks existence with `list` first. Keep that.
+  - Templates are sent **by name with positional variables**
+    (`docs/whatsapp-templates.md`); changing a template's text in Meta is fine,
+    changing its variable order / buttons breaks the code. All 4 are APPROVED
+    (2026-12-05) on WhatsApp account 676829571845822.
+  - Only taps from `WHATSAPP_ADMIN_NUMBERS` count; staff numbers are personal
+    data — keep them in Netlify env, **never in the repo**.
+  - Local dev = simulated WhatsApp (`DEV_OUTBOX=1`, codes on screen,
+    `POST /api/dev/outbox/tap`); real messages only on staging/production
+    (every message is billed, ~$0.015 each in Pakistan).
+
 ## What this project is
 Smashers Arena: the public **customer site** for a table-tennis arena in Lahore
 (the design's second surface, a staff portal, was dropped on 2026-12-03 — staff

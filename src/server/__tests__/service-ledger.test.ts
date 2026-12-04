@@ -1,0 +1,166 @@
+import { describe, it, expect } from "vitest";
+import { createService, HttpError, type Caller } from "@/server/service";
+import { createMemoryStore, TABS } from "@/server/store";
+import { createMemoryLedger } from "@/server/ledger";
+import { configToTabs } from "@/server/codec";
+import { DEFAULT_CONFIG } from "@/lib/config";
+import type { NewBooking } from "@/lib/data/types";
+import type { Session } from "@/types";
+
+// 2026-12-04 12:00 in Lahore — a Friday.
+const NOW = new Date(Date.UTC(2026, 11, 4, 7, 0));
+const staff: Caller = { customer: null, staff: true };
+const sara: Session = { role: "user", phone: "03119876543", firstName: "Sara", lastName: "Ahmed" };
+const asSara: Caller = { customer: sara, staff: false };
+
+function setup(opts: { sync?: boolean; deals?: Record<string, string>[]; plans?: Record<string, string>[] } = {}) {
+  const tabs = configToTabs(DEFAULT_CONFIG);
+  const settings = [...tabs.settings];
+  if (opts.sync !== false) {
+    settings.push({ key: "accountingSync", value: "TRUE" }, { key: "accountingFrom", value: "2026-12-01" });
+  }
+  const store = createMemoryStore({
+    [TABS.settings]: settings,
+    [TABS.rates]: tabs.rates,
+    [TABS.hours]: tabs.hours,
+    [TABS.tables]: tabs.tables,
+    [TABS.events]: tabs.events,
+    [TABS.maintenance]: tabs.maintenance,
+    [TABS.plans]: opts.plans ?? [],
+    [TABS.deals]: opts.deals ?? [],
+    [TABS.customers]: [
+      { phone: "03119876543", firstName: "Sara", lastName: "Ahmed", passwordHash: "x", createdAt: "2026-12-03" },
+    ],
+  });
+  const ledger = createMemoryLedger({ "Table 1": "Revenue", "Table 2": "Revenue", Leagues: "Revenue" });
+  let t = NOW.getTime();
+  const svc = createService({ store, ledger, now: () => new Date(t), staffPasscode: "x" });
+  return { store, svc, ledger, advance: (ms: number) => (t += ms) };
+}
+
+const booking = (over: Partial<NewBooking> = {}): NewBooking => ({
+  phone: "", firstName: "", lastName: "", tables: [1], dateISO: "2026-12-07", startMin: 1080, endMin: 1140,
+  durLabel: "1 hr", session: "singles", total: 0, status: "confirmed", ...over,
+});
+
+describe("accounting sync", () => {
+  it("off by default: nothing is written to the books", async () => {
+    const { svc, ledger, store } = setup({ sync: false });
+    await svc.createBooking(asSara, booking());
+    expect(ledger.entries).toHaveLength(0);
+    expect(store.dump(TABS.bookings)[0].voucher ?? "").toBe("");
+  });
+
+  it("a booking posts an SJV, opens the customer's account and records the voucher", async () => {
+    const { svc, ledger, store } = setup();
+    await svc.createBooking(asSara, booking());
+    expect(ledger.accounts.get("Sara Ahmed")).toBe("Current Assets");
+    expect(ledger.entries).toHaveLength(1);
+    expect(ledger.entries[0]).toMatchObject({ type: "SJV", no: 1, dateISO: "2026-12-07" });
+    expect(ledger.entries[0].lines).toEqual([
+      { account: "Sara Ahmed", debit: 1000 },
+      { account: "Table 1", credit: 1000 },
+    ]);
+    expect(store.dump(TABS.bookings)[0].voucher).toBe("1");
+    expect(store.dump(TABS.customers)[0].account).toBe("Sara Ahmed");
+  });
+
+  it("cancelling reverses it once (JV); staff-typed columns survive updates", async () => {
+    const { svc, ledger, store } = setup();
+    const b = await svc.createBooking(asSara, booking());
+    // Staff add a note in an extra column — app updates must keep it.
+    const row = store.dump(TABS.bookings)[0];
+    await store.update(TABS.bookings, 2, { ...row, note: "regular" });
+    await svc.updateBooking(asSara, b.id, { status: "cancelled" });
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "JV"]);
+    expect(ledger.entries[1].narration).toMatch(/^Reversal of SJV 1 \(booking cancelled\)/);
+    const after = store.dump(TABS.bookings)[0];
+    expect(after).toMatchObject({ status: "cancelled", voucher: "1", reversal: "2", note: "regular" });
+    await svc.updateBooking(staff, b.id, { status: "cancelled" });
+    expect(ledger.entries).toHaveLength(2);
+  });
+
+  it("event registration posts one SJV per day to the event's account", async () => {
+    const { svc, ledger, store } = setup();
+    await svc.createRegistration(asSara, { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] });
+    expect(ledger.entries.map((e) => [e.dateISO, e.lines[1].account, e.lines[1].credit])).toEqual([
+      ["2026-12-05", "Leagues", 800],
+      ["2026-12-06", "Leagues", 800],
+    ]);
+    expect(store.dump(TABS.registrations)[0].voucher).toBe("1,2");
+  });
+
+  it("sign-up opens a Chart of Accounts entry (suffixed when the name is taken)", async () => {
+    const { svc, ledger, store } = setup();
+    ledger.accounts.set("Bilal Raza", "Current Assets"); // someone else in the books
+    await svc.register({ phone: "03004445555", firstName: "Bilal", lastName: "Raza", email: "b@example.com", password: "pw" });
+    expect(ledger.accounts.has("Bilal Raza (5555)")).toBe(true);
+    expect(store.dump(TABS.customers).find((c) => c.phone === "03004445555")?.account).toBe("Bilal Raza (5555)");
+  });
+
+  it("a failed post never fails the booking; the staff catch-up posts it later", async () => {
+    const { svc, ledger, store, advance } = setup();
+    const post = ledger.post;
+    ledger.post = async () => {
+      throw new Error("Sheets down");
+    };
+    const b = await svc.createBooking(asSara, booking());
+    expect(b.status).toBe("confirmed");
+    expect(ledger.entries).toHaveLength(0);
+    ledger.post = post;
+    await expect(svc.syncAccounting(asSara)).rejects.toBeInstanceOf(HttpError);
+    expect(await svc.syncAccounting(staff)).toEqual({ enabled: true, posted: 0, reversed: 0 }); // too fresh
+    advance(5 * 60_000);
+    expect(await svc.syncAccounting(staff)).toEqual({ enabled: true, posted: 1, reversed: 0 });
+    expect(store.dump(TABS.bookings)[0].voucher).toBe("1");
+    expect(await svc.syncAccounting(staff)).toEqual({ enabled: true, posted: 0, reversed: 0 });
+  });
+});
+
+describe("discounts on bookings and registrations", () => {
+  const deals: Record<string, string>[] = [
+    { id: "w", name: "Welcome", code: "WELCOME10", percent: "10", appliesTo: "bookings" },
+    { id: "h", name: "Happy hour", percent: "20", appliesTo: "bookings", days: "Mon,Tue", start: "3:00 PM", end: "6:00 PM" },
+    { id: "off", name: "Old", code: "OLD", percent: "50", active: "FALSE" },
+  ];
+
+  it("quote + booking apply the best discount, and the books get the net amount", async () => {
+    const { svc, store, ledger } = setup({ deals });
+    const q = await svc.quote(asSara, {
+      kind: "booking", tables: [1], dateISO: "2026-12-07", startMin: 960, endMin: 1020, session: "singles", promoCode: "welcome10",
+    });
+    expect(q).toEqual({ base: 1000, discount: 200, total: 800, label: "Happy hour · 20% off", codeStatus: "not-better" });
+    const b = await svc.createBooking(asSara, booking({ startMin: 1080, endMin: 1140, promoCode: "WELCOME10" }));
+    expect(b).toMatchObject({ total: 900, baseTotal: 1000, deal: "WELCOME10 · 10% off" });
+    expect(store.dump(TABS.bookings)[0]).toMatchObject({ total: "900", baseTotal: "1000", deal: "WELCOME10 · 10% off" });
+    expect(ledger.entries[0].lines[0]).toEqual({ account: "Sara Ahmed", debit: 900 });
+  });
+
+  it("an invalid or switched-off code refuses the booking with a clear message", async () => {
+    const { svc } = setup({ deals });
+    const e = await svc.createBooking(asSara, booking({ promoCode: "OLD" })).catch((x) => x);
+    expect(e).toBeInstanceOf(HttpError);
+    expect((e as HttpError).message).toMatch(/promo code isn't valid/);
+  });
+
+  it("personal discount and membership plans from the sheet", async () => {
+    const plans = [{ id: "gold", name: "Gold", price: "6000", discount: "15", eventDiscount: "10", active: "TRUE" }];
+    const { svc, store } = setup({ plans, sync: false });
+    const cust = store.dump(TABS.customers)[0];
+    await store.update(TABS.customers, 2, { ...cust, plan: "gold", planUntil: "31 Dec 2026" });
+    const reg = await svc.createRegistration(asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"] });
+    expect(reg).toMatchObject({ total: 2250, baseTotal: 2500, deal: "Gold member · 10% off" });
+    await store.update(TABS.customers, 2, { ...store.dump(TABS.customers)[0], discount: "25%" });
+    const b = await svc.createBooking(asSara, booking());
+    expect(b).toMatchObject({ total: 750, deal: "Personal discount · 25% off" });
+    expect((await svc.getConfig()).plans.map((p) => p.id)).toEqual(["gold"]);
+  });
+
+  it("quotes need a login", async () => {
+    const { svc } = setup();
+    const e = await svc
+      .quote({ customer: null, staff: false }, { kind: "event", eventId: "ranking-league", dates: [] })
+      .catch((x) => x);
+    expect((e as HttpError).status).toBe(401);
+  });
+});

@@ -1,25 +1,32 @@
-import type { BookingView, CellState, GridCell, TableHead } from "@/lib/grid";
+import type { BookingView, CellState, GridBar, GridCell, TableHead } from "@/lib/grid";
 
 /** Closed tables (Maintenance tab): hatched, so they read differently from bookings. */
-const CLOSED_BG = "repeating-linear-gradient(45deg,var(--cell-maintenance) 0 4px,#24242a 4px 8px)";
+const CLOSED_BG = "repeating-linear-gradient(45deg,#3a3a42 0 5px,#25252b 5px 10px)";
+/** Other people's bookings. */
+const BOOKED = "#7c5cff";
+/** The viewer's own bookings. */
+const MINE = "#1fbf75";
+
+/** Row height (px) of one 30-minute slot — bars are positioned by the minute. */
+const ROW_PX = 28;
+const PX_PER_MIN = ROW_PX / 30;
 
 const LEGEND: { label: string; swatch: string }[] = [
-  { label: "In slot", swatch: "rgba(255,94,26,.3)" },
-  { label: "Picked", swatch: "#ff5e1a" },
-  { label: "Booked", swatch: "#26262d" },
+  { label: "Free", swatch: "rgba(255,255,255,.12)" },
+  { label: "Your pick", swatch: "#ff5e1a" },
+  { label: "Booked", swatch: BOOKED },
+  { label: "Your booking", swatch: MINE },
   { label: "Event", swatch: "#2f86d8" },
   { label: "Closed", swatch: CLOSED_BG },
 ];
 
-/** Background for a grid cell by state (event cells carry their own color). */
-function cellBg(state: CellState, color?: string): string {
+/** Background for a grid cell by state. Taken cells stay dark: a bar draws over them. */
+function cellBg(state: CellState): string {
   switch (state) {
     case "event":
-      return (color ?? "#2f86d8") + "cc";
     case "maintenance":
-      return CLOSED_BG;
     case "booked":
-      return "var(--cell-booked)";
+      return "rgba(255,255,255,.01)";
     case "picked":
       return "var(--orange)";
     case "in-slot":
@@ -38,11 +45,14 @@ export function BookingGrid({
   tablesN,
   onPickCell,
   onToggleTable,
+  staffView = false,
 }: {
   view: BookingView;
   tablesN: number;
   onPickCell: (table: number, slot: number) => void;
   onToggleTable: (table: number) => void;
+  /** Staff unlocked: every booking shows the customer's name. */
+  staffView?: boolean;
 }) {
   const gridCols = `58px repeat(${tablesN},minmax(50px,1fr))`;
   // Few tables fit any screen; many tables scroll sideways.
@@ -52,7 +62,7 @@ export function BookingGrid({
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
-          Tap a slot to start · tap tables to add
+          {staffView ? "Staff view · names visible" : "Tap a slot to start · tap tables to add"}
         </div>
         <div className="flex flex-wrap gap-3 font-mono text-[10px] tracking-[0.06em] text-[#9d9da6]">
           {LEGEND.map((l) => (
@@ -79,20 +89,37 @@ export function BookingGrid({
             ))}
           </div>
 
-          {/* Slot rows */}
-          {view.rows.map((row) => (
-            <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
-              <div
-                className="sticky left-0 z-[2] flex h-7 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
-                style={{ color: row.onHour ? "#c8c8cf" : "#56565e" }}
-              >
-                {row.axisLabel}
+          {/* Slot rows, with bookings / events / closures drawn over them as bars */}
+          <div className="relative">
+            {view.rows.map((row) => (
+              <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
+                <div
+                  className="sticky left-0 z-[2] flex h-7 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
+                  style={{ color: row.onHour ? "#c8c8cf" : "#56565e" }}
+                >
+                  {row.axisLabel}
+                </div>
+                {row.cells.map((cell) => (
+                  <Cell key={cell.table} cell={cell} onPick={onPickCell} />
+                ))}
               </div>
-              {row.cells.map((cell) => (
-                <Cell key={cell.table} cell={cell} onPick={onPickCell} />
+            ))}
+            <div
+              className="pointer-events-none absolute inset-0 z-[1] grid"
+              style={{ gridTemplateColumns: gridCols }}
+            >
+              <div />
+              {Array.from({ length: tablesN }, (_, i) => (
+                <div key={i} className="relative">
+                  {view.bars
+                    .filter((b) => b.table === i + 1)
+                    .map((b) => (
+                      <Bar key={b.key} bar={b} />
+                    ))}
+                </div>
               ))}
             </div>
-          ))}
+          </div>
         </div>
       </div>
     </>
@@ -138,7 +165,55 @@ function Cell({ cell, onPick }: { cell: GridCell; onPick: (table: number, slot: 
       data-state={cell.state}
       onClick={cell.selectable ? () => onPick(cell.table, cell.slot) : undefined}
       className="h-7 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
-      style={{ background: cellBg(cell.state, cell.color), cursor: cell.selectable ? "pointer" : "default" }}
+      style={{ background: cellBg(cell.state), cursor: cell.selectable ? "pointer" : "default" }}
     />
+  );
+}
+
+function barStyle(bar: GridBar): { background: string; edge: string; text: string } {
+  switch (bar.kind) {
+    case "mine":
+      return { background: MINE + "e6", edge: "#7dffc0", text: "#04140c" };
+    case "event":
+      return { background: (bar.color ?? "#2f86d8") + "d9", edge: "#ffffffaa", text: "#ffffff" };
+    case "closed":
+      return { background: CLOSED_BG, edge: "#8a8a93", text: "#d6d6dc" };
+    default:
+      return { background: BOOKED + "e0", edge: "#c4b5ff", text: "#ffffff" };
+  }
+}
+
+/** One booking / event / closure, spanning its exact minutes on the table's column. */
+function Bar({ bar }: { bar: GridBar }) {
+  const { background, edge, text } = barStyle(bar);
+  const height = bar.lengthMin * PX_PER_MIN;
+  const twoLines = height >= 40;
+  return (
+    <div
+      title={bar.title}
+      data-testid={`bar-${bar.kind}-${bar.table}`}
+      className="pointer-events-auto absolute inset-x-[3px] overflow-hidden rounded-[7px] px-1.5 shadow-[0_2px_10px_rgba(0,0,0,.35)]"
+      style={{
+        top: bar.offsetMin * PX_PER_MIN + 1,
+        height: Math.max(height - 2, 10),
+        background,
+        color: text,
+        borderLeft: `3px solid ${edge}`,
+      }}
+    >
+      {twoLines ? (
+        <div className="flex h-full flex-col justify-start pt-1 leading-tight">
+          <span className="truncate text-[11.5px] font-bold">{bar.label}</span>
+          <span className="truncate font-mono text-[9.5px] opacity-90">{bar.detail}</span>
+        </div>
+      ) : (
+        <div className="flex h-full items-center truncate text-[10.5px] leading-none">
+          <span className="truncate">
+            <b>{bar.label}</b>
+            <span className="font-mono text-[9.5px] opacity-90"> · {bar.detail}</span>
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

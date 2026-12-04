@@ -18,6 +18,8 @@ import { mergeConfig } from "@/lib/config";
 import { todayISO } from "@/lib/date";
 import { buildSeed } from "./seed";
 import { eventOccurrences, registrationTotal } from "@/lib/events";
+import { computeTotal } from "@/lib/pricing";
+import { SLOT_MINUTES } from "@/lib/time";
 import { defaultStorage } from "./memoryStorage";
 import {
   STORAGE_KEYS as K,
@@ -25,6 +27,8 @@ import {
   type NewBooking,
   type NewRegistration,
   type NewUser,
+  type Quote,
+  type QuoteRequest,
   type ResetRequestResult,
   type SmashersRepository,
   type StorageLike,
@@ -107,8 +111,10 @@ export function createLocalAdapter(
       const staff = read<boolean>(K.staffAuth, false);
       if (!staff && !session) throw new Error("Please log in or create an account to book.");
       const owner = session && !staff ? session : null;
+      const { promoCode: _code, ...fields } = input;
+      void _code; // demo mode has no deals
       const booking: Booking = {
-        ...input,
+        ...fields,
         ...(owner ? { phone: owner.phone, firstName: owner.firstName, lastName: owner.lastName } : {}),
         id: input.id ?? `b${now().getTime()}-${randomSuffix()}`,
         createdAt: input.createdAt ?? todayISO(now()),
@@ -126,6 +132,20 @@ export function createLocalAdapter(
       all[i] = updated;
       write(K.bookings, all);
       return updated;
+    },
+
+    // Demo mode has no deals / promo codes: the price is the plain rate.
+    async quote(input: QuoteRequest): Promise<Quote> {
+      const cfg = mergeConfig(read<unknown>(K.config, null));
+      let base = 0;
+      if (input.kind === "booking") {
+        base = computeTotal(cfg, input.session, input.tables, (input.endMin - input.startMin) / SLOT_MINUTES);
+      } else {
+        const event = cfg.events.find((e) => e.id === input.eventId);
+        base = event ? registrationTotal(event, input.dates.length) : 0;
+      }
+      const code = (input.promoCode ?? "").trim();
+      return { base, discount: 0, total: base, label: "", codeStatus: code ? "invalid" : "none" };
     },
 
     // ── Users ──
@@ -161,8 +181,10 @@ export function createLocalAdapter(
       const offered = event ? eventOccurrences(event, todayISO(now())) : [];
       const dates = [...new Set(input.dates ?? [])].filter((d) => offered.includes(d)).sort();
       if (!dates.length) throw new Error("Choose at least one day.");
+      const { promoCode: _promo, ...regFields } = input;
+      void _promo;
       const reg: Registration = {
-        ...input,
+        ...regFields,
         dates,
         total: event ? registrationTotal(event, dates.length) : 0,
         id: `r${now().getTime()}-${randomSuffix()}`,

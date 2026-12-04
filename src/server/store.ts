@@ -18,6 +18,8 @@ export const TABS = {
   tables: "Tables",
   maintenance: "Maintenance",
   settings: "Settings",
+  plans: "Plans",
+  deals: "Deals",
 } as const;
 export type TabName = (typeof TABS)[keyof typeof TABS];
 
@@ -47,14 +49,18 @@ export interface SheetsCredentials {
 /** Tabs that change rarely: cached briefly to stay under the Sheets read quota. */
 const CACHED_TABS = new Set<TabName>([
   TABS.events, TABS.rates, TABS.hours, TABS.tables, TABS.maintenance, TABS.settings,
+  TABS.plans, TABS.deals,
 ]);
 const CACHE_MS = 30_000;
 
-export function createSheetsStore(creds: SheetsCredentials): TableStore {
+/** Authenticated Sheets REST calls for one spreadsheet (shared by the store and the ledger). */
+export interface SheetsClient {
+  api<T>(path: string, init?: RequestInit): Promise<T>;
+}
+
+export function createSheetsClient(creds: SheetsCredentials): SheetsClient {
   const key = creds.privateKey.replace(/\\n/g, "\n");
   let token: { value: string; exp: number } | null = null;
-  const headers = new Map<TabName, string[]>();
-  const cache = new Map<TabName, { at: number; rows: StoredRow[] }>();
 
   async function accessToken(): Promise<string> {
     const nowS = Math.floor(Date.now() / 1000);
@@ -82,24 +88,32 @@ export function createSheetsStore(creds: SheetsCredentials): TableStore {
     return token.value;
   }
 
-  async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${creds.sheetId}${path}`,
-      {
-        ...init,
-        headers: {
-          authorization: `Bearer ${await accessToken()}`,
-          "content-type": "application/json",
+  return {
+    async api<T>(path: string, init: RequestInit = {}): Promise<T> {
+      const res = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${creds.sheetId}${path}`,
+        {
+          ...init,
+          headers: {
+            authorization: `Bearer ${await accessToken()}`,
+            "content-type": "application/json",
+          },
+          cache: "no-store",
         },
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Sheets ${init.method ?? "GET"} ${res.status}: ${body.slice(0, 300)}`);
-    }
-    return (await res.json()) as T;
-  }
+      );
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Sheets ${init.method ?? "GET"} ${res.status}: ${body.slice(0, 300)}`);
+      }
+      return (await res.json()) as T;
+    },
+  };
+}
+
+export function createSheetsStore(creds: SheetsCredentials | SheetsClient): TableStore {
+  const { api } = "api" in creds ? creds : createSheetsClient(creds);
+  const headers = new Map<TabName, string[]>();
+  const cache = new Map<TabName, { at: number; rows: StoredRow[] }>();
 
   const range = (tab: TabName, a1 = "") => encodeURIComponent(`'${tab}'${a1 ? `!${a1}` : ""}`);
 

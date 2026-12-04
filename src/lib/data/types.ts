@@ -18,13 +18,42 @@ import type {
 } from "@/types";
 
 /** A booking to create; the repository assigns `id` (and `createdAt` if absent). */
-export type NewBooking = Omit<Booking, "id"> & { id?: string };
+export type NewBooking = Omit<Booking, "id"> & {
+  id?: string;
+  /** Promo code typed at checkout (the server decides the discount). */
+  promoCode?: string;
+};
 
 /** A registration to create; the repository assigns `id`, `createdAt`, `status`. */
 export type NewRegistration = Omit<
   Registration,
   "id" | "createdAt" | "status"
-> & { status?: Registration["status"] };
+> & { status?: Registration["status"]; promoCode?: string };
+
+/** Ask the server for the price of a booking or event registration (with discounts). */
+export type QuoteRequest =
+  | {
+      kind: "booking";
+      tables: number[];
+      dateISO: string;
+      startMin: number;
+      endMin: number;
+      session: string;
+      promoCode?: string;
+    }
+  | { kind: "event"; eventId: string; dates: string[]; promoCode?: string };
+
+export interface Quote {
+  /** Price before discount, Rs. */
+  base: number;
+  /** Rs off (0 = none). */
+  discount: number;
+  total: number;
+  /** e.g. "WELCOME10 · 10% off" ("" = no discount). */
+  label: string;
+  /** What happened to the promo code: none typed / applied / not valid here / a better discount won. */
+  codeStatus: "none" | "applied" | "invalid" | "not-better";
+}
 
 /** Sign-up payload. */
 export interface NewUser {
@@ -62,6 +91,9 @@ export interface SmashersRepository {
   createBooking(input: NewBooking): Promise<Booking>;
   /** Patch a booking (status change, edit, cancel). Throws if id is unknown. */
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
+
+  /** Price with any discount the logged-in customer gets (deals, promo code, membership). */
+  quote(input: QuoteRequest): Promise<Quote>;
 
   // ── Users (identity = phone) ──
   listUsers(): Promise<User[]>;

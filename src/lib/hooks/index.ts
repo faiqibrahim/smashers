@@ -16,3 +16,4 @@ export {
   useResetPassword,
 } from "./useSession";
 export { useStaffAuth, useStaffLogin, useStaffLogout } from "./useStaffAuth";
+export { useQuote } from "./useQuote";

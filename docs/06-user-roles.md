@@ -21,6 +21,8 @@ role system — staff access is a single shared passcode.
 |---|:--:|:--:|:--:|
 | View marketing site (hero, rates, events, visit) | ✅ | ✅ | ✅ |
 | View live booking grid & prices | ✅ | ✅ | ✅ |
+| See **who** booked a slot on the grid (names on the bars)⁴ | ❌ | own only | ✅ |
+| Discounts (deals, promo codes, personal %, membership) | — | ✅ (server-applied) | sets them in the sheet |
 | Create a booking | ❌¹ | ✅ | ✅ (walk-in, any customer) |
 | See **my** bookings (upcoming/past) | ❌ | ✅ | — |
 | Cancel **my own** upcoming booking | ❌ | ✅² | — |
@@ -45,6 +47,12 @@ login. The API refuses non-staff bookings without a customer session (401
 
 ² **Customer cancel rule:** only bookings with `status !== 'cancelled'` **and**
 `dateISO >= today` can be cancelled by the customer.
+
+⁴ **Booking chart names (2026-12-05):** every booking shows as a coloured bar
+over its full time. Guests and other customers see "Booked" + the time (the
+API redacts names for non-staff); a customer sees their own as "You"; staff
+unlock names on a device with the footer "Staff" link (passcode in env,
+12-hour httpOnly cookie).
 
 ³ **Event register requires login:** clicking *Register* while logged out opens
 the auth modal with a prompt to log in.

@@ -26,6 +26,10 @@
  *     contact details and social links **only where blank or still the old
  *     placeholder** (real values the owner typed are kept).
  *
+ *  (2026-12-05 update: Plans + Deals tabs; account / discount / plan columns;
+ *  ledger bookkeeping columns voucher / reversal; accounting Settings keys,
+ *  with accountingSync = FALSE — steps 1, 2, 4c, 4d and 5.)
+ *
  * The accounting tabs are never read or written. Do not run against production
  * without the owner's go-ahead (CLAUDE.md safety rules).
  */
@@ -74,7 +78,9 @@ const OLD_EVENT_PRICE: Record<string, string> = {
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
 ]);
-const NEW_TABS = ["Hours", "Tables"];
+const NEW_TABS = ["Hours", "Tables", "Plans", "Deals"];
+/** Revenue accounts in the books for the default events (accounting sync). */
+const EVENT_ACCOUNTS: Record<string, string> = { "ranking-league": "Leagues", "group-training": "Training Session" };
 
 async function accessToken(): Promise<string> {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -175,7 +181,7 @@ async function main() {
   }
 
   // 2. Missing header columns on existing app tabs
-  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance"]) {
+  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables"]) {
     if (!existing.has(tab)) continue;
     const head = (await readTab(tab))[0] ?? [];
     const missing = (TABS[tab][0] as string[]).filter((h) => !head.includes(h));
@@ -253,6 +259,56 @@ async function main() {
           }
         });
       }
+    }
+  }
+
+  // 4c. Events `account` for the known events, where blank.
+  if (existing.has("Events")) {
+    const events = await readTab("Events");
+    const head = events[0] ?? [];
+    const idCol = head.indexOf("id");
+    const accCol = head.indexOf("account");
+    const todo = events
+      .map((r, i) => ({ i, id: r[idCol] ?? "", acc: accCol >= 0 ? (r[accCol] ?? "").trim() : "" }))
+      .filter((x) => x.i > 0 && EVENT_ACCOUNTS[x.id] && !x.acc);
+    if (todo.length) {
+      plan.push(`~ Events: set account ${todo.map((x) => `${x.id}=${EVENT_ACCOUNTS[x.id]}`).join(", ")}`);
+      steps.push(async () => {
+        const now = await readTab("Events");
+        const col = (now[0] ?? []).indexOf("account");
+        if (col < 0) throw new Error("Events has no account column");
+        for (const x of todo) {
+          await api(`/values/${range("Events", `${colName(col)}${x.i + 1}`)}?valueInputOption=RAW`, {
+            method: "PUT",
+            body: JSON.stringify({ values: [[EVENT_ACCOUNTS[x.id]]] }),
+          });
+        }
+      });
+    }
+  }
+
+  // 4d. Tables `account` ("Table N", the revenue accounts in the books), where blank.
+  if (existing.has("Tables")) {
+    const tables = await readTab("Tables");
+    const head = tables[0] ?? [];
+    const numCol = head.indexOf("table");
+    const accCol = head.indexOf("account");
+    const todo = tables
+      .map((r, i) => ({ i, n: (r[numCol] ?? "").trim() || String(i), acc: accCol >= 0 ? (r[accCol] ?? "").trim() : "" }))
+      .filter((x) => x.i > 0 && !x.acc && (tables[x.i] ?? []).some((c) => c.trim()));
+    if (todo.length) {
+      plan.push(`~ Tables: set account ${todo.map((x) => `Table ${x.n}`).join(", ")}`);
+      steps.push(async () => {
+        const now = await readTab("Tables");
+        const col = (now[0] ?? []).indexOf("account");
+        if (col < 0) throw new Error("Tables has no account column");
+        for (const x of todo) {
+          await api(`/values/${range("Tables", `${colName(col)}${x.i + 1}`)}?valueInputOption=RAW`, {
+            method: "PUT",
+            body: JSON.stringify({ values: [[`Table ${x.n}`]] }),
+          });
+        }
+      });
     }
   }
 

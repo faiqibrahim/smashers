@@ -182,6 +182,18 @@ The staff composer uses interval overlap (`startMin < b.endMin && endMin > b.sta
 for clash detection; the customer grid checks per-slot. Both should converge on
 one shared `isTableAvailable(...)` helper in the port.
 
+### Discounts & memberships (port, 2026-12-05)
+`lib/discounts.ts` (pure, tested): `bestDiscount(deals, ctx)` picks the **single
+biggest** discount a purchase qualifies for — a Deals-tab deal (promo `code`, or
+automatic when blank; conditions: kind, sessions/events, weekdays, start-time
+window, date range, phones, plans), the customer's personal `discount` %, or
+their active membership `Plan` (`discount` for bookings, `eventDiscount` for
+event days). Never stacks, never exceeds the price. Applied **server-side only**
+(`service.quote` / `createBooking` / `createRegistration`); the booking stores
+`baseTotal` + `deal`. `config.plans` (public) drives the hidden-until-active
+Membership section; deals stay server-only. Sheet layout + owner how-to:
+`docs/13-sheets-schema.md`.
+
 ## Seed data (design bootstrap)
 
 On first load the design seeds: **1 user** (Ali Khan / `03001234567` / `smash`),

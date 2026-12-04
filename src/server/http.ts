@@ -5,9 +5,10 @@
  */
 
 import "server-only";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import type { Session } from "@/types";
-import { createSheetsStore } from "./store";
+import { createSheetsClient, createSheetsStore } from "./store";
+import { createSheetsLedger } from "./ledger";
 import { createService, HttpError, type Caller, type Service } from "./service";
 import { signToken, verifyToken } from "./crypto";
 import { whatsAppFromEnv } from "./whatsapp";
@@ -33,10 +34,16 @@ export function getService(): Service {
   if (!sheetId || !clientEmail || !privateKey || !env("SESSION_SECRET")) {
     throw new HttpError(503, "backend-not-configured", "Backend is not configured");
   }
+  const client = createSheetsClient({ sheetId, clientEmail, privateKey });
   service = createService({
-    store: createSheetsStore({ sheetId, clientEmail, privateKey }),
+    store: createSheetsStore(client),
     staffPasscode: env("STAFF_PASSCODE"),
     whatsapp: whatsAppFromEnv(),
+    // The books live in the same spreadsheet; posting is still off until the
+    // owner sets Settings accountingSync = TRUE + accountingFrom.
+    ledger: createSheetsLedger(client),
+    // Post to the books after the response so bookings don't wait on it.
+    defer: (task) => after(task),
   });
   return service;
 }

@@ -238,3 +238,46 @@ describe("flexible start times", () => {
     expect(v.freeNote).toBe("1 closure");
   });
 });
+
+describe("booking chart bars", () => {
+  const b = {
+    id: "b1", phone: "03001234567", firstName: "Ali", lastName: "Khan", tables: [1, 2], dateISO: TUE,
+    startMin: 1086, endMin: 1176, durLabel: "1 hr 30 min", session: "doubles", total: 4200, status: "confirmed" as const,
+  };
+  const draft = { dateISO: TUE, dow: 2 as const, startOffset: 0, durSlots: 2, selectedTables: [] };
+
+  it("spans the exact minutes on each table; the public sees 'Booked' + time, no name", () => {
+    const v = buildBookingView({ ...base, ...draft, bookings: [b] });
+    const bars = v.bars.filter((x) => x.kind === "booking");
+    expect(bars.map((x) => x.table)).toEqual([1, 2]);
+    expect(bars[0]).toMatchObject({ offsetMin: 1086 - 900, lengthMin: 90, label: "Booked", detail: "6:06 PM–7:36 PM" });
+    expect(JSON.stringify(v.bars)).not.toContain("Ali");
+  });
+
+  it("staff see names (and phone on hover); the customer sees their own as 'You'", () => {
+    const staff = buildBookingView({ ...base, ...draft, bookings: [b], viewer: { phone: null, staff: true } });
+    expect(staff.bars[0]).toMatchObject({ kind: "booking", label: "Ali Khan", detail: "6:06 PM–7:36 PM · Doubles" });
+    expect(staff.bars[0].title).toContain("03001234567");
+    const own = buildBookingView({ ...base, ...draft, bookings: [b], viewer: { phone: "03001234567", staff: false } });
+    expect(own.bars[0]).toMatchObject({ kind: "mine", label: "You" });
+    expect(own.bars[0].title).toContain("You · Ali Khan");
+    const cancelled = buildBookingView({ ...base, ...draft, bookings: [{ ...b, status: "cancelled" as const }] });
+    expect(cancelled.bars).toEqual([]);
+  });
+
+  it("events and closures get bars too, clipped to the grid", () => {
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      maintenance: [{ id: "m1", tables: [2], dateISO: TUE, startMin: null, endMin: null, note: "Re-netting" }],
+    };
+    const v = buildBookingView({ ...base, ...draft, config: cfg });
+    expect(v.bars).toEqual([
+      expect.objectContaining({ kind: "closed", table: 2, offsetMin: 0, lengthMin: 600, detail: "All day · Re-netting" }),
+    ]);
+    const sat = buildBookingView({ ...base, ...draft, dateISO: "2026-12-12", dow: 6 });
+    expect(sat.bars.filter((x) => x.kind === "event").map((x) => [x.table, x.offsetMin, x.lengthMin])).toEqual([
+      [1, 120, 120],
+      [2, 120, 120],
+    ]);
+  });
+});

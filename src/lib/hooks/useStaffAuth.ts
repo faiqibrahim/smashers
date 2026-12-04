@@ -22,7 +22,11 @@ export function useStaffLogin() {
       return ok;
     },
     onSuccess: (ok) => {
-      if (ok) qc.setQueryData(queryKeys.staffAuth, true);
+      if (!ok) return;
+      qc.setQueryData(queryKeys.staffAuth, true);
+      // Staff see full booking details (names on the grid): re-read them.
+      qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      qc.invalidateQueries({ queryKey: queryKeys.registrations });
     },
   });
 }
@@ -31,6 +35,10 @@ export function useStaffLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => getRepository().setStaffAuth(false),
-    onSuccess: () => qc.setQueryData(queryKeys.staffAuth, false),
+    onSuccess: () => {
+      qc.setQueryData(queryKeys.staffAuth, false);
+      qc.invalidateQueries({ queryKey: queryKeys.bookings });
+      qc.invalidateQueries({ queryKey: queryKeys.registrations });
+    },
   });
 }

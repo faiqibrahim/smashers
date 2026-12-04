@@ -11,6 +11,8 @@ import type {
   NewBooking,
   NewRegistration,
   NewUser,
+  Quote,
+  QuoteRequest,
   ResetRequestResult,
   SmashersRepository,
 } from "./types";
@@ -59,6 +61,8 @@ export function createRestAdapter(): SmashersRepository {
     createBooking: (input: NewBooking) => call<Booking>("/bookings", send("POST", input)),
     updateBooking: (id, patch) =>
       call<Booking>(`/bookings/${encodeURIComponent(id)}`, send("PATCH", patch)),
+
+    quote: (input: QuoteRequest) => call<Quote>("/quote", send("POST", input)),
 
     listUsers: () => call<User[]>("/users"),
     async getUser(phone) {

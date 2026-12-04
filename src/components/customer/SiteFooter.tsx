@@ -11,9 +11,15 @@ import { Logo } from "./Logo";
 export function SiteFooter({
   config,
   openNow,
+  staffView = false,
+  onStaff,
 }: {
   config: Config;
   openNow: boolean;
+  /** Staff view unlocked on this device. */
+  staffView?: boolean;
+  /** Open the staff passcode prompt (or lock, when unlocked). */
+  onStaff?: () => void;
 }) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
   const statusText = openNow ? "OPEN NOW" : "CLOSED";
@@ -140,7 +146,19 @@ export function SiteFooter({
 
       <div className="mx-auto mt-[46px] flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
-        <span>LAHORE · PAKISTAN</span>
+        <span className="flex items-center gap-4">
+          <span>LAHORE · PAKISTAN</span>
+          {onStaff && (
+            <button
+              type="button"
+              data-testid="staff-link"
+              onClick={onStaff}
+              className="uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
+            >
+              {staffView ? "Staff view · lock" : "Staff"}
+            </button>
+          )}
+        </span>
       </div>
     </footer>
   );

@@ -1,0 +1,131 @@
+/**
+ * Small private storage for things that don't belong in the sheet: payment
+ * screenshots (binary) and short-lived JSON state (login codes, rate limits,
+ * the dev WhatsApp outbox). Netlify Blobs in production; a gitignored `.data/`
+ * folder locally; in-memory for tests.
+ */
+
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export interface KV {
+  getJSON<T>(key: string): Promise<T | null>;
+  setJSON(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  putFile(key: string, data: Uint8Array, contentType: string): Promise<void>;
+  getFile(key: string): Promise<{ data: Uint8Array; contentType: string } | null>;
+}
+
+/** Keys are path-like (`otp/0300…`, `screenshots/b123`); keep them filesystem-safe. */
+const safe = (key: string) => key.replace(/[^\w/.-]/g, "_");
+
+export function createMemoryKV(): KV {
+  const json = new Map<string, unknown>();
+  const files = new Map<string, { data: Uint8Array; contentType: string }>();
+  return {
+    async getJSON<T>(key: string) {
+      return (json.has(key) ? structuredClone(json.get(key)) : null) as T | null;
+    },
+    async setJSON(key, value) {
+      json.set(key, structuredClone(value));
+    },
+    async delete(key) {
+      json.delete(key);
+      files.delete(key);
+    },
+    async putFile(key, data, contentType) {
+      files.set(key, { data, contentType });
+    },
+    async getFile(key) {
+      return files.get(key) ?? null;
+    },
+  };
+}
+
+function createFsKV(root: string): KV {
+  const p = (key: string) => path.join(root, safe(key));
+  return {
+    async getJSON<T>(key: string) {
+      try {
+        return JSON.parse(await readFile(`${p(key)}.json`, "utf8")) as T;
+      } catch {
+        return null;
+      }
+    },
+    async setJSON(key, value) {
+      await mkdir(path.dirname(p(key)), { recursive: true });
+      await writeFile(`${p(key)}.json`, JSON.stringify(value));
+    },
+    async delete(key) {
+      await rm(`${p(key)}.json`, { force: true });
+      await rm(p(key), { force: true });
+      await rm(`${p(key)}.type`, { force: true });
+    },
+    async putFile(key, data, contentType) {
+      await mkdir(path.dirname(p(key)), { recursive: true });
+      await writeFile(p(key), data);
+      await writeFile(`${p(key)}.type`, contentType);
+    },
+    async getFile(key) {
+      try {
+        const [data, contentType] = await Promise.all([readFile(p(key)), readFile(`${p(key)}.type`, "utf8")]);
+        return { data: new Uint8Array(data), contentType };
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+async function createNetlifyKV(): Promise<KV> {
+  const { getStore } = await import("@netlify/blobs");
+  // One store per sheet, so staging (dev sheet) and production never share
+  // login codes, rate limits or screenshots (Netlify Blobs is site-wide).
+  const scope = (process.env.GOOGLE_SHEETS_ID ?? "default").replace(/[^\w-]/g, "").slice(-12);
+  const store = getStore({ name: `smashers-${scope}`, consistency: "strong" });
+  return {
+    async getJSON<T>(key: string) {
+      return ((await store.get(safe(key), { type: "json" })) ?? null) as T | null;
+    },
+    async setJSON(key, value) {
+      await store.setJSON(safe(key), value);
+    },
+    async delete(key) {
+      await store.delete(safe(key));
+    },
+    async putFile(key, data, contentType) {
+      const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+      await store.set(safe(key), buf, { metadata: { contentType } });
+    },
+    async getFile(key) {
+      const hit = await store.getWithMetadata(safe(key), { type: "arrayBuffer" });
+      if (!hit) return null;
+      return {
+        data: new Uint8Array(hit.data),
+        contentType: String(hit.metadata?.contentType ?? "application/octet-stream"),
+      };
+    },
+  };
+}
+
+let kv: Promise<KV> | null = null;
+
+/** Netlify Blobs when running on Netlify, else `.data/` under the project. */
+export function getKV(): Promise<KV> {
+  if (!kv) {
+    const onNetlify = !!(process.env.NETLIFY || process.env.NETLIFY_BLOBS_CONTEXT || process.env.SITE_ID);
+    kv = onNetlify ? createNetlifyKV() : Promise.resolve(createFsKV(path.join(process.cwd(), ".data")));
+  }
+  return kv;
+}
+
+/** Synchronous handle that resolves the backing store on first use. */
+export function lazyKV(): KV {
+  return {
+    getJSON: async (k) => (await getKV()).getJSON(k),
+    setJSON: async (k, v) => (await getKV()).setJSON(k, v),
+    delete: async (k) => (await getKV()).delete(k),
+    putFile: async (k, d, t) => (await getKV()).putFile(k, d, t),
+    getFile: async (k) => (await getKV()).getFile(k),
+  };
+}

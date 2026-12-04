@@ -31,7 +31,9 @@ export const TABS: Record<string, Cell[][]> = {
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
-     "deal", "voucher", "reversal"],
+     "deal", "voucher", "reversal",
+     // WhatsApp payment flow (docs/14-whatsapp-booking.md)
+     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
     "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil"]],
@@ -90,6 +92,10 @@ export const TABS: Record<string, Cell[][]> = {
     ["fb", c.social.fb],
     ["yt", c.social.yt],
     ["wa", c.social.wa],
+    // Bank-transfer details shown when paying for a held booking (WhatsApp flow).
+    ["bankName", c.bankName],
+    ["bankAccountTitle", c.bankAccountTitle],
+    ["bankAccountNumber", c.bankAccountNumber],
     // Accounting sync (server-only keys; off until the owner switches it on at cut-over).
     ["accountingSync", "FALSE"],
     ["accountingFrom", ""],

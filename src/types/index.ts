@@ -21,7 +21,22 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** A date in `YYYY-MM-DD` form. */
 export type DateISO = string;
 
-export type BookingStatus = "confirmed" | "cancelled" | "no-show";
+/**
+ * Booking lifecycle (docs/14-whatsapp-booking.md):
+ * `held` (10-min hold, awaiting payment screenshot) → `awaiting` (staff to
+ * approve on WhatsApp; auto-confirms after 15 min) → `confirmed` | `denied`.
+ * Unpaid holds become `expired`. `cancelled` / `no-show` as before.
+ */
+export type BookingStatus =
+  | "held"
+  | "awaiting"
+  | "confirmed"
+  | "denied"
+  | "expired"
+  | "cancelled"
+  | "no-show";
+/** Who approved a payment: staff via WhatsApp, the 15-min auto-confirm, or staff directly. */
+export type Decider = "admin" | "auto" | "staff";
 export type RegistrationStatus = "confirmed" | "cancelled";
 /** Who performed a destructive action (e.g. a cancellation). */
 export type Actor = "admin" | "user";
@@ -190,6 +205,11 @@ export interface Config {
   /** Where "Google reviews" links to; blank = `mapsUrl`. */
   reviewsUrl: string;
   social: Social;
+  /** Bank-transfer details shown when a customer pays for a held slot (blank = not set up). */
+  bankName: string;
+  bankAccountTitle: string;
+  /** Account number or IBAN. */
+  bankAccountNumber: string;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
   events: ArenaEvent[];
@@ -228,6 +248,16 @@ export interface Booking {
   source?: string;
   /** `YYYY-MM-DD` the booking was created. */
   createdAt?: DateISO;
+  /** `held` only: ISO timestamp when the unpaid hold lapses. */
+  holdExpiresAt?: string;
+  /** ISO timestamp the payment screenshot was uploaded (`awaiting` from then). */
+  submittedAt?: string;
+  /** Who decided the payment (WhatsApp tap / 15-min auto / staff). */
+  decidedBy?: Decider;
+  /** ISO timestamp of that decision. */
+  decidedAt?: string;
+  /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
+  screenshot?: string;
 }
 
 export interface User {
@@ -235,7 +265,7 @@ export interface User {
   lastName: string;
   /** Unique key / identity. */
   phone: string;
-  /** Plaintext in the design only; `null` for walk-ins. */
+  /** Always `null`: login is by WhatsApp code; credentials never leave the server. */
   password: string | null;
   /** Contact email (required at sign-up; older accounts may have none). */
   email?: string;

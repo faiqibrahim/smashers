@@ -7,13 +7,12 @@
 
 import type { Booking, Config, Registration, Session, User } from "@/types";
 import type {
-  AuthResult,
+  LoginResult,
   NewBooking,
   NewRegistration,
   NewUser,
   Quote,
   QuoteRequest,
-  ResetRequestResult,
   SmashersRepository,
 } from "./types";
 
@@ -22,6 +21,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The parsed response body, when there was one. */
+    public body?: unknown,
   ) {
     super(message);
   }
@@ -30,7 +31,8 @@ export class ApiError extends Error {
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: init.body ? { "content-type": "application/json" } : undefined,
+    // FormData (screenshot upload) sets its own multipart content-type.
+    headers: typeof init.body === "string" ? { "content-type": "application/json" } : undefined,
     credentials: "same-origin",
     cache: "no-store",
   });
@@ -42,9 +44,20 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
       res.status,
       data?.error ?? "error",
       data?.message ?? "Something went wrong. Please try again.",
+      data,
     );
   }
   return data as T;
+}
+
+/** Login steps return their result body even on 400/429 (bad code, rate limit) so the UI can be precise. */
+async function loginCall(path: string, data: unknown): Promise<LoginResult> {
+  try {
+    return await call<LoginResult>(path, send("POST", data));
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 400 || e.status === 429) && e.body) return e.body as LoginResult;
+    throw e;
+  }
 }
 
 const send = (method: string, data?: unknown): RequestInit => ({
@@ -61,6 +74,11 @@ export function createRestAdapter(): SmashersRepository {
     createBooking: (input: NewBooking) => call<Booking>("/bookings", send("POST", input)),
     updateBooking: (id, patch) =>
       call<Booking>(`/bookings/${encodeURIComponent(id)}`, send("PATCH", patch)),
+    async submitPayment(id, file) {
+      const form = new FormData();
+      form.append("file", file);
+      return call<Booking>(`/bookings/${encodeURIComponent(id)}/payment`, { method: "POST", body: form });
+    },
 
     quote: (input: QuoteRequest) => call<Quote>("/quote", send("POST", input)),
 
@@ -70,12 +88,6 @@ export function createRestAdapter(): SmashersRepository {
       return users.find((u) => u.phone === phone) ?? null;
     },
     saveUser: (user) => call<User>("/users", send("PUT", user)),
-    async phoneRegistered(phone) {
-      const { exists } = await call<{ exists: boolean }>(
-        `/users/exists?phone=${encodeURIComponent(phone)}`,
-      );
-      return exists;
-    },
 
     listRegistrations: () => call<Registration[]>("/registrations"),
     createRegistration: (input: NewRegistration) =>
@@ -83,16 +95,12 @@ export function createRestAdapter(): SmashersRepository {
     updateRegistration: (id, patch) =>
       call<Registration>(`/registrations/${encodeURIComponent(id)}`, send("PATCH", patch)),
 
-    login: (phone, password, remember = false) =>
-      call<AuthResult>("/auth/login", send("POST", { phone, password, remember })),
-    register: (input: NewUser) => call<AuthResult>("/auth/register", send("POST", input)),
-    requestPasswordReset: (phone) =>
-      call<ResetRequestResult>("/auth/reset/request", send("POST", { phone })),
-    resetPassword: (phone, code, password, remember = false) =>
-      call<AuthResult>("/auth/reset/confirm", send("POST", { phone, code, password, remember })),
+    requestLoginCode: (phone) => loginCall("/auth/code", { phone }),
+    verifyLoginCode: (phone, code, remember = true) => loginCall("/auth/verify", { phone, code, remember }),
+    completeSignup: (input: NewUser, remember = true) => loginCall("/auth/signup", { ...input, remember }),
     getSession: () => call<Session | null>("/auth/session"),
     async setSession(session) {
-      // Sessions are minted server-side by login/register; only logout is client-driven.
+      // Sessions are minted server-side by the WhatsApp-code login; only logout is client-driven.
       if (session) throw new Error("setSession(session) is not supported by the API adapter");
       await call("/auth/session", send("DELETE"));
     },

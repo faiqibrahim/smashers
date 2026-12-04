@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRepository, type NewUser } from "@/lib/data";
+import { getRepository, type LoginResult, type NewUser } from "@/lib/data";
 import { afterLogout } from "@/lib/credentials";
 import { queryKeys } from "./queryKeys";
 
@@ -22,31 +22,40 @@ export function useSession() {
   });
 }
 
-export function useLogin() {
+/** Step 1: send a login code to a WhatsApp number. */
+export function useRequestCode() {
+  return useMutation({ mutationFn: (phone: string) => getRepository().requestLoginCode(phone) });
+}
+
+/** On a successful login (code or sign-up): cache the session + refetch personal lists. */
+function useApplyLogin() {
   const qc = useQueryClient();
+  return (res: LoginResult) => {
+    if (res.ok && res.session) {
+      qc.setQueryData(queryKeys.session, res.session);
+      qc.invalidateQueries({ queryKey: queryKeys.users });
+      refetchPersonal(qc);
+    }
+  };
+}
+
+/** Step 2: check the code. Known customers are logged in; new numbers get `needsName`. */
+export function useVerifyCode() {
+  const apply = useApplyLogin();
   return useMutation({
-    mutationFn: ({ phone, password, remember }: { phone: string; password: string; remember?: boolean }) =>
-      getRepository().login(phone, password, remember),
-    onSuccess: (res) => {
-      if (res.ok) {
-        qc.setQueryData(queryKeys.session, res.session);
-        refetchPersonal(qc);
-      }
-    },
+    mutationFn: ({ phone, code, remember }: { phone: string; code: string; remember?: boolean }) =>
+      getRepository().verifyLoginCode(phone, code, remember),
+    onSuccess: apply,
   });
 }
 
-export function useRegister() {
-  const qc = useQueryClient();
+/** Step 3 (new numbers only): name + email → account created and logged in. */
+export function useCompleteSignup() {
+  const apply = useApplyLogin();
   return useMutation({
-    mutationFn: (input: NewUser) => getRepository().register(input),
-    onSuccess: (res) => {
-      if (res.ok) {
-        qc.setQueryData(queryKeys.session, res.session);
-        qc.invalidateQueries({ queryKey: queryKeys.users });
-        refetchPersonal(qc);
-      }
-    },
+    mutationFn: ({ remember, ...input }: NewUser & { remember?: boolean }) =>
+      getRepository().completeSignup(input, remember),
+    onSuccess: apply,
   });
 }
 
@@ -55,33 +64,11 @@ export function useLogout() {
   return useMutation({
     mutationFn: async () => {
       await getRepository().setSession(null);
-      await afterLogout(); // no silent re-login from the password manager
+      await afterLogout();
     },
     onSuccess: () => {
       qc.setQueryData(queryKeys.session, null);
       refetchPersonal(qc);
-    },
-  });
-}
-
-/** Forgot password, step 1: send a reset code by WhatsApp. */
-export function useRequestReset() {
-  return useMutation({
-    mutationFn: (phone: string) => getRepository().requestPasswordReset(phone),
-  });
-}
-
-/** Forgot password, step 2: code + new password → logged in. */
-export function useResetPassword() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ phone, code, password, remember }: { phone: string; code: string; password: string; remember?: boolean }) =>
-      getRepository().resetPassword(phone, code, password, remember),
-    onSuccess: (res) => {
-      if (res.ok) {
-        qc.setQueryData(queryKeys.session, res.session);
-        refetchPersonal(qc);
-      }
     },
   });
 }

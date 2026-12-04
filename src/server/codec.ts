@@ -152,7 +152,19 @@ export function normalizePhone(v: string): string {
   return d;
 }
 
-const BOOKING_STATUS: BookingStatus[] = ["confirmed", "cancelled", "no-show"];
+/**
+ * Every status must be listed: an unknown value falls back to "confirmed", so a
+ * missing entry would turn an unpaid hold into a paid booking.
+ */
+const BOOKING_STATUS: BookingStatus[] = [
+  "held", "awaiting", "confirmed", "denied", "expired", "cancelled", "no-show",
+];
+const DECIDERS = ["admin", "auto", "staff"] as const;
+
+/** WhatsApp-capable Pakistani mobile in canonical form: `03` + 9 digits. */
+export function isWhatsAppMobile(phone: string): boolean {
+  return /^03\d{9}$/.test(phone);
+}
 const REG_STATUS: RegistrationStatus[] = ["confirmed", "cancelled"];
 
 function oneOf<T extends string>(v: string, allowed: T[], fallback: T): T {
@@ -229,6 +241,14 @@ export function bookingFromRow(r: Row): Booking | null {
   if (r.deal?.trim()) b.deal = r.deal.trim();
   const created = parseDate(r.createdAt ?? "");
   if (created) b.createdAt = created;
+  // WhatsApp payment flow: ISO timestamps (never shown to staff as clock times).
+  for (const k of ["holdExpiresAt", "submittedAt", "decidedAt"] as const) {
+    const v = (r[k] ?? "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) b[k] = new Date(v).toISOString();
+  }
+  const by = (r.decidedBy ?? "").trim().toLowerCase();
+  if ((DECIDERS as readonly string[]).includes(by)) b.decidedBy = by as Booking["decidedBy"];
+  if (r.screenshot?.trim()) b.screenshot = r.screenshot.trim();
   return b;
 }
 
@@ -252,6 +272,11 @@ export function bookingToRow(b: Booking): Row {
     cancelledBy: b.cancelledBy ?? "",
     source: b.source ?? "",
     deal: b.deal ?? "",
+    holdExpiresAt: b.holdExpiresAt ?? "",
+    submittedAt: b.submittedAt ?? "",
+    decidedBy: b.decidedBy ?? "",
+    decidedAt: b.decidedAt ?? "",
+    screenshot: b.screenshot ?? "",
   };
 }
 
@@ -362,6 +387,7 @@ const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
 const TEXT_SETTINGS = new Set([
   "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
   "mapsUrl", "mapsEmbedQuery", "reviewsUrl",
+  "bankName", "bankAccountTitle", "bankAccountNumber",
 ]);
 /** Settings where a blank value means "hide it" rather than "use the default". */
 const BLANK_MEANS_HIDE = new Set(["contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa"]);

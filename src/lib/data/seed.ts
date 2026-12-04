@@ -15,7 +15,7 @@ export const SEED_USER: User = {
   lastName: "Khan",
   phone: "03001234567",
   email: "ali@example.com",
-  password: "smash",
+  password: null, // login is by WhatsApp code (demo: shown on screen)
 };
 
 /** The three seed bookings, dated relative to `today` (default: real today). */

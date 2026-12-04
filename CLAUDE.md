@@ -1,11 +1,16 @@
 # CLAUDE.md — guidance for agents working in this repo
 
 ## Start here (new session / new teammate)
-- **⏸ In progress (paused 2026-12-02): WhatsApp booking flow** on branch
-  `feature/whatsapp-booking` (**draft PR #8**, deployed to the `staging` branch →
-  https://staging--smashers-arena.netlify.app). Waiting on Meta business
-  verification. **Resume by checking out that branch and reading
-  `docs/STATUS.md` there**: decisions, owner to-dos, resume checklist.
+- **Current status + resume checklist: [`docs/STATUS.md`](./docs/STATUS.md)** — read first.
+- **WhatsApp auth + payment (owner decision 2026-12-05, overrides the earlier
+  password accounts):** login = **WhatsApp one-time code** (no passwords, no
+  reset); new numbers give name + **email**. Bookings: `held` (10 min) → upload
+  bank-transfer screenshot → `awaiting` → staff tap **Confirm/Deny** on their
+  personal WhatsApps (`WHATSAPP_ADMIN_NUMBERS`, first tap wins) → `confirmed` /
+  `denied`; no answer in 15 min → auto-confirm. Sender = main number
+  **03707350426 via coexistence**. Spec: [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md).
+  Teammates own UI/experience; **auth and payment code follow docs/14** —
+  don't reintroduce passwords or "pay at the arena" for bookings.
 - **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
   `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
   in [`README.md`](./README.md); this file is the agent-facing detail.
@@ -26,12 +31,12 @@
   history in **Upcoming / History** tabs (date, time, table, session, duration,
   amount, discount, status; completed = ended by the arena clock; stats);
   official IG/FB/YT/WA brand icons in the footer (Simple Icons, CC0); the rates
-  blurb "Prices are per table…" removed; **"Keep me logged in"** (opt-in) on
-  log in / sign up / reset = 10-day httpOnly cookie, otherwise a browser-session
-  cookie (≤ 1 day); passwords are never stored client-side — the browser's
-  password manager can save them (`autocomplete=username/current-password` +
-  Credential Management API; the phone is remembered on the device). Customers cancel online until 1 h before start
-  (Settings `cancelCutoff`).
+  blurb "Prices are per table…" removed; **"Keep me logged in"** (default ON
+  since the WhatsApp login — every login is a paid code) = 30-day httpOnly
+  cookie, otherwise a browser-session cookie (≤ 1 day); the phone is
+  remembered on the device. Customers cancel a **confirmed** booking online
+  until 1 h before start (Settings `cancelCutoff`); an unpaid **held** booking
+  can be dropped any time; one **awaiting** approval only via staff.
 - **Client update (2026-12-05, branch `feature/owner-flex-accounting`):**
   accounting sync (above; off by default); booking chart draws coloured bars
   for the full booking with the booker's name + time for everyone (client
@@ -49,8 +54,7 @@
   keyless Google Maps embed (`mapsEmbedQuery`) + directions / reviews buttons;
   Google rating = owner-entered Settings `googleRating`/`googleReviews` (blank
   hides it — no fake stats). **Accounts mandatory** for booking (email required
-  at sign-up); **forgot password** by 6-digit WhatsApp code
-  (`src/server/whatsapp.ts`; dev outbox at `/api/dev/outbox`). Manual table
+  at sign-up; login by WhatsApp code since 2026-12-05). Manual table
   closures by time range (Maintenance tab: tables/date/start/end). Events have
   a per-day `fee` + `status` (cancelled); registration is **by day** (fee ×
   days, `dates`/`total` in Registrations). Bookings start at **any minute**
@@ -63,10 +67,9 @@
   `npm run check:sheet` verifies sheet access.
 - **Open items / known follow-ups:** run `scripts/migrate-sheet.mts --write`
   on the **production** sheet (owner's go-ahead) when the 2026-12-04 update
-  ships (dev sheet already migrated); password-reset codes are only
-  delivered in dev (outbox) — real WhatsApp delivery arrives with the separate
-  WhatsApp PR #8 (pending; plugs into `whatsAppFromEnv()` in
-  `src/server/whatsapp.ts`), until then prod says "contact us on WhatsApp"; owner to enter the real
+  ships (dev sheet already migrated) — it also adds the WhatsApp booking
+  columns + bank Settings keys; WhatsApp go-live checklist in `docs/STATUS.md`
+  (Meta token/phone-number id/app secret, staff numbers, templates); owner to enter the real
   Google rating + review count (Settings `googleRating`/`googleReviews`);
   accounting cut-over (the accountant switches to the App DB; old workbook →
   archive); Sheets latency ~1 s per call (bookings take 3–5 s); mobile
@@ -110,8 +113,10 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   (user-requested 2026-12-05, `src/server/accounting.ts` + `ledger.ts`):
   append-only SJV / JV rows and new Chart of Accounts rows, never editing or
   deleting existing entries, and **off** unless Settings `accountingSync`=TRUE
-  + `accountingFrom` (owner flips it at cut-over). Payments (BRV/CRV) are not
-  posted yet (WhatsApp PR #8). The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
+  + `accountingFrom` (owner flips it at cut-over). A booking is a **sale only
+  once confirmed** (WhatsApp approval, 15-min auto-confirm, or staff) — holds
+  and payments awaiting approval are never posted. Payment receipts (BRV/CRV)
+  are not posted yet. The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
   (it would discard entries made in the App DB).
 - **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
   forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for
@@ -143,8 +148,9 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   in `docs/13-sheets-schema.md` (exact-name linking of imported customers;
   everything in Asia/Karachi time).
 - Server-side rules: re-check slot availability before appending a booking;
-  passwords stored hashed; session = signed httpOnly cookie; staff passcode in
-  env, never in the sheet or client bundle.
+  no passwords (WhatsApp code login, codes hashed + rate-limited); session =
+  signed httpOnly cookie; staff passcode in env, never in the sheet or client
+  bundle.
 - Customer import from the accounting workbook (read-only, Viewer access):
   `scripts/import-customers.mts` — dry run by default, idempotent; see the
   schema doc. Production was seeded with 881 customers on 2026-12-02.

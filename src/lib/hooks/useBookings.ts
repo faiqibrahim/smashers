@@ -7,13 +7,14 @@ import { queryKeys } from "./queryKeys";
 
 /**
  * All bookings (any status). Availability is global, so the grid and the live
- * schedule read this; it refreshes every minute while the page is visible.
+ * schedule read this; it refreshes every minute while the page is visible
+ * (`pollMs` faster, e.g. while a payment awaits approval).
  */
-export function useBookings() {
+export function useBookings(opts: { pollMs?: number } = {}) {
   return useQuery({
     queryKey: queryKeys.bookings,
     queryFn: () => getRepository().listBookings(),
-    refetchInterval: 60_000,
+    refetchInterval: opts.pollMs ?? 60_000,
   });
 }
 
@@ -33,5 +34,14 @@ export function useUpdateBooking() {
       getRepository().updateBooking(id, patch),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: queryKeys.bookings }),
+  });
+}
+
+/** Upload the bank-transfer screenshot for a held booking. */
+export function useSubmitPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: Blob }) => getRepository().submitPayment(id, file),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.bookings }),
   });
 }

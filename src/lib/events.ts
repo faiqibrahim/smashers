@@ -295,6 +295,8 @@ export interface AccountBookingRow {
   deal: string;
   /** "Confirmed" · "Completed" · "Cancelled" · "Cancelled by staff" · "No-show". */
   statusLabel: string;
+  /** Raw status (held / awaiting drive the "pay" action + amber label). */
+  status: Booking["status"];
   /** true = confirmed / completed (acid), false = cancelled / no-show (red). */
   ok: boolean;
   cancelled: boolean;
@@ -332,6 +334,14 @@ function dayNumber(iso: string): number {
 /** Minutes since epoch-day 0 at arena time (a 1 AM end belongs to the next morning). */
 const absMin = (dateISO: string, min: number) => dayNumber(dateISO) * 1440 + min;
 
+/** Labels for the WhatsApp payment flow's statuses (docs/14-whatsapp-booking.md). */
+const PENDING_LABEL: Partial<Record<Booking["status"], string>> = {
+  held: "Held — upload payment",
+  awaiting: "Awaiting approval",
+  denied: "Payment not verified",
+  expired: "Hold expired",
+};
+
 function bookingRow(
   b: Booking,
   over: boolean,
@@ -343,10 +353,13 @@ function bookingRow(
 ): AccountBookingRow {
   const lateToCancel = b.status === "confirmed" && !over && until < cutoff;
   const cancelled = b.status === "cancelled";
+  const pending = PENDING_LABEL[b.status];
   const session = sessions.find((s) => s.id === b.session)?.label ?? "";
   const extra = session || (b.players ? `${b.players} ${b.players === 1 ? "player" : "players"}` : "");
   const statusLabel = cancelled
     ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}`
+    : pending
+      ? pending
     : b.status === "no-show"
       ? "No-show"
       : over
@@ -363,9 +376,12 @@ function bookingRow(
     total: money(b.total),
     deal: b.deal ?? "",
     statusLabel,
+    status: b.status,
     ok: b.status === "confirmed",
     cancelled,
-    canCancel: b.status === "confirmed" && !over && !lateToCancel,
+    // An unpaid hold can be dropped any time; a paid one awaiting approval goes
+    // through staff (refunds are manual); confirmed ones respect the cut-off.
+    canCancel: !over && (b.status === "held" || (b.status === "confirmed" && !lateToCancel)),
     cancelNote: lateToCancel
       ? `Online cancellation closes ${cutoffLabel(cutoff)} before the start — call or WhatsApp us.`
       : "",
@@ -401,7 +417,9 @@ export function buildAccountView(args: {
   const ended = (b: Booking) => absMin(b.dateISO, b.endMin) <= now;
   const start = (b: Booking) => absMin(b.dateISO, b.startMin);
   const mine = bookings.filter((b) => b.phone === session.phone);
-  const isUpcoming = (b: Booking) => b.status === "confirmed" && !ended(b);
+  // Held (unpaid), awaiting approval and confirmed bookings are all still "upcoming".
+  const isUpcoming = (b: Booking) =>
+    (b.status === "confirmed" || b.status === "held" || b.status === "awaiting") && !ended(b);
 
   const upcoming = mine
     .filter(isUpcoming)

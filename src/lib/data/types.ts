@@ -55,32 +55,28 @@ export interface Quote {
   codeStatus: "none" | "applied" | "invalid" | "not-better";
 }
 
-/** Sign-up payload. */
+/** New-account details, asked once a WhatsApp number is verified. */
 export interface NewUser {
   firstName: string;
   lastName: string;
-  phone: string;
-  /** Required for new accounts (contact only — login stays phone + password). */
+  /** Required for new accounts (contact only — login is by WhatsApp code). */
   email: string;
-  password: string;
-  /** "Keep me logged in": a 10-day login on this device; otherwise until the browser closes. */
-  remember?: boolean;
 }
 
-export type AuthError = "not-found" | "bad-password" | "exists" | "bad-code";
-
-/** Answer to a "forgot password" request — generic, so it never reveals whether a phone has an account. */
-export interface ResetRequestResult {
+/** Result of the WhatsApp login steps (request code → verify → maybe sign up). */
+export interface LoginResult {
   ok: boolean;
-  message: string;
-  /** Demo mode only (no WhatsApp): the code, shown on screen. */
+  /** Known customer → logged in. */
+  session?: Session;
+  /** Verified number with no account yet → ask for name + email. */
+  needsName?: boolean;
+  phone?: string;
+  /** Prefill for the name step (e.g. a walk-in staff already know). */
+  firstName?: string;
+  lastName?: string;
+  error?: "invalid-phone" | "rate-limited" | "bad-code" | "expired" | "too-many-attempts";
+  /** Dev/demo only: the code, shown on screen instead of sent. */
   devCode?: string;
-}
-
-export interface AuthResult {
-  ok: boolean;
-  session: Session | null;
-  error?: AuthError;
 }
 
 export interface SmashersRepository {
@@ -93,6 +89,8 @@ export interface SmashersRepository {
   createBooking(input: NewBooking): Promise<Booking>;
   /** Patch a booking (status change, edit, cancel). Throws if id is unknown. */
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
+  /** Upload the bank-transfer screenshot for a held booking → `awaiting`. */
+  submitPayment(id: string, file: Blob): Promise<Booking>;
 
   /** Price with any discount the logged-in customer gets (deals, promo code, membership). */
   quote(input: QuoteRequest): Promise<Quote>;
@@ -102,8 +100,6 @@ export interface SmashersRepository {
   getUser(phone: string): Promise<User | null>;
   /** Upsert by phone (register, walk-in, staff edit). */
   saveUser(user: User): Promise<User>;
-  /** Whether any customer record owns this phone (guests must log in instead). */
-  phoneRegistered(phone: string): Promise<boolean>;
 
   // ── Event registrations ──
   listRegistrations(): Promise<Registration[]>;
@@ -113,14 +109,16 @@ export interface SmashersRepository {
     patch: Partial<Registration>,
   ): Promise<Registration>;
 
-  // ── Customer auth + session ──
-  /** `remember` = stay logged in on this device (10 days) instead of until the browser closes. */
-  login(phone: string, password: string, remember?: boolean): Promise<AuthResult>;
-  register(input: NewUser): Promise<AuthResult>;
-  /** Send a 6-digit reset code by WhatsApp (if the phone has an account). */
-  requestPasswordReset(phone: string): Promise<ResetRequestResult>;
-  /** Check the code, set the new password and log in. */
-  resetPassword(phone: string, code: string, password: string, remember?: boolean): Promise<AuthResult>;
+  // ── Customer login (WhatsApp one-time code) + session ──
+  /** Send a 6-digit login code to a WhatsApp number. */
+  requestLoginCode(phone: string): Promise<LoginResult>;
+  /**
+   * Check the code: logs in a known customer, or returns `needsName`.
+   * `remember` = stay logged in on this device for 30 days (else until the browser closes).
+   */
+  verifyLoginCode(phone: string, code: string, remember?: boolean): Promise<LoginResult>;
+  /** Name + email step for a just-verified new number → logged in. */
+  completeSignup(input: NewUser, remember?: boolean): Promise<LoginResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
 
@@ -144,6 +142,5 @@ export const STORAGE_KEYS = {
   users: "smashers_users",
   regs: "smashers_regs",
   session: "smashers_session",
-  resets: "smashers_resets",
   staffAuth: "smashers_staff_auth",
 } as const;

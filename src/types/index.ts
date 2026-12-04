@@ -49,6 +49,11 @@ export interface TableInfo {
   name: string;
   /** Free text, e.g. "15 ft × 28 ft". */
   size: string;
+  /**
+   * Revenue account in the books (Chart of Accounts) that this table's sessions
+   * are credited to, e.g. "Table 1". Blank = "Table <number>".
+   */
+  account?: string;
 }
 
 /**
@@ -100,6 +105,29 @@ export interface ArenaEvent {
   dateISO: DateISO | null;
   /** Rs per participant per day (0 = free / not charged online). */
   fee: number;
+  /** Revenue account in the books, e.g. "Leagues" / "Training Session" (blank = not posted). */
+  account?: string;
+}
+
+/**
+ * A membership plan (the sheet's Plans tab). Nothing is sold online yet: staff
+ * put a customer on a plan in the Customers tab (`plan` + `planUntil`), and the
+ * plan's discounts then apply to that customer's bookings / event days. Active
+ * plans are listed on the site; with none active the section stays hidden.
+ */
+export interface Plan {
+  id: string;
+  name: string;
+  /** Rs per period. */
+  price: number;
+  /** e.g. "month". */
+  period: string;
+  desc: string;
+  /** % off table bookings for members (0 = none). */
+  discount: number;
+  /** % off event / training days for members (0 = none). */
+  eventDiscount: number;
+  active: boolean;
 }
 
 /**
@@ -144,6 +172,8 @@ export interface Config {
   hours: HoursRule[];
   /** Minutes before closing by which the last booking must end. */
   closingBuffer: number;
+  /** Customers can cancel online until this many minutes before the start (default 60). */
+  cancelCutoff: number;
   contactPhone: string;
   /** Blank = hidden. */
   contactEmail: string;
@@ -164,6 +194,8 @@ export interface Config {
   staffPass: string;
   events: ArenaEvent[];
   maintenance: Maintenance[];
+  /** Membership plans (none = no membership offered). */
+  plans: Plan[];
 }
 
 export interface Booking {
@@ -185,8 +217,10 @@ export interface Booking {
   players?: number;
   /** Rs charged. */
   total: number;
-  /** Computed price before any staff discount. */
+  /** Computed price before any discount. */
   baseTotal?: number;
+  /** The discount / deal applied, e.g. "WELCOME10 · 10% off" (blank = none). */
+  deal?: string;
   status: BookingStatus;
   /** Present when `status === 'cancelled'`. */
   cancelledBy?: Actor;
@@ -223,8 +257,12 @@ export interface Registration {
   status: RegistrationStatus;
   /** The event days registered for (empty on older, undated registrations). */
   dates?: DateISO[];
-  /** Rs due: event fee × number of days. */
+  /** Rs due: event fee × number of days, less any discount. */
   total?: number;
+  /** Price before any discount (only when a discount applied). */
+  baseTotal?: number;
+  /** The discount / deal applied (blank = none). */
+  deal?: string;
 }
 
 /** The logged-in customer. Role is always `user`; `null` when logged out. */

@@ -15,8 +15,8 @@ const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: str
 
 /**
  * `#live`: what's on each table right now, plus the next bookings and event
- * holds over the coming week. Public view: other people's bookings arrive
- * without names or phones, so this shows times, tables and session type only.
+ * holds over the coming week, with who booked each slot (client request; the
+ * public API sends names but never phones or amounts).
  * Refreshes with the bookings query (every minute) and the arena clock.
  */
 export function LiveSection({ config }: { config: Config }) {
@@ -24,7 +24,7 @@ export function LiveSection({ config }: { config: Config }) {
   const clock = useArenaClock();
 
   // Cheap to derive (a week of rows), so no memo.
-  const board = clock ? buildLiveBoard({ config, bookings: bookingsData ?? [], clock }) : null;
+  const board = clock ? buildLiveBoard({ config, bookings: bookingsData ?? [], clock, limit: 30 }) : null;
 
   return (
     <section
@@ -93,7 +93,8 @@ export function LiveSection({ config }: { config: Config }) {
               Nothing booked yet. Every table is open.
             </div>
           )}
-          <div className="flex flex-col">
+          {/* Fixed height: more events/bookings scroll inside the box. */}
+          <div className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 flex max-h-[380px] flex-col pr-2" data-testid="live-upcoming-list">
             {board?.upcoming.map((u) => (
               <div
                 key={u.key}
@@ -102,6 +103,11 @@ export function LiveSection({ config }: { config: Config }) {
                 <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#9d9da6]">{u.day}</div>
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-[var(--text)]">{u.time}</div>
+                  {u.who && (
+                    <div className="truncate text-[13px] text-[var(--orange-2)]" data-testid={`live-who-${u.key}`}>
+                      {u.who}
+                    </div>
+                  )}
                   <div className="truncate text-[12.5px] text-[#9d9da6]">
                     {u.kind === "event" ? (
                       <span style={{ color: u.color }}>{u.label}</span>

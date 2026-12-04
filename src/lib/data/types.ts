@@ -18,13 +18,42 @@ import type {
 } from "@/types";
 
 /** A booking to create; the repository assigns `id` (and `createdAt` if absent). */
-export type NewBooking = Omit<Booking, "id"> & { id?: string };
+export type NewBooking = Omit<Booking, "id"> & {
+  id?: string;
+  /** Promo code typed at checkout (the server decides the discount). */
+  promoCode?: string;
+};
 
 /** A registration to create; the repository assigns `id`, `createdAt`, `status`. */
 export type NewRegistration = Omit<
   Registration,
   "id" | "createdAt" | "status"
-> & { status?: Registration["status"] };
+> & { status?: Registration["status"]; promoCode?: string };
+
+/** Ask the server for the price of a booking or event registration (with discounts). */
+export type QuoteRequest =
+  | {
+      kind: "booking";
+      tables: number[];
+      dateISO: string;
+      startMin: number;
+      endMin: number;
+      session: string;
+      promoCode?: string;
+    }
+  | { kind: "event"; eventId: string; dates: string[]; promoCode?: string };
+
+export interface Quote {
+  /** Price before discount, Rs. */
+  base: number;
+  /** Rs off (0 = none). */
+  discount: number;
+  total: number;
+  /** e.g. "WELCOME10 · 10% off" ("" = no discount). */
+  label: string;
+  /** What happened to the promo code: none typed / applied / not valid here / a better discount won. */
+  codeStatus: "none" | "applied" | "invalid" | "not-better";
+}
 
 /** Sign-up payload. */
 export interface NewUser {
@@ -34,6 +63,8 @@ export interface NewUser {
   /** Required for new accounts (contact only — login stays phone + password). */
   email: string;
   password: string;
+  /** "Keep me logged in": a 10-day login on this device; otherwise until the browser closes. */
+  remember?: boolean;
 }
 
 export type AuthError = "not-found" | "bad-password" | "exists" | "bad-code";
@@ -63,6 +94,9 @@ export interface SmashersRepository {
   /** Patch a booking (status change, edit, cancel). Throws if id is unknown. */
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
 
+  /** Price with any discount the logged-in customer gets (deals, promo code, membership). */
+  quote(input: QuoteRequest): Promise<Quote>;
+
   // ── Users (identity = phone) ──
   listUsers(): Promise<User[]>;
   getUser(phone: string): Promise<User | null>;
@@ -80,12 +114,13 @@ export interface SmashersRepository {
   ): Promise<Registration>;
 
   // ── Customer auth + session ──
-  login(phone: string, password: string): Promise<AuthResult>;
+  /** `remember` = stay logged in on this device (10 days) instead of until the browser closes. */
+  login(phone: string, password: string, remember?: boolean): Promise<AuthResult>;
   register(input: NewUser): Promise<AuthResult>;
   /** Send a 6-digit reset code by WhatsApp (if the phone has an account). */
   requestPasswordReset(phone: string): Promise<ResetRequestResult>;
   /** Check the code, set the new password and log in. */
-  resetPassword(phone: string, code: string, password: string): Promise<AuthResult>;
+  resetPassword(phone: string, code: string, password: string, remember?: boolean): Promise<AuthResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
 

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import type { Session } from "@/types";
 import type { BookingPending } from "../booking/BookingSection";
-import { useCreateBooking } from "@/lib/hooks";
+import { useCreateBooking, useQuote } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
-import { money } from "@/lib/format";
 import { ModalShell, ModalError } from "./ModalShell";
+import { PromoPrice } from "./PromoPrice";
 
 /**
  * Confirms the grid's pending booking for the logged-in customer. Booking
@@ -37,10 +37,30 @@ export function BookingModal({
 
   // Clear any prior error on the closed→open edge (render-time, no effect).
   const [wasOpen, setWasOpen] = useState(open);
+  const [promo, setPromo] = useState("");
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setErr("");
+    if (open) {
+      setErr("");
+      setPromo("");
+    }
   }
+
+  // The server's price for this customer (deals / promo code / membership).
+  const quote = useQuote(
+    open && session && pending
+      ? {
+          kind: "booking",
+          tables: pending.tables,
+          dateISO: pending.dateISO,
+          startMin: pending.startMin,
+          endMin: pending.endMin,
+          session: pending.session,
+          promoCode: promo,
+        }
+      : null,
+  );
+  const codeOk = !promo || quote.data?.codeStatus !== "invalid";
 
   if (!pending) return null;
 
@@ -63,8 +83,10 @@ export function BookingModal({
         endMin: pending.endMin,
         durLabel: pending.durLabel,
         session: pending.session,
-        total: pending.total,
+        total: quote.data?.total ?? pending.total,
         status: "confirmed",
+        // Only send a code the server accepted (an invalid one would refuse the booking).
+        promoCode: codeOk ? promo : "",
       });
       const n = pending.tables.length;
       toast(`${n} ${n === 1 ? "table booked!" : "tables booked!"}`, "success");
@@ -88,10 +110,14 @@ export function BookingModal({
         <SumRow label="Time" value={pending.rangeLabel} />
         <SumRow label="Duration" value={pending.durLabel} />
         <SumRow label="Session" value={pending.sessionLabel} />
-        <div className="mt-[3px] flex items-center justify-between border-t border-white/10 pt-[9px] text-[15px]">
-          <span className="text-[#9d9da6]">Total</span>
-          <span className="font-display text-[22px] text-[var(--orange-2)]">{money(pending.total)}</span>
-        </div>
+        <PromoPrice
+          key={open ? "open" : "closed"}
+          quote={quote.data}
+          fallbackTotal={pending.total}
+          appliedCode={promo}
+          onApply={setPromo}
+          loading={quote.isFetching}
+        />
       </div>
 
       {session ? (

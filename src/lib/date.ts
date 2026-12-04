@@ -57,3 +57,21 @@ export function addDaysISO(iso: DateISO, n: number): DateISO {
 export function weekdayOf(iso: DateISO): Weekday {
   return fromISODate(iso).getDay() as Weekday;
 }
+
+/**
+ * Absolute arena minutes for a day-minute on a date (`1500` on the 4th = 1 AM
+ * on the 5th), for comparing times across midnight and days.
+ */
+export function arenaMinute(dateISO: DateISO, min: number): number {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000) * 1440 + min;
+}
+
+/** Minutes from `now` (arena clock) until a booking starts; negative once it has started. */
+export function minutesUntil(
+  dateISO: DateISO,
+  startMin: number,
+  now: { dateISO: DateISO; minutes: number },
+): number {
+  return arenaMinute(dateISO, startMin) - arenaMinute(now.dateISO, now.minutes);
+}

@@ -22,6 +22,26 @@
   League (Rs 800/day) + Group Training (Rs 2,500/day, Sat/Sun 5–7 PM, holds both
   tables); no membership; public "Live schedule" section. Sheet times are
   12-hour ("3:00 PM"), never "25:00".
+- **Client update 2 (2026-12-05, same branch):** account modal = booking
+  history in **Upcoming / History** tabs (date, time, table, session, duration,
+  amount, discount, status; completed = ended by the arena clock; stats);
+  official IG/FB/YT/WA brand icons in the footer (Simple Icons, CC0); the rates
+  blurb "Prices are per table…" removed; **"Keep me logged in"** (opt-in) on
+  log in / sign up / reset = 10-day httpOnly cookie, otherwise a browser-session
+  cookie (≤ 1 day); passwords are never stored client-side — the browser's
+  password manager can save them (`autocomplete=username/current-password` +
+  Credential Management API; the phone is remembered on the device). Customers cancel online until 1 h before start
+  (Settings `cancelCutoff`).
+- **Client update (2026-12-05, branch `feature/owner-flex-accounting`):**
+  accounting sync (above; off by default); booking chart draws coloured bars
+  for the full booking with the booker's name + time for everyone (client
+  request; phone/amount never sent to the public; staff — footer "Staff"
+  passcode — also see session + phone); the start-time
+  control itself takes a typed time (the extra "Exact time" box is gone);
+  discounts — Deals tab (promo codes, automatic deals, per-person), Customers
+  `discount`, Plans tab (memberships, hidden until a plan is active), biggest
+  discount wins, server-side only (`lib/discounts.ts`). Owner how-to:
+  `docs/13-sheets-schema.md` ("How to…", "Deals & discounts", "Accounting sync").
 - **Client spec (2026-12-04):** official name **Smashers Table Tennis Club**,
   address/phone/Maps/IG/FB/YT/WA in Settings (defaults in `lib/config.ts`;
   helpers in `lib/contact.ts`); bigger logo (`components/customer/Logo.tsx`
@@ -86,8 +106,12 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   app's tabs plus the arena's accounting books (journals, chart of accounts,
   stock log, live ledger/trial-balance pivots, statements — copied from the old
   workbook 2026-12-02 by `scripts/copy-accounts.mts`, verified cell-identical).
-  App code must **never write the accounting tabs**; the old workbook is an
-  archive after cut-over. Never run `copy-accounts --replace` after cut-over
+  App code writes the accounting tabs **only via the accounting sync**
+  (user-requested 2026-12-05, `src/server/accounting.ts` + `ledger.ts`):
+  append-only SJV / JV rows and new Chart of Accounts rows, never editing or
+  deleting existing entries, and **off** unless Settings `accountingSync`=TRUE
+  + `accountingFrom` (owner flips it at cut-over). Payments (BRV/CRV) are not
+  posted yet (WhatsApp PR #8). The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
   (it would discard entries made in the App DB).
 - **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
   forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for
@@ -111,7 +135,8 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
 - Two sheets: **production** "Smashers App DB" (id only in Netlify) and
   **"Smashers App DB (dev)"** for local work/tests — `.env.local` points at dev.
   Never run tests or scripts against production.
-- Privacy: list endpoints redact other people's bookings/registrations for
+- Privacy: list endpoints redact other people's bookings (name kept for the
+  chart; no phone/amount) and registrations for
   non-staff (availability fields only); `/api/users` is staff-only and never
   returns credentials.
 - Customer matching + time rules: see "Customer identity & matching" and "Time"

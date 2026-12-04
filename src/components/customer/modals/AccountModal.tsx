@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { ArenaEvent, Session, SessionType, TableInfo } from "@/types";
 import {
   useBookings,
@@ -10,12 +10,15 @@ import {
 } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { buildAccountView, type AccountBookingRow } from "@/lib/events";
-import { todayISO } from "@/lib/date";
+import { arenaClock } from "@/lib/date";
+import { money } from "@/lib/format";
 import { ModalShell } from "./ModalShell";
 
 /**
- * The logged-in user's account: upcoming bookings (cancellable), past visits,
- * and event registrations, plus sign-out. Cancellation patches the booking via
+ * The logged-in user's account: booking history in two tabs — **Upcoming**
+ * (cancellable) and **History** (completed / cancelled / no-show, with totals) —
+ * each showing date, time, table, session type, duration and amount; plus event
+ * registrations and sign-out. Cancellation patches the booking via
  * `useUpdateBooking`; sign-out clears the session. Mirrors the design's account
  * panel + `cancelBooking`/`logout`.
  */
@@ -26,6 +29,7 @@ export function AccountModal({
   events,
   tableList,
   sessions,
+  cancelCutoff = 60,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,12 +37,26 @@ export function AccountModal({
   events: ArenaEvent[];
   tableList: TableInfo[];
   sessions: SessionType[];
+  /** Online cancellation closes this many minutes before the start. */
+  cancelCutoff?: number;
 }) {
   const { toast } = useToast();
   const { data: bookingsData } = useBookings();
   const { data: regsData } = useRegistrations();
   const updateBooking = useUpdateBooking();
   const logout = useLogout();
+  const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
+
+  // Re-read the clock each time the modal opens (render-time, no effect).
+  const [clock, setClock] = useState(() => arenaClock());
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setClock(arenaClock());
+      setTab("upcoming");
+    }
+  }
 
   const view = useMemo(
     () =>
@@ -47,12 +65,15 @@ export function AccountModal({
         registrations: regsData ?? [],
         events,
         session,
-        today: todayISO(),
+        today: clock.dateISO,
+        nowMin: clock.minutes,
+        cancelCutoff,
         tableList,
         sessions,
       }),
-    [bookingsData, regsData, events, session, tableList, sessions],
+    [bookingsData, regsData, events, session, tableList, sessions, clock, cancelCutoff],
   );
+  const rows = tab === "upcoming" ? view.upcoming : view.past;
 
   const cancel = (id: string) => {
     updateBooking.mutate(
@@ -92,37 +113,71 @@ export function AccountModal({
         </button>
       </div>
 
-      <SectionLabel className="text-[var(--acid)]">Upcoming</SectionLabel>
-      <div className="mb-[26px] flex flex-col gap-2.5">
-        {view.upcoming.map((row) => (
-          <BookingRow key={row.id} row={row} onCancel={() => cancel(row.id)} />
+      <div className="mb-4 flex gap-1 rounded-[11px] border border-white/[0.08] bg-white/[0.03] p-1" role="tablist">
+        {(
+          [
+            ["upcoming", "Upcoming", view.upcoming.length],
+            ["history", "History", view.past.length],
+          ] as const
+        ).map(([id, label, n]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            data-testid={`account-tab-${id}`}
+            onClick={() => setTab(id)}
+            className={`flex-1 rounded-lg p-2.5 text-[13px] font-semibold transition-colors ${
+              tab === id ? "bg-[var(--orange)] text-[#0a0a0c]" : "text-[#c8c8cf] hover:text-white"
+            }`}
+          >
+            {label} <span className="font-mono text-[11px] opacity-75">({n})</span>
+          </button>
         ))}
-        {view.upcoming.length === 0 && (
-          <EmptyNote>
-            No upcoming bookings —{" "}
-            <button
-              type="button"
-              onClick={onClose}
-              className="font-semibold text-[var(--orange-2)] underline"
-            >
-              book a table
-            </button>
-            .
-          </EmptyNote>
-        )}
       </div>
 
-      <SectionLabel className="text-[#9d9da6]">Past visits</SectionLabel>
-      <div className="mb-[26px] flex flex-col gap-2.5">
-        {view.past.map((row) => (
-          <BookingRow key={row.id} row={row} past />
+      {tab === "history" && view.stats.sessions > 0 && (
+        <div data-testid="account-stats" className="mb-3 grid grid-cols-3 gap-2 text-center">
+          <Stat value={String(view.stats.sessions)} label={view.stats.sessions === 1 ? "session played" : "sessions played"} />
+          <Stat value={`${view.stats.hours}`} label="hours on the table" />
+          <Stat value={money(view.stats.spent)} label="total spent" />
+        </div>
+      )}
+
+      {/* Fixed height: a long history scrolls inside the box, the modal stays put. */}
+      <div
+        className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 mb-[26px] flex max-h-[min(400px,44vh)] flex-col gap-2.5 pr-2"
+        data-testid={`account-list-${tab}`}
+      >
+        {rows.map((row) => (
+          <BookingRow
+            key={row.id}
+            row={row}
+            past={tab === "history"}
+            onCancel={tab === "upcoming" ? () => cancel(row.id) : undefined}
+          />
         ))}
-        {view.past.length === 0 && <EmptyNote>No past visits yet.</EmptyNote>}
+        {rows.length === 0 &&
+          (tab === "upcoming" ? (
+            <EmptyNote>
+              No upcoming bookings —{" "}
+              <button
+                type="button"
+                onClick={onClose}
+                className="font-semibold text-[var(--orange-2)] underline"
+              >
+                book a table
+              </button>
+              .
+            </EmptyNote>
+          ) : (
+            <EmptyNote>No past bookings yet — they&apos;ll show here after you play.</EmptyNote>
+          ))}
       </div>
 
       <SectionLabel className="text-[#9d9da6]">Event registrations</SectionLabel>
       {view.regs.length > 0 ? (
-        <div className="flex flex-col gap-2.5">
+        <div className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 flex max-h-[220px] flex-col gap-2.5 pr-2" data-testid="account-regs">
           {view.regs.map((r) => (
             <div
               key={r.id}
@@ -155,40 +210,73 @@ function BookingRow({
   past?: boolean;
   onCancel?: () => void;
 }) {
+  const details = [
+    ["Time", row.time],
+    ["Session", row.session || "—"],
+    ["Duration", row.duration],
+  ] as const;
   return (
     <div
-      className={`flex items-center gap-3.5 rounded-xl border px-4 py-3.5 ${
+      data-testid={`account-booking-${row.id}`}
+      className={`rounded-xl border px-4 py-3.5 ${
         past ? "border-white/[0.06] bg-white/[0.02]" : "border-white/[0.07] bg-white/[0.03]"
-      } ${row.cancelled ? "opacity-50" : ""}`}
+      } ${row.cancelled ? "opacity-60" : ""}`}
     >
-      <div className="min-w-0 flex-1">
-        <div className={`text-[15px] font-bold ${past ? "text-[#c8c8cf]" : ""}`}>
-          {row.title} · {row.date}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className={`text-[15px] font-bold ${past ? "text-[#d6d6dc]" : ""}`}>{row.date}</div>
+          <div className="mt-[2px] font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--orange-2)]">
+            {row.title}
+          </div>
         </div>
-        <div className="mt-[3px] text-[12.5px] text-[#9d9da6]">
-          {row.time} · {row.meta}
+        <div className="shrink-0 text-right">
+          <div className={`text-[15px] font-bold ${past ? "text-[#d6d6dc]" : ""}`}>{row.total}</div>
+          <div
+            className={`mt-[3px] font-mono text-[9.5px] uppercase tracking-[0.08em] ${
+              row.ok ? "text-[var(--acid)]" : "text-[#ff8a7a]"
+            }`}
+          >
+            {row.statusLabel}
+          </div>
         </div>
       </div>
-      <div className="text-right">
-        <div className={`text-sm font-bold ${past ? "text-[#c8c8cf]" : ""}`}>{row.total}</div>
-        <div
-          className={`mt-[3px] font-mono text-[9.5px] tracking-[0.06em] ${
-            row.ok ? "text-[var(--acid)]" : "text-[#ff8a7a]"
-          }`}
-        >
-          {row.statusLabel}
-        </div>
+      <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-2.5">
+        {details.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#6b6b74]">{label}</div>
+            <div className="mt-0.5 text-[12.5px] leading-snug text-[#c8c8cf]">{value}</div>
+          </div>
+        ))}
       </div>
-      {row.canCancel && onCancel && (
-        <button
-          type="button"
-          data-testid={`account-cancel-${row.id}`}
-          onClick={onCancel}
-          className="rounded-[9px] border border-[rgba(255,94,26,0.25)] bg-[rgba(255,94,26,0.08)] px-3.5 py-[9px] text-xs font-semibold text-[#ff8a7a] transition-colors hover:bg-[rgba(255,94,26,0.16)]"
-        >
-          Cancel
-        </button>
+      {row.cancelNote && (
+        <div className="mt-2.5 text-[12px] text-[#ffb38a]" data-testid={`account-cancel-note-${row.id}`}>
+          {row.cancelNote}
+        </div>
       )}
+      {(row.deal || (row.canCancel && onCancel)) && (
+        <div className="mt-2.5 flex items-center justify-between gap-3">
+          <span className="text-[12px] text-[#7dffc0]">{row.deal}</span>
+          {row.canCancel && onCancel && (
+            <button
+              type="button"
+              data-testid={`account-cancel-${row.id}`}
+              onClick={onCancel}
+              className="rounded-[9px] border border-[rgba(255,94,26,0.25)] bg-[rgba(255,94,26,0.08)] px-3.5 py-[7px] text-xs font-semibold text-[#ff8a7a] transition-colors hover:bg-[rgba(255,94,26,0.16)]"
+            >
+              Cancel booking
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-[10px] border border-white/[0.07] bg-white/[0.03] px-2 py-2.5">
+      <div className="font-display text-[19px] leading-none text-[var(--orange-2)]">{value}</div>
+      <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.08em] text-[#9d9da6]">{label}</div>
     </div>
   );
 }

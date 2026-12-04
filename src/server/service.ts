@@ -11,14 +11,17 @@ import type {
   NewBooking,
   NewRegistration,
   NewUser,
+  Quote,
+  QuoteRequest,
   ResetRequestResult,
 } from "@/lib/data/types";
-import { eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
+import { activePlan, bestDiscount, type Deal, type Discount } from "@/lib/discounts";
+import { cutoffLabel, eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { unavailabilityReason } from "@/lib/occupancy";
 import { SLOT_MINUTES } from "@/lib/time";
-import { addDaysISO, todayISO, weekdayOf } from "@/lib/date";
+import { addDaysISO, arenaClock, minutesUntil, todayISO, weekdayOf } from "@/lib/date";
 import {
   bookingFromRow,
   bookingToRow,
@@ -26,12 +29,24 @@ import {
   configToTabs,
   customerFromRow,
   customerToRow,
+  dealFromRow,
   matchName,
   normalizePhone,
   registrationFromRow,
   registrationToRow,
   type CustomerRecord,
+  type Row,
 } from "./codec";
+import type { Ledger } from "./ledger";
+import {
+  accountingSettings,
+  bookingSale,
+  customerAccountName,
+  idTime,
+  registrationSales,
+  reversal,
+  type AccountingSettings,
+} from "./accounting";
 import { TABS, type TableStore } from "./store";
 import { hashPassword, safeEqual, verifyPassword } from "./crypto";
 import type { WhatsAppSender } from "./whatsapp";
@@ -66,6 +81,10 @@ export function newCustomer(over: Partial<CustomerRecord> & { phone: string }): 
     resetExpires: "",
     resetAttempts: 0,
     resetSent: [],
+    account: "",
+    discount: 0,
+    plan: "",
+    planUntil: "",
     ...over,
   };
 }
@@ -118,13 +137,16 @@ function toSession(c: CustomerRecord): Session {
   return { role: "user", phone: c.phone, firstName: c.firstName, lastName: c.lastName };
 }
 
-/** Hide other people's personal data; availability fields stay intact. */
+/**
+ * Hide other people's personal data: no phone and no amount. The name stays so
+ * the booking chart can show who booked each slot (client request, 2026-12-05).
+ */
 export function redactBooking(b: Booking): Booking {
   return {
     id: b.id,
     phone: "",
-    firstName: "",
-    lastName: "",
+    firstName: b.firstName,
+    lastName: b.lastName,
     tables: b.tables,
     dateISO: b.dateISO,
     startMin: b.startMin,
@@ -151,6 +173,17 @@ export interface ServiceOptions {
   resetTemplate?: string;
   /** 6-digit code generator (tests inject a fixed one). */
   makeCode?: () => string;
+  /**
+   * The books (General Entries + Chart of Accounts). Absent = no accounting
+   * sync. Even when present, nothing is posted unless Settings
+   * `accountingSync` = TRUE and `accountingFrom` is set.
+   */
+  ledger?: Ledger;
+  /**
+   * Run a task after the response is sent (Next's `after`). Absent = run it
+   * inline (tests). Accounting failures are logged, never shown to customers.
+   */
+  defer?: (task: () => Promise<void>) => void;
 }
 
 function randomCode(): string {
@@ -165,6 +198,8 @@ export function createService({
   whatsapp,
   resetTemplate = "password_reset",
   makeCode = randomCode,
+  ledger,
+  defer,
 }: ServiceOptions) {
   /** Rate-limit log for phones without an account (so answers look identical). */
   const unknownResets = new Map<string, number[]>();
@@ -172,13 +207,14 @@ export function createService({
   async function getConfig(): Promise<Config> {
     // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
     const optional = (tab: (typeof TABS)[keyof typeof TABS]) => store.read(tab).catch(() => []);
-    const [settings, rates, hours, tables, events, maintenance] = await Promise.all([
+    const [settings, rates, hours, tables, events, maintenance, plans] = await Promise.all([
       store.read(TABS.settings),
       store.read(TABS.rates),
       optional(TABS.hours),
       optional(TABS.tables),
       store.read(TABS.events),
       store.read(TABS.maintenance),
+      optional(TABS.plans),
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     return configFromTabs({
@@ -188,28 +224,35 @@ export function createService({
       tables: rows(tables),
       events: rows(events),
       maintenance: rows(maintenance),
+      plans: rows(plans),
     });
+  }
+
+  /** Deals tab (server-only). A sheet without the tab simply has no deals. */
+  async function readDeals(): Promise<Deal[]> {
+    const rows = await store.read(TABS.deals).catch(() => []);
+    return rows.map((x) => dealFromRow(x.row)).filter((d): d is Deal => d !== null);
   }
 
   async function readBookings() {
     return (await store.read(TABS.bookings, { fresh: true }))
-      .map((s) => ({ rowNumber: s.rowNumber, value: bookingFromRow(s.row) }))
-      .filter((x): x is { rowNumber: number; value: Booking } => x.value !== null);
+      .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, value: bookingFromRow(s.row) }))
+      .filter((x): x is { rowNumber: number; raw: Row; value: Booking } => x.value !== null);
   }
 
   async function readCustomers() {
     return (await store.read(TABS.customers, { fresh: true }))
-      .map((s) => ({ rowNumber: s.rowNumber, value: customerFromRow(s.row) }))
-      .filter((x): x is { rowNumber: number; value: CustomerRecord } => x.value !== null);
+      .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, value: customerFromRow(s.row) }))
+      .filter((x): x is { rowNumber: number; raw: Row; value: CustomerRecord } => x.value !== null);
   }
 
   async function readRegistrations() {
     return (await store.read(TABS.registrations, { fresh: true }))
-      .map((s) => ({ rowNumber: s.rowNumber, value: registrationFromRow(s.row) }))
-      .filter((x): x is { rowNumber: number; value: Registration } => x.value !== null);
+      .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, value: registrationFromRow(s.row) }))
+      .filter((x): x is { rowNumber: number; raw: Row; value: Registration } => x.value !== null);
   }
 
-  type CustomerHit = { rowNumber: number; value: CustomerRecord };
+  type CustomerHit = { rowNumber: number; raw?: Row; value: CustomerRecord };
 
   async function findCustomer(phone: string, list?: CustomerHit[]): Promise<CustomerHit | null> {
     const p = normalizePhone(phone);
@@ -227,6 +270,117 @@ export function createService({
       (c) => !c.value.phone && matchName(c.value.firstName, c.value.lastName) === want,
     );
     return hits.length === 1 ? hits[0] : null;
+  }
+
+  // ── Discounts ──
+  /** The best discount for this customer (deals, promo code, personal %, membership). */
+  async function discountFor(
+    cfg: Config,
+    phone: string,
+    ctx: { kind: "booking" | "event"; base: number; dateISO: string; startMin?: number; session?: string; eventId?: string; code: string },
+  ): Promise<Discount> {
+    const [deals, customer] = await Promise.all([readDeals(), findCustomer(phone)]);
+    const c = customer?.value;
+    return bestDiscount(deals, {
+      ...ctx,
+      dow: weekdayOf(ctx.dateISO),
+      phone,
+      personalPercent: c?.discount ?? 0,
+      plan: c ? activePlan(cfg.plans, c.plan, c.planUntil, ctx.dateISO) : null,
+    });
+  }
+
+  const codeError = (d: Discount) =>
+    d.codeStatus === "invalid"
+      ? bad("That promo code isn't valid for this booking. Remove it or try another.")
+      : null;
+
+  // ── Accounting sync (append-only; see src/server/accounting.ts) ──
+  /** Run after the response (or inline in tests); failures are logged and retried by `syncAccounting`. */
+  async function later(task: () => Promise<void>): Promise<void> {
+    const run = () => task().catch((e) => console.error("[accounting]", e));
+    if (defer) defer(run);
+    else await run();
+  }
+
+  /** Accounting settings when the sync is switched on (and a ledger is attached), else null. */
+  async function accounting(): Promise<AccountingSettings | null> {
+    if (!ledger) return null;
+    const rows = (await store.read(TABS.settings)).map((x) => x.row);
+    const acc = accountingSettings(rows);
+    return acc.enabled ? acc : null;
+  }
+
+  /**
+   * The customer's account in the Chart of Accounts, creating it on first use
+   * (and remembering it in the Customers `account` column).
+   */
+  async function customerAccount(phone: string, first: string, last: string, acc: AccountingSettings): Promise<string> {
+    const hit = await findCustomer(phone);
+    if (hit?.value.account) return hit.value.account;
+    const c = hit?.value;
+    // Their exact name is theirs if they came from the books, or signed up before
+    // the sync started (the accountant opened their account by hand).
+    const owns = !!c && (c.source === "accounts-import" || (!!c.createdAt && c.createdAt < acc.from));
+    const { name, isNew } = customerAccountName(
+      c?.firstName || first,
+      c?.lastName || last,
+      phone,
+      await ledger!.accountNames(),
+      owns,
+    );
+    if (isNew) await ledger!.addAccount(name, acc.customerCategory);
+    if (hit) {
+      await store.update(TABS.customers, hit.rowNumber, {
+        ...hit.raw,
+        ...customerToRow({ ...hit.value, account: name }),
+      });
+    }
+    return name;
+  }
+
+  /** Write ledger bookkeeping columns (voucher / reversal) onto a row, keeping everything else. */
+  async function markRow(tab: typeof TABS.bookings | typeof TABS.registrations, id: string, cols: Row) {
+    const rows = await store.read(tab, { fresh: true });
+    const hit = rows.find((x) => (x.row.id ?? "").trim() === id);
+    if (hit) await store.update(tab, hit.rowNumber, { ...hit.row, ...cols });
+  }
+
+  const vouchers = (v: string | undefined) =>
+    (v ?? "").split(/[,;\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+
+  /** Post the SJV for a confirmed booking that hasn't been posted yet. */
+  async function postBooking(cfg: Config, b: Booking, acc: AccountingSettings) {
+    const account = await customerAccount(b.phone, b.firstName, b.lastName, acc);
+    const [no] = await ledger!.post([bookingSale(cfg, b, account)]);
+    await markRow(TABS.bookings, b.id, { voucher: String(no) });
+  }
+
+  /** Reverse a posted booking (JV), once. */
+  async function reverseBooking(cfg: Config, b: Booking, saleNo: number, acc: AccountingSettings) {
+    const account = await customerAccount(b.phone, b.firstName, b.lastName, acc);
+    const sale = bookingSale(cfg, { ...b, status: "confirmed" }, account);
+    const [no] = await ledger!.post([reversal(sale, saleNo, arenaToday(now()), "booking cancelled")]);
+    await markRow(TABS.bookings, b.id, { reversal: String(no) });
+  }
+
+  async function postRegistration(cfg: Config, r: Registration, acc: AccountingSettings) {
+    const event = cfg.events.find((e) => e.id === r.eventName);
+    if (!event) return;
+    const sales = registrationSales(event, r, await customerAccount(r.phone, r.name, "", acc));
+    if (!sales.length) return;
+    const nos = await ledger!.post(sales);
+    await markRow(TABS.registrations, r.id, { voucher: nos.join(",") });
+  }
+
+  async function reverseRegistration(cfg: Config, r: Registration, saleNos: number[], acc: AccountingSettings) {
+    const event = cfg.events.find((e) => e.id === r.eventName);
+    if (!event) return;
+    const sales = registrationSales(event, r, await customerAccount(r.phone, r.name, "", acc));
+    if (sales.length !== saleNos.length) return; // edited since — leave it to the accountant
+    const today = arenaToday(now());
+    const nos = await ledger!.post(sales.map((v, i) => reversal(v, saleNos[i], today, "registration cancelled")));
+    await markRow(TABS.registrations, r.id, { reversal: nos.join(",") });
   }
 
   return {
@@ -322,6 +476,15 @@ export function createService({
       }
 
       const computed = computeTotal(cfg, session.id, tables, (endMin - startMin) / SLOT_MINUTES);
+      // Customers get the best discount they qualify for (staff set the total themselves).
+      let discount: Discount = { amount: 0, label: "", codeStatus: "none" };
+      if (!caller.staff) {
+        discount = await discountFor(cfg, phone, {
+          kind: "booking", base: computed, dateISO, startMin, session: session.id, code: str(input.promoCode, 40),
+        });
+        const err = codeError(discount);
+        if (err) throw err;
+      }
       const booking: Booking = {
         id: newId("b", now()),
         phone,
@@ -333,16 +496,24 @@ export function createService({
         endMin,
         durLabel: str(input.durLabel, 40) || durationText(endMin - startMin),
         session: session.id,
-        total: caller.staff && isInt(input.total) ? input.total : computed,
+        total: caller.staff && isInt(input.total) ? input.total : computed - discount.amount,
         status: "confirmed",
         createdAt: today,
       };
+      if (discount.amount > 0) {
+        booking.baseTotal = computed;
+        booking.deal = discount.label;
+      }
       if (caller.staff) {
         booking.baseTotal = computed;
         const source = str(input.source, 40);
         if (source) booking.source = source;
       }
       await store.append(TABS.bookings, bookingToRow(booking));
+      await later(async () => {
+        const acc = await accounting();
+        if (acc && booking.createdAt! >= acc.from) await postBooking(cfg, booking, acc);
+      });
       return booking;
     },
 
@@ -356,13 +527,103 @@ export function createService({
         const own = caller.customer && caller.customer.phone === hit.value.phone;
         const isCancel = patch.status === "cancelled";
         if (!own || !isCancel) throw forbidden();
-        if (hit.value.status === "cancelled" || hit.value.dateISO < arenaToday(now())) {
-          throw forbidden("This booking can no longer be cancelled.");
+        if (hit.value.status !== "confirmed") throw forbidden("This booking can no longer be cancelled.");
+        const cutoff = (await getConfig()).cancelCutoff;
+        if (minutesUntil(hit.value.dateISO, hit.value.startMin, arenaClock(now())) < cutoff) {
+          throw forbidden(
+            `Bookings can be cancelled online up to ${cutoffLabel(cutoff)} before the start. Please call or WhatsApp us.`,
+          );
         }
         updated = { ...hit.value, status: "cancelled", cancelledBy: "user" };
       }
-      await store.update(TABS.bookings, hit.rowNumber, bookingToRow(updated));
+      await store.update(TABS.bookings, hit.rowNumber, { ...hit.raw, ...bookingToRow(updated) });
+      const saleNo = vouchers(hit.raw.voucher)[0];
+      if (updated.status === "cancelled" && saleNo && !vouchers(hit.raw.reversal).length) {
+        await later(async () => {
+          const acc = await accounting();
+          if (acc) await reverseBooking(await getConfig(), hit.value, saleNo, acc);
+        });
+      }
       return updated;
+    },
+
+    // ── Prices (with discounts) ──
+    async quote(caller: Caller, input: QuoteRequest): Promise<Quote> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Log in to see your price.");
+      const cfg = await getConfig();
+      const phone = caller.customer.phone;
+      const code = str(input?.promoCode, 40);
+      let base: number;
+      let discount: Discount;
+      if (input?.kind === "event") {
+        const event = cfg.events.find((e) => e.id === str(input.eventId));
+        if (!event) throw new HttpError(404, "not-found", "Event not found");
+        const offered = eventOccurrences(event, arenaToday(now()));
+        const dates = (Array.isArray(input.dates) ? input.dates : []).filter((d) => offered.includes(d)).sort();
+        base = registrationTotal(event, dates.length);
+        discount = dates.length && base > 0
+          ? await discountFor(cfg, phone, { kind: "event", base, dateISO: dates[0], eventId: event.id, code })
+          : { amount: 0, label: "", codeStatus: code ? "invalid" : "none" };
+      } else if (input?.kind === "booking") {
+        const session = sessionFor(cfg, str(input.session, 40));
+        const tables = Array.isArray(input.tables) ? [...new Set(input.tables)].filter((t) => isInt(t)) : [];
+        const dateISO = str(input.dateISO, 10);
+        if (!session || !tables.length || !isInt(input.startMin) || !isInt(input.endMin) || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) {
+          throw bad("Invalid booking.");
+        }
+        base = computeTotal(cfg, session.id, tables, Math.max(0, input.endMin - input.startMin) / SLOT_MINUTES);
+        discount = await discountFor(cfg, phone, {
+          kind: "booking", base, dateISO, startMin: input.startMin, session: session.id, code,
+        });
+      } else {
+        throw bad("Invalid quote request.");
+      }
+      return {
+        base,
+        discount: discount.amount,
+        total: base - discount.amount,
+        label: discount.label,
+        codeStatus: discount.codeStatus,
+      };
+    },
+
+    // ── Accounting ──
+    /**
+     * Catch-up: post anything the after-response sync missed (e.g. a Sheets
+     * error) — SJVs for confirmed bookings / registrations, reversals for
+     * cancelled ones, accounts for sign-ups. Staff only; append-only; safe to re-run.
+     */
+    async syncAccounting(caller: Caller): Promise<{ enabled: boolean; posted: number; reversed: number }> {
+      if (!caller.staff) throw forbidden();
+      const acc = await accounting();
+      if (!acc) return { enabled: false, posted: 0, reversed: 0 };
+      const cfg = await getConfig();
+      const settled = (id: string) => (idTime(id) ?? 0) < now().getTime() - 2 * 60_000;
+      let posted = 0;
+      let reversed = 0;
+      for (const { raw, value: b } of await readBookings()) {
+        if (!b.createdAt || b.createdAt < acc.from || !settled(b.id)) continue;
+        const sale = vouchers(raw.voucher)[0];
+        if (!sale && b.status === "confirmed") {
+          await postBooking(cfg, b, acc);
+          posted++;
+        } else if (sale && b.status === "cancelled" && !vouchers(raw.reversal).length) {
+          await reverseBooking(cfg, b, sale, acc);
+          reversed++;
+        }
+      }
+      for (const { raw, value: r } of await readRegistrations()) {
+        if (!r.createdAt || r.createdAt < acc.from || !settled(r.id)) continue;
+        const sales = vouchers(raw.voucher);
+        if (!sales.length && r.status === "confirmed") {
+          await postRegistration(cfg, r, acc);
+          posted++;
+        } else if (sales.length && r.status === "cancelled" && !vouchers(raw.reversal).length) {
+          await reverseRegistration(cfg, r, sales, acc);
+          reversed++;
+        }
+      }
+      return { enabled: true, posted, reversed };
     },
 
     // ── Users ──
@@ -395,7 +656,7 @@ export function createService({
         walkIn: hit ? hit.value.walkIn : true,
         createdAt: hit?.value.createdAt || arenaToday(now()),
       });
-      if (hit) await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
+      if (hit) await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       else await store.append(TABS.customers, customerToRow(record));
       return { ...user, phone, password: null, walkIn: record.walkIn || !record.passwordHash };
     },
@@ -446,6 +707,15 @@ export function createService({
       if (full.length) {
         throw new HttpError(409, "full", `Sorry, ${full.length === dates.length ? "this event is" : "one of those days is"} full.`);
       }
+      const base = registrationTotal(event, dates.length); // never the client's number
+      let discount: Discount = { amount: 0, label: "", codeStatus: "none" };
+      if (!caller.staff && base > 0) {
+        discount = await discountFor(cfg, phone, {
+          kind: "event", base, dateISO: dates[0], eventId: event.id, code: str(input.promoCode, 40),
+        });
+        const err = codeError(discount);
+        if (err) throw err;
+      }
       const reg: Registration = {
         id: newId("r", now()),
         phone,
@@ -454,9 +724,17 @@ export function createService({
         createdAt: today,
         status: "confirmed",
         dates,
-        total: registrationTotal(event, dates.length), // never the client's number
+        total: base - discount.amount,
       };
+      if (discount.amount > 0) {
+        reg.baseTotal = base;
+        reg.deal = discount.label;
+      }
       await store.append(TABS.registrations, registrationToRow(reg));
+      await later(async () => {
+        const acc = await accounting();
+        if (acc && reg.createdAt >= acc.from) await postRegistration(cfg, reg, acc);
+      });
       return reg;
     },
 
@@ -471,7 +749,14 @@ export function createService({
         if (!own || patch.status !== "cancelled") throw forbidden();
         updated = { ...hit.value, status: "cancelled" };
       }
-      await store.update(TABS.registrations, hit.rowNumber, registrationToRow(updated));
+      await store.update(TABS.registrations, hit.rowNumber, { ...hit.raw, ...registrationToRow(updated) });
+      const saleNos = vouchers(hit.raw.voucher);
+      if (updated.status === "cancelled" && saleNos.length && !vouchers(hit.raw.reversal).length) {
+        await later(async () => {
+          const acc = await accounting();
+          if (acc) await reverseRegistration(await getConfig(), hit.value, saleNos, acc);
+        });
+      }
       return updated;
     },
 
@@ -510,8 +795,13 @@ export function createService({
         walkIn: false,
         createdAt: hit?.value.createdAt || arenaToday(now()),
       });
-      if (hit) await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
+      if (hit) await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       else await store.append(TABS.customers, customerToRow(record));
+      // Open their account in the Chart of Accounts (when the accounting sync is on).
+      await later(async () => {
+        const acc = await accounting();
+        if (acc) await customerAccount(phone, firstName, lastName, acc);
+      });
       return { ok: true, session: toSession(record) };
     },
 
@@ -563,7 +853,7 @@ export function createService({
         resetAttempts: 0,
         resetSent: sent,
       };
-      await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
+      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       await whatsapp.send({
         to: phone,
         text: `${code} is your Smashers password reset code. It expires in 10 minutes. Don't share it with anyone.`,
@@ -585,17 +875,17 @@ export function createService({
       const c = hit.value;
       const expired = !c.resetExpires || Date.parse(c.resetExpires) <= now().getTime();
       if (expired || c.resetAttempts >= RESET.maxAttempts) {
-        await store.update(TABS.customers, hit.rowNumber, customerToRow(clearReset(c)));
+        await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(clearReset(c)) });
         return fail;
       }
       if (!/^\d{6}$/.test(code) || !(await verifyPassword(code, c.resetHash))) {
         const attempts = c.resetAttempts + 1;
         const next = attempts >= RESET.maxAttempts ? clearReset(c) : { ...c, resetAttempts: attempts };
-        await store.update(TABS.customers, hit.rowNumber, customerToRow(next));
+        await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(next) });
         return fail;
       }
       const record = clearReset({ ...c, passwordHash: await hashPassword(pw) });
-      await store.update(TABS.customers, hit.rowNumber, customerToRow(record));
+      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       return { ok: true, session: toSession(record) };
     },
 

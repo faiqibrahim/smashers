@@ -1,7 +1,12 @@
+import type { CSSProperties } from "react";
 import type { Config } from "@/types";
 import { weeklyHours } from "@/lib/hours";
 import { isLink, socialLinks, telHref } from "@/lib/contact";
 import { Logo } from "./Logo";
+import { SocialIcon } from "./SocialIcon";
+
+/** Brand colours, used as the hover background of each social button. */
+const BRAND = { ig: "#E4405F", fb: "#0866FF", yt: "#FF0000", wa: "#25D366" } as const;
 
 /**
  * Footer: logo + blurb, social links (IG / FB / YT / WA; blank ones hidden),
@@ -11,9 +16,15 @@ import { Logo } from "./Logo";
 export function SiteFooter({
   config,
   openNow,
+  staffView = false,
+  onStaff,
 }: {
   config: Config;
   openNow: boolean;
+  /** Staff view unlocked on this device. */
+  staffView?: boolean;
+  /** Open the staff passcode prompt (or lock, when unlocked). */
+  onStaff?: () => void;
 }) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
   const statusText = openNow ? "OPEN NOW" : "CLOSED";
@@ -40,9 +51,10 @@ export function SiteFooter({
                 aria-label={s.name}
                 title={s.name}
                 data-testid={`social-${s.key}`}
-                className="flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.05] font-mono text-xs text-[#c8c8cf] no-underline transition-colors hover:bg-[var(--orange)] hover:text-[#0a0a0c]"
+                className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.05] text-[#e6e6ea] no-underline transition-colors hover:border-transparent hover:bg-[var(--brand)] hover:text-white"
+                style={{ "--brand": BRAND[s.key] } as CSSProperties}
               >
-                {s.label}
+                <SocialIcon name={s.key} size={19} />
               </a>
             ))}
           </div>
@@ -140,7 +152,19 @@ export function SiteFooter({
 
       <div className="mx-auto mt-[46px] flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
-        <span>LAHORE · PAKISTAN</span>
+        <span className="flex items-center gap-4">
+          <span>LAHORE · PAKISTAN</span>
+          {onStaff && (
+            <button
+              type="button"
+              data-testid="staff-link"
+              onClick={onStaff}
+              className="uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
+            >
+              {staffView ? "Staff view · lock" : "Staff"}
+            </button>
+          )}
+        </span>
       </div>
     </footer>
   );

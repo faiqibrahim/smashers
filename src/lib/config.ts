@@ -21,8 +21,8 @@ export const DEFAULT_CONFIG: Config = {
     "Lahore's home for serious table tennis. Pro tables, a weekend ranking league, and coached group training.",
   tables: 2,
   tableList: [
-    { number: 1, name: "DC203", size: "15 ft × 28 ft" },
-    { number: 2, name: "Apollo Onyx 2", size: "11 ft × 21 ft" },
+    { number: 1, name: "DC203", size: "15 ft × 28 ft", account: "Table 1" },
+    { number: 2, name: "Apollo Onyx 2", size: "11 ft × 21 ft", account: "Table 2" },
   ],
   pricing: {
     sessions: [
@@ -40,6 +40,7 @@ export const DEFAULT_CONFIG: Config = {
     note: "",
   })),
   closingBuffer: 0,
+  cancelCutoff: 60,
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -68,6 +69,7 @@ export const DEFAULT_CONFIG: Config = {
       time: "SAT & SUN · FROM 3PM",
       price: "",
       fee: 800,
+      account: "Leagues",
       public: true,
       capacity: 0,
       // No tables held until the league's end time is set (add tables + end in the sheet).
@@ -87,6 +89,7 @@ export const DEFAULT_CONFIG: Config = {
       time: "SAT & SUN · 5–7PM",
       price: "",
       fee: 2500,
+      account: "Training Session",
       public: true,
       capacity: 0,
       tables: [1, 2],
@@ -97,6 +100,8 @@ export const DEFAULT_CONFIG: Config = {
     },
   ],
   maintenance: [],
+  // No membership yet (client spec 2026-12-03); add rows to the Plans tab to offer one.
+  plans: [],
 };
 
 /** Structured clone via JSON (matches the design's `clone`). */
@@ -135,6 +140,9 @@ export function mergeConfig(raw: unknown): Config {
   }
   merged.tables = merged.tableList.length;
   if (!Array.isArray(merged.hours) || !merged.hours.length) merged.hours = clone(DEFAULT_CONFIG.hours);
+  if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
+    merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
+  }
   if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
     merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;
   }
@@ -159,6 +167,7 @@ export function mergeConfig(raw: unknown): Config {
       note: m.note ?? "",
     };
   });
+  if (!Array.isArray(merged.plans)) merged.plans = [];
   for (const k of ["googleRating", "googleReviews"] as const) {
     const v = merged[k];
     if (typeof v !== "number" || !Number.isFinite(v)) merged[k] = null;

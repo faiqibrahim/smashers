@@ -30,18 +30,20 @@ const c = DEFAULT_CONFIG;
 export const TABS: Record<string, Cell[][]> = {
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
-     "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source"],
+     "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
+     "deal", "voucher", "reversal"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
-    "resetHash", "resetExpires", "resetAttempts", "resetSent"]],
-  Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total"]],
+    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil"]],
+  Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
+    "baseTotal", "deal", "voucher", "reversal"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date", "fee", "status"],
+     "tables", "start", "end", "days", "date", "fee", "status", "account"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
-      e.fee || "", "",
+      e.fee || "", "", e.account ?? "",
     ]),
   ],
   Rates: [
@@ -58,8 +60,8 @@ export const TABS: Record<string, Cell[][]> = {
     ]),
   ],
   Tables: [
-    ["table", "name", "size"],
-    ...c.tableList.map((t) => [t.number, t.name, t.size]),
+    ["table", "name", "size", "account"],
+    ...c.tableList.map((t) => [t.number, t.name, t.size, t.account ?? `Table ${t.number}`]),
   ],
   Maintenance: [
     ["id", "tables", "date", "start", "end", "note"],
@@ -75,6 +77,7 @@ export const TABS: Record<string, Cell[][]> = {
     ["heroSub", c.heroSub],
     ["footerBlurb", c.footerBlurb],
     ["closingBuffer", c.closingBuffer],
+    ["cancelCutoff", c.cancelCutoff],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],
@@ -87,6 +90,25 @@ export const TABS: Record<string, Cell[][]> = {
     ["fb", c.social.fb],
     ["yt", c.social.yt],
     ["wa", c.social.wa],
+    // Accounting sync (server-only keys; off until the owner switches it on at cut-over).
+    ["accountingSync", "FALSE"],
+    ["accountingFrom", ""],
+    ["customerCategory", "Current Assets"],
+  ],
+  // Membership plans: none active today. Set active = TRUE to show a plan on the site.
+  Plans: [
+    ["id", "name", "price", "period", "desc", "discount", "eventDiscount", "active"],
+    ["example-monthly", "Monthly Member (example)", 6000, "month",
+     "Example only — edit or delete. Set active to TRUE to show it on the site.", 20, 10, "FALSE"],
+  ],
+  // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
+  Deals: [
+    ["id", "name", "code", "percent", "amount", "appliesTo", "sessions", "events", "days",
+     "start", "end", "from", "to", "phones", "plans", "active", "note"],
+    ["welcome10", "Welcome offer", "WELCOME10", 10, "", "bookings", "", "", "", "", "", "", "", "", "",
+     "FALSE", "Example: 10% off a booking with code WELCOME10"],
+    ["happy-hour", "Weekday happy hour", "", 20, "", "bookings", "", "", "Mon,Tue,Wed,Thu",
+     "3:00 PM", "6:00 PM", "", "", "", "", "FALSE", "Example: automatic 20% off bookings starting 3–6 PM Mon–Thu"],
   ],
 };
 

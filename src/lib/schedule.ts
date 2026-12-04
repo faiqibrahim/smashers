@@ -21,7 +21,7 @@ export interface TableNow {
   name: string;
   size: string;
   state: TableNowState;
-  /** "Booked until 7:30 PM" / "Group Training until 7:00 PM" / "Free until 8:00 PM" / "Free" / "Closed now". */
+  /** "Ali Khan until 7:30 PM" ("Booked until …" if no name) / "Group Training until 7:00 PM" / "Free until 8:00 PM" / "Free" / "Closed now". */
   detail: string;
 }
 
@@ -34,6 +34,8 @@ export interface UpcomingItem {
   tables: string;
   /** Session type (bookings) or event title (events). */
   label: string;
+  /** Who booked it (bookings; "" if unknown). */
+  who?: string;
   /** Hex accent for events. */
   color?: string;
 }
@@ -51,6 +53,7 @@ interface Slot {
   endMin: number;
   tables: number[];
   label: string;
+  who?: string;
   color?: string;
   key: string;
 }
@@ -76,6 +79,7 @@ function slotsOn(config: Config, bookings: Booking[], dateISO: DateISO): Slot[] 
       endMin: b.endMin,
       tables: b.tables,
       label: sessionLabel(b.session),
+      who: `${b.firstName} ${b.lastName}`.trim(),
       key: b.id,
     }));
   for (const e of config.events) {
@@ -147,7 +151,11 @@ export function buildLiveBoard(args: {
       }
       return current.kind === "event"
         ? { ...base, state: "event", detail: `${current.label} until ${clockLabel(current.endMin)}` }
-        : { ...base, state: "playing", detail: `Booked until ${clockLabel(current.endMin)}` };
+        : {
+            ...base,
+            state: "playing",
+            detail: `${current.who || "Booked"} until ${clockLabel(current.endMin)}`,
+          };
     }
     const next = today.find((s) => s.tables.includes(t.number) && s.startMin > now.minutes);
     return {
@@ -171,6 +179,7 @@ export function buildLiveBoard(args: {
         time: `${clockLabel(s.startMin)} – ${clockLabel(s.endMin)}`,
         tables: tablesLabel(s.tables, config.tableList),
         label: s.label,
+        who: s.who,
         color: s.color,
       });
       if (upcoming.length >= limit) break;

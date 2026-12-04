@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRepository, type NewUser } from "@/lib/data";
+import { afterLogout } from "@/lib/credentials";
 import { queryKeys } from "./queryKeys";
 
 /**
@@ -24,8 +25,8 @@ export function useSession() {
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ phone, password }: { phone: string; password: string }) =>
-      getRepository().login(phone, password),
+    mutationFn: ({ phone, password, remember }: { phone: string; password: string; remember?: boolean }) =>
+      getRepository().login(phone, password, remember),
     onSuccess: (res) => {
       if (res.ok) {
         qc.setQueryData(queryKeys.session, res.session);
@@ -52,7 +53,10 @@ export function useRegister() {
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => getRepository().setSession(null),
+    mutationFn: async () => {
+      await getRepository().setSession(null);
+      await afterLogout(); // no silent re-login from the password manager
+    },
     onSuccess: () => {
       qc.setQueryData(queryKeys.session, null);
       refetchPersonal(qc);
@@ -71,8 +75,8 @@ export function useRequestReset() {
 export function useResetPassword() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ phone, code, password }: { phone: string; code: string; password: string }) =>
-      getRepository().resetPassword(phone, code, password),
+    mutationFn: ({ phone, code, password, remember }: { phone: string; code: string; password: string; remember?: boolean }) =>
+      getRepository().resetPassword(phone, code, password, remember),
     onSuccess: (res) => {
       if (res.ok) {
         qc.setQueryData(queryKeys.session, res.session);

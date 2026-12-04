@@ -4,7 +4,10 @@ Decision (2026-12-02, see [10-port-plan.md](./10-port-plan.md) "Decisions"):
 the **"Smashers App DB" spreadsheet is the single source of truth** — the app's
 tabs *and* the arena's accounting books (copied in from the old "Smashers"
 workbook, see "Accounting tabs"). The app is accessed only server-side by a
-service account and **never writes the accounting tabs**.
+service account. It writes the accounting tabs **only through the accounting
+sync** (decided 2026-12-05, see "Accounting sync"): append-only, never editing or
+deleting an existing entry, and **off** until the owner sets
+`accountingSync` = TRUE + `accountingFrom` in Settings.
 
 ## Access
 
@@ -50,13 +53,15 @@ malformed rows rather than fail.
 
 | Tab | Columns | Notes |
 |---|---|---|
-| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `start` can be **any minute** (`6:06 PM`); the length is whole 30-minute steps (≥ 30 min). `session` = a Rates `id`; `players` only on older rows. Every online booking belongs to a logged-in customer (no guest bookings since 2026-12-04). |
-| **Customers** | phone · firstName · lastName · email · passwordHash · walkIn · createdAt · source · resetHash · resetExpires · resetAttempts · resetSent | `phone` unique when set. `email` is required at sign-up (contact only; older accounts may have none and still log in). `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. `reset*` = the forgot-password state (hash of the pending code, its expiry, wrong guesses, recent send times) — written by the app, leave alone. See matching rules below. |
-| **Registrations** | id · createdAt · eventId · phone · name · status · dates · total | Linked to events by **id**, not title. `dates` = the event days registered for (comma list, `2026-12-05,2026-12-06`; blank on older rows = all days); `total` = Rs due (event `fee` × days, computed by the server). |
-| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date · fee · status | `tables` are held on the grid between `start`–`end`; `date` (a one-off) overrides `days` (weekly). `fee` = Rs **per participant per day**; customers pick days when registering and pay fee × days. `price` is display text — leave it blank to show the fee ("Rs 2,500 / day"). `capacity` (0 = no cap) counts **per day**. `status` = `cancelled` hides the event (site, grid, registration) without deleting the row; deleting the row also works. `day`/`month`/`time` are display-only. |
+| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source · deal · voucher · reversal | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `start` can be **any minute** (`6:06 PM`); the length is whole 30-minute steps (≥ 30 min). `session` = a Rates `id`; `players` only on older rows. Every online booking belongs to a logged-in customer (no guest bookings since 2026-12-04). `total` is after any discount; `baseTotal` + `deal` (e.g. `WELCOME10 · 10% off`) are set when a discount applied. `voucher` / `reversal` = the SJV / JV numbers the accounting sync posted (written by the app — leave alone). Extra columns staff add are kept when the app updates a row. |
+| **Customers** | phone · firstName · lastName · email · passwordHash · walkIn · createdAt · source · resetHash · resetExpires · resetAttempts · resetSent · account · discount · plan · planUntil | `phone` unique when set. `email` is required at sign-up (contact only; older accounts may have none and still log in). `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. `reset*` = the forgot-password state (hash of the pending code, its expiry, wrong guesses, recent send times) — written by the app, leave alone. `account` = their account name in the Chart of Accounts (set by the accounting sync; staff may correct it). `discount` = a standing personal discount in % (e.g. `10`). `plan` = a Plans `id`, `planUntil` = last day of the membership (blank = open-ended). See matching rules below. |
+| **Registrations** | id · createdAt · eventId · phone · name · status · dates · total · baseTotal · deal · voucher · reversal | Linked to events by **id**, not title. `dates` = the event days registered for (comma list, `2026-12-05,2026-12-06`; blank on older rows = all days); `total` = Rs due (event `fee` × days less any discount, computed by the server); `baseTotal` / `deal` when discounted. `voucher` / `reversal` = SJV / JV numbers (one per day, comma list). |
+| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date · fee · status · account | `tables` are held on the grid between `start`–`end`; `date` (a one-off) overrides `days` (weekly). `fee` = Rs **per participant per day**; customers pick days when registering and pay fee × days. `price` is display text — leave it blank to show the fee ("Rs 2,500 / day"). `capacity` (0 = no cap) counts **per day**. `status` = `cancelled` hides the event (site, grid, registration) without deleting the row; deleting the row also works. `day`/`month`/`time` are display-only. `account` = the revenue account in the books (`Leagues`, `Training Session`); blank = registrations aren't posted to the books. |
 | **Rates** | id · label · price | Session types customers pick (Singles / Doubles / Mix). `price` = Rs **per table per hour**; 30 minutes costs half. Row order = display order; the first row is the default. Old peak-rate rows (with `from`/`to`) are ignored. |
 | **Hours** | day · open · close · note | One row per weekday (`Mon`…`Sun`) for the normal hours, plus optional rows with a **date** in `day` (e.g. `20 Dec 2026`) that override that one day. `close` earlier than `open` = next morning (`3:00 PM` → `4:00 AM`). Write `Closed` in `open` to close a day. Bookings must end `closingBuffer` minutes before `close` (default **0** = the last booking may end exactly at closing). Missing tab → defaults (Mon–Thu 3 PM–1 AM, Fri–Sun 3 PM–4 AM). |
-| **Tables** | table · name · size | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count. |
+| **Tables** | table · name · size · account | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count — add a row to add a table, delete one to remove it. `account` = its revenue account in the books (`Table 1`, …; blank = `Table <n>`). |
+| **Plans** | id · name · price · period · desc · discount · eventDiscount · active | **Membership plans** (none active today). `discount` / `eventDiscount` = % off bookings / event days for members. `active` = TRUE shows the plan in a "Membership" section on the site; with no active plan the section is hidden. Members are set per customer (Customers `plan` / `planUntil`); joining is at the arena. |
+| **Deals** | id · name · code · percent · amount · appliesTo · sessions · events · days · start · end · from · to · phones · plans · active · note | **Deals, promo codes, per-person offers** (server-only, never sent to the browser). See "Deals & discounts" below. |
 | **Maintenance** | id · tables · date · start · end · note | **Manual table closures.** `tables`: blank or `all` = every table, else `1` or `1,2`. `date`: blank = every day. `start`/`end`: blank = the whole day, else a time range (12-hour; end before start = next morning). `note` shows on the grid tooltip and the live board. Older sheets' single `table` column is still read. A row needs an `id` (any text). |
 | **Settings** | key · value | See "Settings keys" below. |
 
@@ -67,6 +72,7 @@ malformed rows rather than fail.
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
 | heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
+| cancelCutoff | 60 | Customers can cancel online until this many minutes before the start (staff can cancel any time in the sheet) |
 | contactPhone | +92 370 7350426 | Shown as a `tel:` link |
 | contactEmail | (blank) | Blank = hidden |
 | address | 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. | Links to `mapsUrl` |
@@ -76,6 +82,9 @@ malformed rows rather than fail.
 | googleReviews | (blank) | Review count, e.g. `57` |
 | reviewsUrl | (blank → mapsUrl) | Where "Google reviews" links |
 | ig, fb, yt, wa | the club's Instagram / Facebook / YouTube / `https://wa.me/923707350426` | Footer social buttons; blank or `#` hides one |
+| accountingSync | FALSE | TRUE turns on the accounting sync (needs `accountingFrom` too). Server-only |
+| accountingFrom | (blank) | e.g. `10 Dec 2026` — only bookings / registrations made on or after this date are posted (earlier ones were entered by hand). Blank = sync off |
+| customerCategory | Current Assets | Chart of Accounts category for new customer accounts |
 
 For other keys a blank value falls back to the built-in default.
 
@@ -91,9 +100,43 @@ For other keys a blank value falls back to the built-in default.
   the Events tab. Weekly events change for every week; for a single day, add a
   dated copy of the row (`date` set) and edit that.
 - **Cancel an event**: set `status` to `cancelled` (or delete the row).
-- Changes to config tabs (Settings, Rates, Hours, Tables, Events, Maintenance)
+- **Add / remove a table, rename it, change its size**: edit the Tables tab
+  (one row per table). Add its revenue account (`Table 3`) to the books and to
+  the row's `account` column if the accounting sync is on.
+- **Change prices**: the Rates tab (Rs per table per hour). **Hours**: the Hours
+  tab (weekday rows + dated overrides).
+- **Give someone a discount**: see "Deals & discounts" below.
+- Changes to config tabs (Settings, Rates, Hours, Tables, Events, Maintenance, Plans, Deals)
   reach the site within **~30 seconds** (server cache in `src/server/store.ts`)
   plus the browser's next refresh.
+
+### Deals & discounts (owner how-to)
+Discounts are worked out by the server at booking / registration time. They
+**don't stack** — the single biggest discount the customer qualifies for wins
+(the confirm step shows the subtotal, the discount and the total).
+
+| You want… | Do this |
+|---|---|
+| A promo code (e.g. 10% off with `WELCOME10`) | Deals row: `name=Welcome offer · code=WELCOME10 · percent=10 · appliesTo=bookings` |
+| An automatic deal (no code), e.g. weekday happy hour | Deals row with **blank `code`**: `percent=20 · days=Mon,Tue,Wed,Thu · start=3:00 PM · end=6:00 PM` (applies to bookings **starting** in that window) |
+| Rs off instead of % | `amount=200` (leave `percent` blank) |
+| A deal for one person (or a few) | Deals row with `phones=03001234567` (comma list) — with or without a code |
+| A standing discount for a regular | Customers tab: their `discount` = `15` (%) |
+| Limit by session / event / dates | `sessions=doubles` (Rates ids) · `events=ranking-league` (Events ids) · `from` / `to` dates |
+| Members-only deal | `plans=gold` (Plans ids) |
+| Switch a deal off | `active=FALSE` (blank = on), or delete the row |
+
+`appliesTo` = `bookings`, `events` or `all` (default). The booking row records
+the discount (`baseTotal`, `deal`) and the books get the net amount with the
+discount named in the narration. Two example deals ship switched off.
+
+### Memberships (future-ready)
+Add a Plans row (`id=gold · name=Gold · price=6000 · period=month ·
+discount=15 · eventDiscount=10 · active=TRUE`) to show it on the site. Put a
+customer on it in the Customers tab (`plan=gold`, `planUntil=31 Dec 2026`); their
+member discount then applies automatically. Selling plans online, renewals and
+posting the fee to the books (`Membership 6000 Monthly` accounts exist) are
+not built yet — they plug into the same Plans / discount code.
 
 ### Forgot password (WhatsApp code)
 "Forgot password?" in the login box → phone → the server sends a 6-digit code
@@ -131,6 +174,40 @@ or the accounting tabs. Production only with the owner's go-ahead.
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
 
+## Accounting sync (decided 2026-12-05)
+The app posts to the books **automatically**, in the accountant's existing
+format, so nobody re-types online bookings:
+
+| When | Voucher | Lines (Debit / Credit) | Narration |
+|---|---|---|---|
+| Customer signs up (or first posting) | — | Chart of Accounts row: their name, `Current Assets` (name taken by someone else → `Name (last 4 phone digits)`) | |
+| Booking confirmed | **SJV**, dated the play date | Dr customer · Cr `Table 1` / `Table 2` (split per table) | `Played at Table 1 From 9:00 PM To 10:00 PM, Singles - online booking` |
+| Event registration | **SJV per day**, dated that day | Dr customer · Cr the event's `account` (`Leagues`, `Training Session`) | `Participated in <event> December 05, 2026 - online registration` |
+| Booking / registration cancelled | **JV**, dated the cancel day | the SJV reversed | `Reversal of SJV 2692 (booking cancelled): …` |
+
+- **Append-only**: new rows go after the last entry of that financial year's
+  journal (`General Entries 2026- 2027`, July–June), numbered after the highest
+  V. No., with the previous row's formatting. Existing entries are never edited
+  or deleted. The SJV / JV numbers are written to the booking's `voucher` /
+  `reversal` columns.
+- **Off by default.** Switch on at the accounting cut-over: Settings
+  `accountingSync` = TRUE and `accountingFrom` = the first day the app should
+  post (bookings made before it were entered by hand — don't double-post). From
+  then on the accountant must **not** re-enter online bookings (they're marked
+  `- online booking`).
+- Posting runs right after the response (Next `after`); a failure is logged and
+  never affects the customer. Staff can re-run the catch-up with
+  `POST /api/staff/accounting-sync` (staff cookie) — it posts anything missed
+  and is safe to repeat.
+- **Payments (BRV / CRV) are not posted yet** — they arrive with online payment
+  in the WhatsApp PR (#8); the plug-in point is marked `TODO(payments)` in
+  `src/server/accounting.ts`. Until then the accountant posts receipts by hand
+  as today.
+- A new financial year needs its `General Entries YYYY- YYYY` tab created in the
+  books first (otherwise posting fails and is retried by the catch-up).
+- Code: `src/server/accounting.ts` (rules, pure + tested), `src/server/ledger.ts`
+  (Sheets writes), hooks in `src/server/service.ts`.
+
 ## Accounting tabs (copied 2026-12-02)
 
 All 12 tabs of the old accounting workbook live in the App DB under their
@@ -148,8 +225,9 @@ copy can be refreshed with
 `node --env-file=.env.local scripts/copy-accounts.mts --write --replace`
 (`GOOGLE_SHEETS_ID=<prod id>`); **never use `--replace` after cut-over** — it
 deletes and re-copies the accounting tabs, discarding entries made in the App DB.
-The app's code only reads/writes the app tabs below; the accounting tabs keep
-their own formats (app tabs are plain text).
+Apart from the accounting sync above (append-only), the app's code only
+reads/writes the app tabs; the accounting tabs keep their own formats (app tabs
+are plain text).
 
 ### Importing customers from the accounting workbook
 `scripts/import-customers.mts` (dry run by default; `--write` to append) reads

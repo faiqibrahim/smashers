@@ -23,7 +23,7 @@ export function telHref(phone: string): string {
 
 export interface SocialLink {
   key: "ig" | "fb" | "yt" | "wa";
-  /** Short button text. */
+  /** Short text fallback (the footer draws the brand icon). */
   label: string;
   /** Accessible name. */
   name: string;

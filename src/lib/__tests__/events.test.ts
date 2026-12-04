@@ -118,25 +118,53 @@ describe("buildAccountView", () => {
 
   it("returns empty sections when logged out", () => {
     const v = buildAccountView({ bookings: [booking({})], registrations: [reg({})], events: EVENTS, session: null, today });
-    expect(v).toEqual({ upcoming: [], past: [], regs: [] });
+    expect(v).toEqual({ upcoming: [], past: [], regs: [], stats: { sessions: 0, hours: 0, spent: 0 } });
   });
 
-  it("splits upcoming (asc) and past (desc) and flags cancel eligibility", () => {
+  it("upcoming = confirmed and not yet over (soonest first); history = the rest (newest first)", () => {
     const bookings = [
-      booking({ id: "future", dateISO: "2026-07-02" }),
-      booking({ id: "today", dateISO: today }),
-      booking({ id: "old", dateISO: "2026-06-10" }),
+      booking({ id: "future", dateISO: "2026-07-02", session: "doubles", deal: "WELCOME10 · 10% off" }),
+      booking({ id: "today-later", dateISO: today, startMin: 1200, endMin: 1260 }),
+      booking({ id: "today-done", dateISO: today, startMin: 960, endMin: 1020 }),
+      booking({ id: "old", dateISO: "2026-06-10", total: 1500, startMin: 1080, endMin: 1170 }),
       booking({ id: "cx", dateISO: "2026-07-05", status: "cancelled", cancelledBy: "admin" }),
+      booking({ id: "ns", dateISO: "2026-06-01", status: "no-show" }),
     ];
-    const v = buildAccountView({ bookings, registrations: [], events: EVENTS, session: SESSION, today });
-    expect(v.upcoming.map((r) => r.id)).toEqual(["today", "future", "cx"]);
-    expect(v.past.map((r) => r.id)).toEqual(["old"]);
-    // today + future confirmed → cancellable; the cancelled one is not.
-    expect(v.upcoming.find((r) => r.id === "today")?.canCancel).toBe(true);
-    const cx = v.upcoming.find((r) => r.id === "cx")!;
-    expect(cx.canCancel).toBe(false);
-    expect(cx.statusLabel).toBe("Cancelled by staff");
-    expect(cx.ok).toBe(false);
+    const sessions = DEFAULT_CONFIG.pricing.sessions;
+    // 6:00 PM on the 28th.
+    const v = buildAccountView({ bookings, registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080, sessions });
+    expect(v.upcoming.map((r) => r.id)).toEqual(["today-later", "future"]);
+    expect(v.past.map((r) => [r.id, r.statusLabel])).toEqual([
+      ["cx", "Cancelled by staff"],
+      ["today-done", "Completed"],
+      ["old", "Completed"],
+      ["ns", "No-show"],
+    ]);
+    expect(v.upcoming.every((r) => r.canCancel)).toBe(true);
+    expect(v.past.some((r) => r.canCancel)).toBe(false);
+    const f = v.upcoming[1];
+    expect(f).toMatchObject({ session: "Doubles", duration: "1 hr", deal: "WELCOME10 · 10% off", total: "Rs 900" });
+    expect(v.stats).toEqual({ sessions: 2, hours: 2.5, spent: 2400 });
+  });
+
+  it("online cancellation closes 1 hour before the start", () => {
+    const soon = booking({ id: "soon", dateISO: today, startMin: 1110, endMin: 1170 }); // 6:30 PM
+    const later = booking({ id: "later", dateISO: today, startMin: 1200, endMin: 1260 }); // 8:00 PM
+    const v = buildAccountView({ bookings: [soon, later], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080 });
+    const byId = Object.fromEntries(v.upcoming.map((r) => [r.id, r]));
+    expect(byId.soon).toMatchObject({ canCancel: false });
+    expect(byId.soon.cancelNote).toMatch(/closes 1 hour before/);
+    expect(byId.later).toMatchObject({ canCancel: true, cancelNote: "" });
+    const v2 = buildAccountView({ bookings: [soon], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080, cancelCutoff: 15 });
+    expect(v2.upcoming[0].canCancel).toBe(true);
+  });
+
+  it("a session past midnight stays upcoming until it ends", () => {
+    const late = booking({ id: "late", dateISO: "2026-06-27", startMin: 1470, endMin: 1530 }); // 12:30–1:30 AM on the 28th
+    const at1am = buildAccountView({ bookings: [late], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 60 });
+    expect(at1am.upcoming.map((r) => r.id)).toEqual(["late"]);
+    const at2am = buildAccountView({ bookings: [late], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 120 });
+    expect(at2am.past[0].statusLabel).toBe("Completed");
   });
 
   it("resolves registration titles from event ids", () => {

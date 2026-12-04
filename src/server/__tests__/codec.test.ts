@@ -287,3 +287,29 @@ describe("registrations + customers rows", () => {
       .toMatchObject({ email: "", resetHash: "", resetAttempts: 0, resetSent: [] });
   });
 });
+
+describe("Deals / Plans / customer discount columns", () => {
+  it("parses a deal row forgivingly; blank active = on; no discount = skipped", async () => {
+    const { dealFromRow } = await import("@/server/codec");
+    const d = dealFromRow({
+      id: "", name: "Happy hour", code: "", percent: "20%", appliesTo: "Bookings", days: "Mon, Tue",
+      start: "3 PM", end: "6 PM", from: "1 Dec 2026", to: "31/12/2026", phones: "+92 300 1234567", active: "",
+    });
+    expect(d).toMatchObject({
+      id: "Happy hour", percent: 20, amount: 0, appliesTo: "bookings", days: [1, 2], startMin: 900, endMin: 1080,
+      from: "2026-12-01", to: "2026-12-31", phones: ["03001234567"], active: true,
+    });
+    expect(dealFromRow({ name: "Nothing off", percent: "" })).toBeNull();
+    expect(dealFromRow({ code: "x10", amount: "Rs 500", active: "no" })).toMatchObject({ code: "X10", amount: 500, active: false, appliesTo: "all" });
+  });
+
+  it("plans and customer columns", async () => {
+    const { planFromRow, customerFromRow, customerToRow } = await import("@/server/codec");
+    expect(planFromRow({ name: "Gold Member", price: "6,000", discount: "15", active: "TRUE" })).toEqual({
+      id: "gold-member", name: "Gold Member", price: 6000, period: "month", desc: "", discount: 15, eventDiscount: 0, active: true,
+    });
+    const c = customerFromRow({ phone: "03001234567", firstName: "A", lastName: "B", discount: "10%", plan: "Gold", planUntil: "31 Dec 2026", account: "A B" })!;
+    expect(c).toMatchObject({ discount: 10, plan: "gold", planUntil: "2026-12-31", account: "A B" });
+    expect(customerToRow(c)).toMatchObject({ discount: "10", plan: "gold", planUntil: "31 Dec 2026", account: "A B" });
+  });
+});

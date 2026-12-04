@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from "react";
 import type { ArenaEvent, Registration, Session } from "@/types";
-import { useCreateRegistration } from "@/lib/hooks";
+import { useCreateRegistration, useQuote } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { regDayOptions, registrationTotal } from "@/lib/events";
 import { money } from "@/lib/format";
 import { ModalShell, ModalError } from "./ModalShell";
+import { PromoPrice } from "./PromoPrice";
 
 /**
  * Register for an event **by day**: the event's next days (e.g. Sat 6 Dec, Sun
@@ -33,6 +34,7 @@ export function RegisterModal({
   const createReg = useCreateRegistration();
   const [picked, setPicked] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  const [promo, setPromo] = useState("");
 
   // Reset the picks on the closed→open edge (render-time, no effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -41,8 +43,17 @@ export function RegisterModal({
     if (open) {
       setPicked([]);
       setErr("");
+      setPromo("");
     }
   }
+
+  // The server's price for this customer (deals / promo code / membership).
+  const quote = useQuote(
+    open && session && event && picked.length && event.fee > 0
+      ? { kind: "event", eventId: event.id, dates: picked, promoCode: promo }
+      : null,
+  );
+  const codeOk = !promo || quote.data?.codeStatus !== "invalid";
 
   const options = useMemo(
     () =>
@@ -66,6 +77,7 @@ export function RegisterModal({
         name: `${session.firstName} ${session.lastName}`,
         eventName: event.id,
         dates: picked,
+        promoCode: codeOk ? promo : "",
       },
       {
         onSuccess: (reg) => {
@@ -134,13 +146,19 @@ export function RegisterModal({
         </div>
       )}
 
-      <div className="flex items-baseline justify-between border-t border-white/10 pt-3">
-        <span className="text-sm text-[#9d9da6]">
-          Total · {picked.length} {picked.length === 1 ? "day" : "days"}
-        </span>
-        <span data-testid="reg-total" className="font-display text-[26px] text-[var(--orange-2)]">
-          {money(total)}
-        </span>
+      <div className="flex flex-col gap-[9px]">
+        <PromoPrice
+          key={open ? "open" : "closed"}
+          // A quote for other days would be stale: only show it for the current picks.
+          quote={picked.length && quote.data?.base === total ? quote.data : undefined}
+          fallbackTotal={total}
+          appliedCode={promo}
+          onApply={setPromo}
+          loading={quote.isFetching}
+          totalLabel={`Total · ${picked.length} ${picked.length === 1 ? "day" : "days"}`}
+          totalTestId="reg-total"
+          what="registration"
+        />
       </div>
 
       <ModalError message={err} />

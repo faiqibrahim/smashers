@@ -12,6 +12,7 @@ import type {
   Config,
   HoursRule,
   Maintenance,
+  Plan,
   Registration,
   RegistrationStatus,
   SessionType,
@@ -19,6 +20,7 @@ import type {
   Weekday,
 } from "@/types";
 import { mergeConfig } from "@/lib/config";
+import type { Deal, DealScope } from "@/lib/discounts";
 import { clockLabel } from "@/lib/time";
 
 export type Row = Record<string, string>;
@@ -102,6 +104,12 @@ export function parseInt0(v: string, fallback = 0): number {
   return Number.isFinite(n) ? Math.round(n) : fallback;
 }
 
+/** "10", "10%", "12.5 %" → 10 / 12.5. Blank / invalid → 0. */
+export function parsePercent(v: string): number {
+  const n = Number(v.replace(/[%\s]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /**
@@ -175,6 +183,14 @@ export interface CustomerRecord {
   resetAttempts: number;
   /** Recent code sends (epoch ms, comma list, last hour) — for rate limiting. */
   resetSent: number[];
+  /** The customer's account name in the books (Chart of Accounts); "" = not linked yet. */
+  account: string;
+  /** Standing personal discount, % (staff-set; 0 = none). */
+  discount: number;
+  /** Membership plan id (Plans tab); "" = none. */
+  plan: string;
+  /** Last day of the membership (`YYYY-MM-DD`); "" = open-ended. */
+  planUntil: string;
 }
 
 /** Name used for exact-spelling matching: trimmed, inner whitespace collapsed. */
@@ -210,6 +226,7 @@ export function bookingFromRow(r: Row): Booking | null {
   const cb = (r.cancelledBy ?? "").trim().toLowerCase();
   if (cb === "admin" || cb === "user") b.cancelledBy = cb;
   if (r.source?.trim()) b.source = r.source.trim();
+  if (r.deal?.trim()) b.deal = r.deal.trim();
   const created = parseDate(r.createdAt ?? "");
   if (created) b.createdAt = created;
   return b;
@@ -234,6 +251,7 @@ export function bookingToRow(b: Booking): Row {
     status: b.status,
     cancelledBy: b.cancelledBy ?? "",
     source: b.source ?? "",
+    deal: b.deal ?? "",
   };
 }
 
@@ -257,6 +275,10 @@ export function customerFromRow(r: Row): CustomerRecord | null {
       .split(/[,;\s]+/)
       .map(Number)
       .filter((n) => Number.isFinite(n) && n > 0),
+    account: (r.account ?? "").trim(),
+    discount: Math.min(100, Math.max(0, parsePercent(r.discount ?? ""))),
+    plan: (r.plan ?? "").trim().toLowerCase(),
+    planUntil: parseDate(r.planUntil ?? "") ?? "",
   };
 }
 
@@ -274,6 +296,10 @@ export function customerToRow(c: CustomerRecord): Row {
     resetExpires: c.resetExpires,
     resetAttempts: c.resetAttempts ? String(c.resetAttempts) : "",
     resetSent: c.resetSent.join(","),
+    account: c.account,
+    discount: c.discount ? String(c.discount) : "",
+    plan: c.plan,
+    planUntil: c.planUntil ? formatDate(c.planUntil) : "",
   };
 }
 
@@ -293,6 +319,8 @@ export function registrationFromRow(r: Row): Registration | null {
     .filter((d): d is string => !!d);
   if (dates.length) reg.dates = [...new Set(dates)].sort();
   if ((r.total ?? "").trim()) reg.total = parseInt0(r.total);
+  if ((r.baseTotal ?? "").trim()) reg.baseTotal = parseInt0(r.baseTotal);
+  if ((r.deal ?? "").trim()) reg.deal = r.deal.trim();
   return reg;
 }
 
@@ -306,6 +334,8 @@ export function registrationToRow(r: Registration): Row {
     status: r.status,
     dates: (r.dates ?? []).join(","),
     total: r.total != null ? String(r.total) : "",
+    baseTotal: r.baseTotal != null ? String(r.baseTotal) : "",
+    deal: r.deal ?? "",
   };
 }
 
@@ -321,9 +351,11 @@ export interface ConfigTabs {
   tables: Row[];
   events: Row[];
   maintenance: Row[];
+  /** Membership plans: id · name · price · period · desc · discount · eventDiscount · active. */
+  plans?: Row[];
 }
 
-const NUMERIC_SETTINGS = new Set(["closingBuffer"]);
+const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff"]);
 /** Optional numbers: blank = not set (`null`). Decimals allowed (a 4.8 rating). */
 const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
@@ -394,7 +426,77 @@ function tableFromRow(r: Row, index: number): TableInfo | null {
   const name = (r.name ?? "").trim();
   if (!name) return null;
   const n = parseInt0(r.table ?? "", 0);
-  return { number: n > 0 ? n : index + 1, name, size: (r.size ?? "").trim() };
+  const t: TableInfo = { number: n > 0 ? n : index + 1, name, size: (r.size ?? "").trim() };
+  const account = (r.account ?? "").trim();
+  if (account) t.account = account;
+  return t;
+}
+
+/** A Plans row → membership plan (inactive rows are kept but not offered). */
+export function planFromRow(r: Row): Plan | null {
+  const name = (r.name ?? "").trim();
+  const id = ((r.id ?? "").trim() || name).toLowerCase().replace(/\s+/g, "-");
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    price: Math.max(0, parseInt0(r.price ?? "")),
+    period: (r.period ?? "").trim() || "month",
+    desc: (r.desc ?? "").trim(),
+    discount: Math.min(100, parsePercent(r.discount ?? "")),
+    eventDiscount: Math.min(100, parsePercent(r.eventDiscount ?? "")),
+    active: parseBool(r.active ?? ""),
+  };
+}
+
+const SCOPES: DealScope[] = ["bookings", "events", "all"];
+
+/**
+ * A Deals row → deal (server-only: codes and per-customer deals never reach the
+ * browser). Rows without a name/code or without any discount are skipped.
+ */
+export function dealFromRow(r: Row): Deal | null {
+  const code = (r.code ?? "").trim().toUpperCase();
+  const name = (r.name ?? "").trim();
+  const id = (r.id ?? "").trim() || code || name;
+  if (!id || (!name && !code)) return null;
+  const percent = Math.min(100, parsePercent(r.percent ?? ""));
+  const amount = Math.max(0, parseInt0(r.amount ?? ""));
+  if (!percent && !amount) return null;
+  const scopeRaw = (r.appliesTo ?? "").trim().toLowerCase();
+  const appliesTo: DealScope = scopeRaw.startsWith("book")
+    ? "bookings"
+    : scopeRaw.startsWith("event")
+      ? "events"
+      : SCOPES.includes(scopeRaw as DealScope)
+        ? (scopeRaw as DealScope)
+        : "all";
+  let startMin = parseTime(r.start ?? "");
+  let endMin = parseTime(r.end ?? "");
+  if (startMin == null || endMin == null) startMin = endMin = null;
+  else if (endMin <= startMin) endMin += 1440;
+  const words = (v: string) =>
+    v.split(/[,;]+/).map((x) => x.trim().toLowerCase().replace(/\s+/g, "-")).filter(Boolean);
+  const activeRaw = (r.active ?? "").trim();
+  return {
+    id,
+    name,
+    code,
+    percent,
+    amount: percent ? 0 : amount,
+    appliesTo,
+    sessions: words(r.sessions ?? ""),
+    events: words(r.events ?? ""),
+    days: parseDays(r.days ?? ""),
+    startMin,
+    endMin,
+    from: parseDate(r.from ?? ""),
+    to: parseDate(r.to ?? ""),
+    phones: (r.phones ?? "").split(/[,;]+/).map(normalizePhone).filter(Boolean),
+    plans: words(r.plans ?? ""),
+    // Blank = active, so a new row works straight away; FALSE / no switches it off.
+    active: activeRaw ? parseBool(activeRaw) : true,
+  };
 }
 
 /** Build a full `Config` from the config tabs; gaps fall back to defaults. */
@@ -464,10 +566,12 @@ export function configFromTabs(t: ConfigTabs): Config {
         days: parseDays(r.days ?? ""),
         dateISO: parseDate(r.date ?? ""),
         fee: Math.max(0, parseInt0(r.fee ?? "")),
+        ...((r.account ?? "").trim() ? { account: r.account.trim() } : {}),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);
   raw.maintenance = t.maintenance.map(maintenanceFromRow).filter((x): x is Maintenance => x !== null);
+  raw.plans = (t.plans ?? []).map(planFromRow).filter((x): x is Plan => x !== null);
 
   const cfg = mergeConfig(raw);
   cfg.staffPass = ""; // never served from the sheet; the passcode lives in env
@@ -481,6 +585,7 @@ export function configToTabs(c: Config): ConfigTabs {
   const settings: Row[] = [
     ...[...TEXT_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config] ?? "") })),
     { key: "closingBuffer", value: String(c.closingBuffer) },
+    { key: "cancelCutoff", value: String(c.cancelCutoff) },
     { key: "googleRating", value: c.googleRating != null ? String(c.googleRating) : "" },
     { key: "googleReviews", value: c.googleReviews != null ? String(c.googleReviews) : "" },
     ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as keyof Config["social"]] })),
@@ -494,7 +599,7 @@ export function configToTabs(c: Config): ConfigTabs {
       close: h.closed ? "Closed" : formatTime(h.closeMin),
       note: h.note,
     })),
-    tables: c.tableList.map((t) => ({ table: String(t.number), name: t.name, size: t.size })),
+    tables: c.tableList.map((t) => ({ table: String(t.number), name: t.name, size: t.size, account: t.account ?? "" })),
     events: c.events.map((e) => ({
       id: e.id,
       title: e.title,
@@ -512,6 +617,7 @@ export function configToTabs(c: Config): ConfigTabs {
       days: formatDays(e.days),
       date: e.dateISO ? formatDate(e.dateISO) : "",
       fee: e.fee ? String(e.fee) : "",
+      account: e.account ?? "",
       status: "",
     })),
     maintenance: c.maintenance.map((m) => ({
@@ -521,6 +627,16 @@ export function configToTabs(c: Config): ConfigTabs {
       start: m.startMin != null ? formatTime(m.startMin) : "",
       end: m.endMin != null ? formatTime(m.endMin) : "",
       note: m.note,
+    })),
+    plans: c.plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      price: String(p.price),
+      period: p.period,
+      desc: p.desc,
+      discount: p.discount ? String(p.discount) : "",
+      eventDiscount: p.eventDiscount ? String(p.eventDiscount) : "",
+      active: p.active ? "TRUE" : "FALSE",
     })),
   };
 }

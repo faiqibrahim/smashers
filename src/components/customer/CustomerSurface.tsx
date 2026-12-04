@@ -3,6 +3,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useConfig } from "@/lib/hooks/useConfig";
 import { useSession } from "@/lib/hooks/useSession";
+import { useStaffAuth, useStaffLogout } from "@/lib/hooks/useStaffAuth";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import { isOpenAt } from "@/lib/hours";
 import { arenaClock } from "@/lib/date";
@@ -20,6 +21,8 @@ import { LiveSection } from "./LiveSection";
 import { VisitSection } from "./VisitSection";
 import { AuthModal } from "./modals/AuthModal";
 import { AccountModal } from "./modals/AccountModal";
+import { StaffModal } from "./modals/StaffModal";
+import { MembershipSection } from "./MembershipSection";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -49,6 +52,9 @@ function CustomerContent() {
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [staffOpen, setStaffOpen] = useState(false);
+  const { data: staffView = false } = useStaffAuth();
+  const staffLogout = useStaffLogout();
 
   const openAuth = useCallback((tab: "login" | "register" = "login") => {
     setAuthTab(tab);
@@ -87,10 +93,17 @@ function CustomerContent() {
           session={session}
           onRequestLogin={() => openAuth("login")}
         />
+        <MembershipSection plans={config.plans} />
         <CTABand />
         <VisitSection config={config} />
       </main>
-      <SiteFooter config={config} openNow={openNow} />
+      <SiteFooter
+        config={config}
+        openNow={openNow}
+        staffView={staffView}
+        onStaff={() => (staffView ? staffLogout.mutate() : setStaffOpen(true))}
+      />
+      <StaffModal open={staffOpen} onClose={() => setStaffOpen(false)} />
 
       <AuthModal open={authOpen} initialTab={authTab} onClose={() => setAuthOpen(false)} />
       <AccountModal
@@ -100,6 +113,7 @@ function CustomerContent() {
         events={config.events}
         tableList={config.tableList}
         sessions={config.pricing.sessions}
+        cancelCutoff={config.cancelCutoff}
       />
     </>
   );

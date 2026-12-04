@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import type { Config, Session } from "@/types";
-import { useBookings } from "@/lib/hooks";
+import { useBookings, useStaffAuth } from "@/lib/hooks";
+import { unavailabilityReason } from "@/lib/occupancy";
+import { clockLabel, SLOT_MINUTES } from "@/lib/time";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
-import { buildBookingView } from "@/lib/grid";
+import { buildBookingView, tableName } from "@/lib/grid";
 import { dayWindow } from "@/lib/hours";
 import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
 import { useToday } from "@/lib/hooks/useToday";
@@ -60,6 +62,9 @@ export function BookingSection({
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
 
   const { toast } = useToast();
+  const { data: staffView = false } = useStaffAuth();
+  // Why a typed start time was moved (before opening / too late to fit).
+  const [typedNote, setTypedNote] = useState("");
   const [pending, setPending] = useState<BookingPending | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   // Booking needs an account: a logged-out confirm asks to log in, keeps the
@@ -109,9 +114,47 @@ export function BookingSection({
         durSlots: draft.durSlots,
         selectedTables: draft.selectedTables,
         sessionId: draft.sessionId,
+        viewer: { phone: session?.phone ?? null, staff: staffView },
       }),
-    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId],
+    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView],
   );
+
+  /** A typed start: fit it into the day's hours and say so when it had to move. */
+  const handleStartSet = (min: number) => {
+    const w = windowFor(draft.dateIndex);
+    const latest = w.openMin + w.span - draft.durSlots * SLOT_MINUTES;
+    let note = "";
+    if (w.span <= 0) note = "";
+    else if (min < w.openMin) {
+      note = `Bookings start from ${clockLabel(w.openMin)}, so we moved your start to ${clockLabel(w.openMin)}.`;
+    } else if (min > latest) {
+      const latestOk = Math.max(w.openMin, latest);
+      note = `A ${view.durLabel} session has to end by ${clockLabel(w.openMin + w.span)} (closing), so the latest start is ${clockLabel(latestOk)}.`;
+    }
+    setTypedNote(note);
+    draft.setStartMin(min);
+  };
+
+  // Selected tables that can't be booked at this time, and why.
+  const takenNote = (() => {
+    if (view.closed || draft.confirmed) return ""; // just booked: the success panel says it
+    const blocked = draft.selectedTables
+      .filter((t) => t <= config.tables && !view.activeTables.includes(t))
+      .map((t) => ({
+        t,
+        reason: unavailabilityReason({
+          config, bookings, table: t, dateISO: selected.iso, dow: selected.dow,
+          startMin: view.startMin, endMin: view.endMin,
+        }),
+      }))
+      .filter((x) => x.reason);
+    if (!blocked.length) return "";
+    const why = { booking: "already booked", event: "held for an event", maintenance: "closed" } as const;
+    return (
+      blocked.map((x) => `${tableName(config.tableList, x.t)} is ${why[x.reason!]}`).join(", ") +
+      ` between ${view.rangeLabel}. Pick a free table or another time.`
+    );
+  })();
 
   const handleConfirm = () => {
     if (!view.valid) return;
@@ -175,11 +218,14 @@ export function BookingSection({
                 tablesN={config.tables}
               />
               <TimeControls
-                startLabel={view.rangeLabel.split(" – ")[0]}
                 startMin={view.startMin}
                 durLabel={view.durLabel}
-                onStartSet={draft.setStartMin}
-                onStartStep={draft.startStep}
+                startNote={[typedNote, takenNote].filter(Boolean).join(" ")}
+                onStartSet={handleStartSet}
+                onStartStep={(d) => {
+                  setTypedNote("");
+                  draft.startStep(d);
+                }}
                 onDurStep={draft.durStep}
                 onDurSet={draft.durSet}
               />
@@ -188,6 +234,7 @@ export function BookingSection({
                 tablesN={config.tables}
                 onPickCell={draft.pickCell}
                 onToggleTable={draft.toggleTable}
+                staffView={staffView}
               />
             </>
           )}

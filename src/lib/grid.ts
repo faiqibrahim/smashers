@@ -9,6 +9,7 @@
 
 import type { Booking, Config, DateISO, TableInfo, Weekday } from "@/types";
 import { closureAt, closureOn, eventOn, unavailabilityReason } from "@/lib/occupancy";
+import { closureRange } from "@/lib/occupancy";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { clockLabel, hourLabel, slotCount, slotStartMin, SLOT_MINUTES } from "@/lib/time";
@@ -48,6 +49,34 @@ export interface TableHead {
   selected: boolean;
 }
 
+/**
+ * A coloured bar drawn over a table's column for the full span of a booking,
+ * an event or a closure (exact minutes, e.g. 6:06–7:36 PM).
+ */
+export interface GridBar {
+  key: string;
+  table: number;
+  kind: "booking" | "mine" | "event" | "closed";
+  /** Minutes from the grid's start (slot 0) to the bar's start. */
+  offsetMin: number;
+  /** Bar length, minutes. */
+  lengthMin: number;
+  /** First line: the customer's name (staff / own booking), "Booked", the event, or "Closed". */
+  label: string;
+  /** Second line: time range (and session type). */
+  detail: string;
+  /** Hover text (staff also see the phone). */
+  title: string;
+  /** Event color. */
+  color?: string;
+}
+
+/** Who is looking at the grid: names show only to staff and to a booking's own customer. */
+export interface GridViewer {
+  phone: string | null;
+  staff: boolean;
+}
+
 export interface EventToday {
   name: string;
   color: string;
@@ -70,6 +99,8 @@ export interface BookingView {
   startOffset: number;
   tableHeads: TableHead[];
   rows: GridRow[];
+  /** Bookings / events / closures as bars over the grid. */
+  bars: GridBar[];
   eventsToday: EventToday[];
   noEvents: boolean;
   freeNote: string;
@@ -105,6 +136,8 @@ interface BuildArgs extends BookingDraft {
   bookings: Booking[];
   dateISO: DateISO;
   dow: Weekday;
+  /** Default: a logged-out visitor (no names). */
+  viewer?: GridViewer;
 }
 
 /** Zero-padded table label: `1 -> "01"`. */
@@ -285,6 +318,17 @@ export function buildBookingView(args: BuildArgs): BookingView {
     return { slot: r, axisLabel: onHour ? hourLabel(Math.floor(min / 60)) : ":30", onHour, cells };
   });
 
+  const bars = buildBars({
+    config,
+    bookings,
+    dateISO,
+    dayEvents,
+    dayClosures,
+    openMin,
+    gridEnd: openMin + count * SLOT_MINUTES,
+    viewer: args.viewer ?? { phone: null, staff: false },
+  });
+
   const activeTables = selectedTables.filter(freeSpan).sort((a, b) => a - b);
   const startMin = bandStart;
   const endMin = bandEnd;
@@ -319,6 +363,7 @@ export function buildBookingView(args: BuildArgs): BookingView {
     startOffset,
     tableHeads,
     rows,
+    bars,
     eventsToday,
     noEvents,
     freeNote,
@@ -336,4 +381,99 @@ export function buildBookingView(args: BuildArgs): BookingView {
     anyFree,
     warnMsg,
   };
+}
+
+/** "6:06 – 7:36 PM" style range for a bar. */
+function barRange(start: number, end: number): string {
+  return clockLabel(start) + "–" + clockLabel(end);
+}
+
+function buildBars(a: {
+  config: Config;
+  bookings: Booking[];
+  dateISO: DateISO;
+  dayEvents: Config["events"];
+  dayClosures: Config["maintenance"];
+  openMin: number;
+  gridEnd: number;
+  viewer: GridViewer;
+}): GridBar[] {
+  const { config, viewer, openMin, gridEnd } = a;
+  const bars: GridBar[] = [];
+  const tables = config.tableList.map((t) => t.number);
+  const push = (bar: Omit<GridBar, "offsetMin" | "lengthMin">, start: number, end: number) => {
+    const s = Math.max(start, openMin);
+    const e = Math.min(end, gridEnd);
+    if (e <= s) return;
+    bars.push({ ...bar, offsetMin: s - openMin, lengthMin: e - s });
+  };
+
+  for (const m of a.dayClosures) {
+    const r = closureRange(m);
+    const whole = m.startMin == null || m.endMin == null;
+    for (const t of tables) {
+      if (!closureOn(m, t, a.dateISO)) continue;
+      push(
+        {
+          key: `c-${m.id}-${t}`,
+          table: t,
+          kind: "closed",
+          label: "Closed",
+          detail: (whole ? "All day" : barRange(r.startMin, r.endMin)) + (m.note ? " · " + m.note : ""),
+          title: "Closed · " + (whole ? "all day" : barRange(r.startMin, r.endMin)) + (m.note ? " · " + m.note : ""),
+        },
+        r.startMin,
+        r.endMin,
+      );
+    }
+  }
+
+  for (const e of a.dayEvents) {
+    for (const t of e.tables) {
+      push(
+        {
+          key: `e-${e.id}-${t}`,
+          table: t,
+          kind: "event",
+          label: e.title,
+          detail: barRange(e.startMin, e.endMin),
+          title: e.title + " · " + barRange(e.startMin, e.endMin),
+          color: e.color,
+        },
+        e.startMin,
+        e.endMin,
+      );
+    }
+  }
+
+  for (const b of a.bookings) {
+    if (b.dateISO !== a.dateISO || b.status !== "confirmed") continue;
+    const mine = !!viewer.phone && b.phone === viewer.phone;
+    const name = `${b.firstName} ${b.lastName}`.trim();
+    // Everyone sees who booked the slot (client request); the customer sees "You".
+    const showName = !!name;
+    const session = b.session ? sessionFor(config, b.session)?.label : "";
+    const range = barRange(b.startMin, b.endMin);
+    // Own bookings just say "You" (fits narrow phone columns); the name is in the tooltip.
+    const label = mine ? "You" : showName ? name : "Booked";
+    for (const t of b.tables) {
+      push(
+        {
+          key: `b-${b.id}-${t}`,
+          table: t,
+          kind: mine ? "mine" : "booking",
+          label,
+          detail: range + (session && (viewer.staff || mine) ? " · " + session : ""),
+          title:
+            (mine && name ? "You · " + name : label) +
+            " · " + range +
+            (session && (viewer.staff || mine) ? " · " + session : "") +
+            (viewer.staff && b.phone ? " · " + b.phone : ""),
+        },
+        b.startMin,
+        b.endMin,
+      );
+    }
+  }
+  return bars;
 }

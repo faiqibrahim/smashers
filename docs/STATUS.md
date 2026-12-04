@@ -51,6 +51,8 @@ Spec: `docs/14-whatsapp-booking.md`; decision log: `docs/10-port-plan.md`.
 | WhatsApp token / app secret | Meta dashboard → Netlify only |
 
 ## Other open items
+- **Shared secrets in GCP Secret Manager (deferred, 2026-12-05):** needs billing linked on `smashers-arena` first; then store the WhatsApp token/app secret + staging/prod secrets there, grant Secret Accessor to deployers only, add `npm run secrets:pull`, document in CLAUDE.md. Netlify stays the runtime source.
+- Staging has one staff approver in `WHATSAPP_ADMIN_NUMBERS` (Netlify only — personal numbers never go in the repo).
 - Production has no `STAFF_PASSCODE` yet.
 - Owner: enter the real Google rating, the bank details, and the content in the Settings tab.
 - Accounting cut-over: the accountant moves to the App DB; the old workbook → "ARCHIVE".

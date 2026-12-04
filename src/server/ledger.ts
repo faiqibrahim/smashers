@@ -68,6 +68,14 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
   const { api } = client;
   const range = (a1: string) => encodeURIComponent(a1);
   let ids: Map<string, number> | null = null;
+  // One write at a time from this server: two bookings a second apart must not
+  // read the same "last row" / voucher number.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T,>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.then(task, task);
+    queue = run.catch(() => undefined);
+    return run;
+  };
 
   async function sheetId(title: string): Promise<number> {
     if (!ids?.has(title)) {
@@ -96,7 +104,7 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
   }
 
   return {
-    async post(vouchers) {
+    post: (vouchers) => serial(async () => {
       vouchers.forEach(assertBalanced);
       const numbers: number[] = new Array(vouchers.length);
       // Group by financial year (each year is its own tab and number series).
@@ -118,20 +126,26 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
         });
         const first = lastRow + 1;
         const last = first + rows.length - 1;
+        const target = `'${tab}'!B${first}:H${last}`;
+        // Never overwrite: the target rows must still be empty (someone may have typed meanwhile).
+        const busy = await api<{ values?: unknown[][] }>(`/values/${range(target)}`);
+        if ((busy.values ?? []).some((r) => r.some((c) => String(c ?? "").trim()))) {
+          throw new Error(`${tab}: rows ${first}–${last} were just filled by someone else — will retry`);
+        }
         // USER_ENTERED: the ISO date becomes a real date and amounts numbers, as typed by hand.
-        await api(`/values/${range(`'${tab}'!B${first}:H${last}`)}?valueInputOption=USER_ENTERED`, {
+        await api(`/values/${range(target)}?valueInputOption=USER_ENTERED`, {
           method: "PUT",
           body: JSON.stringify({ values: rows }),
         });
         // Match the accountant's formatting: copy the previous entry's row format.
-        if (lastRow >= 1) {
+        if (first > 1) {
           await api(":batchUpdate", {
             method: "POST",
             body: JSON.stringify({
               requests: [
                 {
                   copyPaste: {
-                    source: { sheetId: gid, startRowIndex: lastRow - 1, endRowIndex: lastRow, startColumnIndex: 0, endColumnIndex: 8 },
+                    source: { sheetId: gid, startRowIndex: first - 2, endRowIndex: first - 1, startColumnIndex: 0, endColumnIndex: 8 },
                     destination: { sheetId: gid, startRowIndex: first - 1, endRowIndex: last, startColumnIndex: 0, endColumnIndex: 8 },
                     pasteType: "PASTE_FORMAT",
                   },
@@ -142,15 +156,17 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
         }
       }
       return numbers;
-    },
+    }),
 
     async accountNames() {
       const data = await api<{ values?: string[][] }>(`/values/${range(`'${CHART_TAB}'!E1:E`)}`);
       return new Set((data.values ?? []).map((r) => String(r[0] ?? "").trim()).filter(Boolean));
     },
 
-    async addAccount(name, category) {
+    addAccount: (name, category) => serial(async () => {
       const data = await api<{ values?: string[][] }>(`/values/${range(`'${CHART_TAB}'!E1:F`)}`);
+      // Re-check inside the queue: two requests may both have seen it missing.
+      if ((data.values ?? []).some((r) => String(r[0] ?? "").trim() === name.trim())) return;
       const lastRow = (data.values ?? []).reduce(
         (last, r, i) => (String(r[0] ?? "").trim() ? i + 1 : last),
         0,
@@ -160,7 +176,7 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
         method: "PUT",
         body: JSON.stringify({ values: [[name, category]] }),
       });
-    },
+    }),
   };
 }
 

@@ -40,6 +40,7 @@ export const DEFAULT_CONFIG: Config = {
     note: "",
   })),
   closingBuffer: 0,
+  cancelCutoff: 60,
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -139,6 +140,9 @@ export function mergeConfig(raw: unknown): Config {
   }
   merged.tables = merged.tableList.length;
   if (!Array.isArray(merged.hours) || !merged.hours.length) merged.hours = clone(DEFAULT_CONFIG.hours);
+  if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
+    merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
+  }
   if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
     merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;
   }

@@ -63,6 +63,8 @@ export interface NewUser {
   /** Required for new accounts (contact only — login stays phone + password). */
   email: string;
   password: string;
+  /** "Keep me logged in": a 10-day login on this device; otherwise until the browser closes. */
+  remember?: boolean;
 }
 
 export type AuthError = "not-found" | "bad-password" | "exists" | "bad-code";
@@ -112,12 +114,13 @@ export interface SmashersRepository {
   ): Promise<Registration>;
 
   // ── Customer auth + session ──
-  login(phone: string, password: string): Promise<AuthResult>;
+  /** `remember` = stay logged in on this device (10 days) instead of until the browser closes. */
+  login(phone: string, password: string, remember?: boolean): Promise<AuthResult>;
   register(input: NewUser): Promise<AuthResult>;
   /** Send a 6-digit reset code by WhatsApp (if the phone has an account). */
   requestPasswordReset(phone: string): Promise<ResetRequestResult>;
   /** Check the code, set the new password and log in. */
-  resetPassword(phone: string, code: string, password: string): Promise<AuthResult>;
+  resetPassword(phone: string, code: string, password: string, remember?: boolean): Promise<AuthResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
 

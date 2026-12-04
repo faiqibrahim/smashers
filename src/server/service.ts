@@ -16,12 +16,12 @@ import type {
   ResetRequestResult,
 } from "@/lib/data/types";
 import { activePlan, bestDiscount, type Deal, type Discount } from "@/lib/discounts";
-import { eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
+import { cutoffLabel, eventOccurrences, registeredDates, registrationTotal, spotsLeft } from "@/lib/events";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { unavailabilityReason } from "@/lib/occupancy";
 import { SLOT_MINUTES } from "@/lib/time";
-import { addDaysISO, todayISO, weekdayOf } from "@/lib/date";
+import { addDaysISO, arenaClock, minutesUntil, todayISO, weekdayOf } from "@/lib/date";
 import {
   bookingFromRow,
   bookingToRow,
@@ -137,13 +137,16 @@ function toSession(c: CustomerRecord): Session {
   return { role: "user", phone: c.phone, firstName: c.firstName, lastName: c.lastName };
 }
 
-/** Hide other people's personal data; availability fields stay intact. */
+/**
+ * Hide other people's personal data: no phone and no amount. The name stays so
+ * the booking chart can show who booked each slot (client request, 2026-12-05).
+ */
 export function redactBooking(b: Booking): Booking {
   return {
     id: b.id,
     phone: "",
-    firstName: "",
-    lastName: "",
+    firstName: b.firstName,
+    lastName: b.lastName,
     tables: b.tables,
     dateISO: b.dateISO,
     startMin: b.startMin,
@@ -524,8 +527,12 @@ export function createService({
         const own = caller.customer && caller.customer.phone === hit.value.phone;
         const isCancel = patch.status === "cancelled";
         if (!own || !isCancel) throw forbidden();
-        if (hit.value.status === "cancelled" || hit.value.dateISO < arenaToday(now())) {
-          throw forbidden("This booking can no longer be cancelled.");
+        if (hit.value.status !== "confirmed") throw forbidden("This booking can no longer be cancelled.");
+        const cutoff = (await getConfig()).cancelCutoff;
+        if (minutesUntil(hit.value.dateISO, hit.value.startMin, arenaClock(now())) < cutoff) {
+          throw forbidden(
+            `Bookings can be cancelled online up to ${cutoffLabel(cutoff)} before the start. Please call or WhatsApp us.`,
+          );
         }
         updated = { ...hit.value, status: "cancelled", cancelledBy: "user" };
       }

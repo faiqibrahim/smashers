@@ -77,6 +77,7 @@ export const TABS: Record<string, Cell[][]> = {
     ["heroSub", c.heroSub],
     ["footerBlurb", c.footerBlurb],
     ["closingBuffer", c.closingBuffer],
+    ["cancelCutoff", c.cancelCutoff],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],

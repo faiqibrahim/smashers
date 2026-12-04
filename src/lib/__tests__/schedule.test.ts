@@ -29,18 +29,18 @@ describe("buildLiveBoard", () => {
     const board = buildLiveBoard({
       config: DEFAULT_CONFIG,
       bookings: [
-        booking({ id: "now", tables: [1], startMin: 1080, endMin: 1140 }),
-        booking({ id: "later", tables: [2], startMin: 1200, endMin: 1260, session: "singles" }),
+        booking({ id: "now", tables: [1], startMin: 1080, endMin: 1140, firstName: "Ali", lastName: "Khan" }),
+        booking({ id: "later", tables: [2], startMin: 1200, endMin: 1260, session: "singles", firstName: "Sara", lastName: "Ahmed" }),
       ],
       clock: { dateISO: MON, minutes: 1100 }, // 6:20 PM
     });
     expect(board.open).toBe(true);
-    expect(board.tables[0]).toMatchObject({ name: "DC203", state: "playing", detail: "Booked until 7:00 PM" });
+    expect(board.tables[0]).toMatchObject({ name: "DC203", state: "playing", detail: "Ali Khan until 7:00 PM" });
     expect(board.tables[1]).toMatchObject({ state: "free", detail: "Free until 8:00 PM" });
     const bookingsOnly = board.upcoming.filter((u) => u.kind === "booking");
     expect(bookingsOnly.map((u) => u.key)).toEqual(["later"]);
     expect(board.upcoming[0].key).toBe("later"); // soonest first
-    expect(board.upcoming[0]).toMatchObject({ day: "Today", label: "Singles", tables: "Apollo Onyx 2" });
+    expect(board.upcoming[0]).toMatchObject({ day: "Today", label: "Singles", tables: "Apollo Onyx 2", who: "Sara Ahmed" });
   });
 
   it("ignores bookings on tables that no longer exist", () => {

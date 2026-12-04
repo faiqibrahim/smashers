@@ -246,12 +246,14 @@ describe("booking chart bars", () => {
   };
   const draft = { dateISO: TUE, dow: 2 as const, startOffset: 0, durSlots: 2, selectedTables: [] };
 
-  it("spans the exact minutes on each table; the public sees 'Booked' + time, no name", () => {
+  it("spans the exact minutes on each table; everyone sees who booked it + the time (no phone)", () => {
     const v = buildBookingView({ ...base, ...draft, bookings: [b] });
     const bars = v.bars.filter((x) => x.kind === "booking");
     expect(bars.map((x) => x.table)).toEqual([1, 2]);
-    expect(bars[0]).toMatchObject({ offsetMin: 1086 - 900, lengthMin: 90, label: "Booked", detail: "6:06 PM–7:36 PM" });
-    expect(JSON.stringify(v.bars)).not.toContain("Ali");
+    expect(bars[0]).toMatchObject({ offsetMin: 1086 - 900, lengthMin: 90, label: "Ali Khan", detail: "6:06 PM–7:36 PM" });
+    expect(JSON.stringify(v.bars)).not.toContain("0300");
+    const anon = buildBookingView({ ...base, ...draft, bookings: [{ ...b, firstName: "", lastName: "" }] });
+    expect(anon.bars[0].label).toBe("Booked");
   });
 
   it("staff see names (and phone on hover); the customer sees their own as 'You'", () => {

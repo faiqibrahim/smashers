@@ -23,9 +23,6 @@ export function RatesSection({ config }: { config: Config }) {
             Pay by the half hour.
           </h2>
         </div>
-        <p className="max-w-[330px] text-[15px] leading-[1.6] text-[#9d9da6]">
-          Prices are per table. Book in 30-minute steps and pay at the arena.
-        </p>
       </div>
 
       <div

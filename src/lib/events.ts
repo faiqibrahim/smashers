@@ -264,21 +264,44 @@ export function buildEventsView(args: {
   });
 }
 
+/** 60 → "1 hour", 90 → "1 hr 30 min", 30 → "30 minutes", 120 → "2 hours". */
+export function cutoffLabel(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return `${m} minutes`;
+  if (!m) return h === 1 ? "1 hour" : `${h} hours`;
+  return `${h} hr ${m} min`;
+}
+
 // ── Account modal ──
 
 export interface AccountBookingRow {
   id: string;
+  /** Table name(s), e.g. "DC203" / "Both tables". */
   title: string;
+  /** "Mon 7 Dec". */
   date: string;
+  /** "6:06 PM – 7:36 PM". */
   time: string;
+  /** "1 hr 30 min · Doubles" (kept for compact layouts). */
   meta: string;
+  /** "1 hr 30 min". */
+  duration: string;
+  /** Session type label ("Singles" / "Doubles" / "Singles & Doubles Mix"), "" on old rows. */
+  session: string;
+  /** "Rs 2,100". */
   total: string;
+  /** e.g. "WELCOME10 · 10% off" when a discount applied, else "". */
+  deal: string;
+  /** "Confirmed" · "Completed" · "Cancelled" · "Cancelled by staff" · "No-show". */
   statusLabel: string;
-  /** true = confirmed (acid), false = cancelled (red). */
+  /** true = confirmed / completed (acid), false = cancelled / no-show (red). */
   ok: boolean;
   cancelled: boolean;
-  /** Confirmed and not in the past → user may cancel. */
+  /** Confirmed and more than the cut-off (1 hour) before the start → the customer may cancel. */
   canCancel: boolean;
+  /** Why an upcoming booking can't be cancelled online any more ("" otherwise). */
+  cancelNote: string;
 }
 
 export interface AccountRegRow {
@@ -291,42 +314,69 @@ export interface AccountRegRow {
 }
 
 export interface AccountView {
+  /** Confirmed bookings that haven't ended yet, soonest first. */
   upcoming: AccountBookingRow[];
+  /** Everything else — completed, cancelled, no-show — newest first. */
   past: AccountBookingRow[];
   regs: AccountRegRow[];
+  /** Completed sessions: count, hours played, Rs spent. */
+  stats: { sessions: number; hours: number; spent: number };
 }
+
+/** Day number for a `YYYY-MM-DD` date (for comparing absolute times across days). */
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+/** Minutes since epoch-day 0 at arena time (a 1 AM end belongs to the next morning). */
+const absMin = (dateISO: string, min: number) => dayNumber(dateISO) * 1440 + min;
 
 function bookingRow(
   b: Booking,
-  today: string,
+  over: boolean,
   tableList: TableInfo[],
   sessions: SessionType[],
+  /** Minutes until the start (arena clock) and the cancellation cut-off. */
+  until = Infinity,
+  cutoff = 60,
 ): AccountBookingRow {
+  const lateToCancel = b.status === "confirmed" && !over && until < cutoff;
   const cancelled = b.status === "cancelled";
-  const session = sessions.find((s) => s.id === b.session)?.label;
-  const extra = session
-    ? session
-    : b.players
-      ? `${b.players} ${b.players === 1 ? "player" : "players"}`
-      : "";
+  const session = sessions.find((s) => s.id === b.session)?.label ?? "";
+  const extra = session || (b.players ? `${b.players} ${b.players === 1 ? "player" : "players"}` : "");
+  const statusLabel = cancelled
+    ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}`
+    : b.status === "no-show"
+      ? "No-show"
+      : over
+        ? "Completed"
+        : "Confirmed";
   return {
     id: b.id,
     title: bookingTitle(b.tables, tableList),
     date: isoLabel(b.dateISO),
     time: `${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,
     meta: extra ? `${b.durLabel} · ${extra}` : b.durLabel,
+    duration: b.durLabel,
+    session: extra,
     total: money(b.total),
-    statusLabel: cancelled ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}` : "Confirmed",
-    ok: !cancelled,
+    deal: b.deal ?? "",
+    statusLabel,
+    ok: b.status === "confirmed",
     cancelled,
-    canCancel: !cancelled && b.dateISO >= today,
+    canCancel: b.status === "confirmed" && !over && !lateToCancel,
+    cancelNote: lateToCancel
+      ? `Online cancellation closes ${cutoffLabel(cutoff)} before the start — call or WhatsApp us.`
+      : "",
   };
 }
 
 /**
- * Split the logged-in user's bookings into upcoming (>= today, ascending) and
- * past (< today, descending), plus their confirmed event registrations with the
- * event title resolved from config by id.
+ * The logged-in customer's bookings: **upcoming** (confirmed, not yet ended,
+ * soonest first) and **history** (completed, cancelled, no-show; newest first),
+ * plus their event registrations (titles resolved from config by id). `now` is
+ * the arena clock; without it, "today" counts as upcoming all day.
  */
 export function buildAccountView(args: {
   bookings: Booking[];
@@ -334,23 +384,38 @@ export function buildAccountView(args: {
   events: ArenaEvent[];
   session: Session | null;
   today: string;
+  /** Minutes past midnight now (arena time); default = start of `today`. */
+  nowMin?: number;
+  /** Customers may cancel until this many minutes before the start (default 60). */
+  cancelCutoff?: number;
   tableList?: TableInfo[];
   sessions?: SessionType[];
 }): AccountView {
   const { bookings, registrations, events, session, today } = args;
   const tableList = args.tableList ?? [];
   const sessions = args.sessions ?? [];
-  if (!session) return { upcoming: [], past: [], regs: [] };
+  const empty = { upcoming: [], past: [], regs: [], stats: { sessions: 0, hours: 0, spent: 0 } };
+  if (!session) return empty;
 
+  const now = absMin(today, args.nowMin ?? 0);
+  const ended = (b: Booking) => absMin(b.dateISO, b.endMin) <= now;
+  const start = (b: Booking) => absMin(b.dateISO, b.startMin);
   const mine = bookings.filter((b) => b.phone === session.phone);
+  const isUpcoming = (b: Booking) => b.status === "confirmed" && !ended(b);
+
   const upcoming = mine
-    .filter((b) => b.dateISO >= today)
-    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
-    .map((b) => bookingRow(b, today, tableList, sessions));
-  const past = mine
-    .filter((b) => b.dateISO < today)
-    .sort((a, b) => b.dateISO.localeCompare(a.dateISO))
-    .map((b) => bookingRow(b, today, tableList, sessions));
+    .filter(isUpcoming)
+    .sort((a, b) => start(a) - start(b))
+    .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 60));
+  const history = mine.filter((b) => !isUpcoming(b)).sort((a, b) => start(b) - start(a));
+  const past = history.map((b) => bookingRow(b, ended(b), tableList, sessions));
+
+  const completed = history.filter((b) => b.status === "confirmed" && ended(b));
+  const stats = {
+    sessions: completed.length,
+    hours: Math.round((completed.reduce((s, b) => s + (b.endMin - b.startMin), 0) / 60) * 10) / 10,
+    spent: completed.reduce((s, b) => s + b.total, 0),
+  };
 
   const titleOf = (id: string) => events.find((e) => e.id === id)?.title ?? id;
   const regs = registrations
@@ -362,5 +427,5 @@ export function buildAccountView(args: {
       total: r.total != null && r.dates?.length ? money(r.total) : "",
     }));
 
-  return { upcoming, past, regs };
+  return { upcoming, past, regs, stats };
 }

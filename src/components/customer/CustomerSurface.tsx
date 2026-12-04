@@ -113,6 +113,7 @@ function CustomerContent() {
         events={config.events}
         tableList={config.tableList}
         sessions={config.pricing.sessions}
+        cancelCutoff={config.cancelCutoff}
       />
     </>
   );

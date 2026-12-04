@@ -450,7 +450,8 @@ function buildBars(a: {
     if (b.dateISO !== a.dateISO || b.status !== "confirmed") continue;
     const mine = !!viewer.phone && b.phone === viewer.phone;
     const name = `${b.firstName} ${b.lastName}`.trim();
-    const showName = (viewer.staff || mine) && !!name;
+    // Everyone sees who booked the slot (client request); the customer sees "You".
+    const showName = !!name;
     const session = b.session ? sessionFor(config, b.session)?.label : "";
     const range = barRange(b.startMin, b.endMin);
     // Own bookings just say "You" (fits narrow phone columns); the name is in the tooltip.

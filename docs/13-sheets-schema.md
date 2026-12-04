@@ -72,6 +72,7 @@ malformed rows rather than fail.
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
 | heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
+| cancelCutoff | 60 | Customers can cancel online until this many minutes before the start (staff can cancel any time in the sheet) |
 | contactPhone | +92 370 7350426 | Shown as a `tel:` link |
 | contactEmail | (blank) | Blank = hidden |
 | address | 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. | Links to `mapsUrl` |

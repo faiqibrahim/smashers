@@ -173,7 +173,10 @@ describe("bookings", () => {
     await svc.createBooking(asSara, booking());
     await svc.createBooking(asAli, booking({ tables: [2] }));
     const seenByAli = await svc.listBookings(asAli);
-    expect(seenByAli.find((b) => b.tables[0] === 1)).toMatchObject({ phone: "", firstName: "", total: 0 });
+    // Others: the name (for the chart) but no phone and no amount.
+    const sara = seenByAli.find((b) => b.tables[0] === 1)!;
+    expect(sara).toMatchObject({ phone: "", firstName: "Sara", total: 0 });
+    expect(sara.lastName).not.toBe("");
     expect(seenByAli.find((b) => b.tables[0] === 2)).toMatchObject({ phone: ali.phone, total: 1000 });
     expect((await svc.listBookings(guest)).every((b) => b.phone === "")).toBe(true);
     expect((await svc.listBookings(staff)).map((b) => b.firstName).sort()).toEqual(["Ali", "Sara"]);
@@ -191,6 +194,18 @@ describe("bookings", () => {
     });
     expect(await svc.updateBooking(staff, theirs.id, { status: "no-show" })).toMatchObject({ status: "no-show" });
     await rejects(svc.updateBooking(staff, "nope", {}), 404);
+  });
+
+  it("customers can cancel online until 1 hour before the start (Settings cancelCutoff)", async () => {
+    // NOW = Wed 2 Dec 12:00 PM. A 1:30 PM start today is 90 min away; 12:45 PM is 45 min away.
+    const ok = await svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", dateISO: "2026-12-02", startMin: 810, endMin: 870 }));
+    const late = await svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", dateISO: "2026-12-02", startMin: 765, endMin: 825, tables: [2] }));
+    const e = await svc.updateBooking(asAli, late.id, { status: "cancelled" }).catch((x) => x);
+    expect((e as HttpError).status).toBe(403);
+    expect((e as HttpError).message).toMatch(/up to 1 hour before the start/);
+    expect(await svc.updateBooking(asAli, ok.id, { status: "cancelled" })).toMatchObject({ status: "cancelled" });
+    // Staff can still cancel any time.
+    expect(await svc.updateBooking(staff, late.id, { status: "cancelled" })).toMatchObject({ status: "cancelled" });
   });
 });
 

@@ -15,7 +15,10 @@ import { whatsAppFromEnv } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
-const CUSTOMER_TTL = 60 * 60 * 24 * 30; // 30 days
+/** "Keep me logged in": a persistent 10-day cookie. */
+const CUSTOMER_TTL = 60 * 60 * 24 * 10; // 10 days
+/** Otherwise a browser-session cookie (gone when the browser closes), token valid ≤ 1 day. */
+const CUSTOMER_SESSION_TTL = 60 * 60 * 24;
 const STAFF_TTL = 60 * 60 * 12; // 12 hours
 
 function env(name: string): string | undefined {
@@ -73,13 +76,19 @@ const cookieBase = {
   path: "/",
 };
 
-export function setCustomerCookie(res: NextResponse, session: Session | null): NextResponse {
+/**
+ * Log the customer in with a signed httpOnly cookie (never the password).
+ * `remember` = persistent for 10 days; otherwise a session cookie the browser
+ * drops when it closes. `null` logs out.
+ */
+export function setCustomerCookie(res: NextResponse, session: Session | null, remember = false): NextResponse {
   if (!session) res.cookies.set(CUSTOMER_COOKIE, "", { ...cookieBase, maxAge: 0 });
-  else
+  else if (remember)
     res.cookies.set(CUSTOMER_COOKIE, signToken(session, secret(), CUSTOMER_TTL), {
       ...cookieBase,
       maxAge: CUSTOMER_TTL,
     });
+  else res.cookies.set(CUSTOMER_COOKIE, signToken(session, secret(), CUSTOMER_SESSION_TTL), cookieBase);
   return res;
 }
 

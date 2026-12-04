@@ -172,6 +172,8 @@ export interface Config {
   hours: HoursRule[];
   /** Minutes before closing by which the last booking must end. */
   closingBuffer: number;
+  /** Customers can cancel online until this many minutes before the start (default 60). */
+  cancelCutoff: number;
   contactPhone: string;
   /** Blank = hidden. */
   contactEmail: string;

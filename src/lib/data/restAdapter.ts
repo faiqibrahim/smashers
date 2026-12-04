@@ -83,12 +83,13 @@ export function createRestAdapter(): SmashersRepository {
     updateRegistration: (id, patch) =>
       call<Registration>(`/registrations/${encodeURIComponent(id)}`, send("PATCH", patch)),
 
-    login: (phone, password) => call<AuthResult>("/auth/login", send("POST", { phone, password })),
+    login: (phone, password, remember = false) =>
+      call<AuthResult>("/auth/login", send("POST", { phone, password, remember })),
     register: (input: NewUser) => call<AuthResult>("/auth/register", send("POST", input)),
     requestPasswordReset: (phone) =>
       call<ResetRequestResult>("/auth/reset/request", send("POST", { phone })),
-    resetPassword: (phone, code, password) =>
-      call<AuthResult>("/auth/reset/confirm", send("POST", { phone, code, password })),
+    resetPassword: (phone, code, password, remember = false) =>
+      call<AuthResult>("/auth/reset/confirm", send("POST", { phone, code, password, remember })),
     getSession: () => call<Session | null>("/auth/session"),
     async setSession(session) {
       // Sessions are minted server-side by login/register; only logout is client-driven.

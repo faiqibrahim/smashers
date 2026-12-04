@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { rememberedPhone, savedLogin, saveToPasswordManager, setRememberedPhone } from "@/lib/credentials";
 import { useLogin, useRegister, useRequestReset, useResetPassword } from "@/lib/hooks";
 import { DATA_BACKEND } from "@/lib/data";
 import { useToast } from "@/components/ui";
@@ -41,6 +42,8 @@ export function AuthModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  // "Keep me logged in" (opt-in): a 10-day login cookie instead of a browser-session one.
+  const [remember, setRemember] = useState(false);
   // Forgot password: "request" (enter phone) → "verify" (code + new password).
   const [resetStep, setResetStep] = useState<"request" | "verify">("request");
   const [info, setInfo] = useState("");
@@ -55,8 +58,41 @@ export function AuthModal({
       setTab(initialTab);
       setErr("");
       setInfo("");
+      // "Keep me logged in" last time → the phone is remembered on this device.
+      const saved = rememberedPhone();
+      if (saved && !phone) {
+        setPhone(saved);
+        setRemember(true);
+      }
     }
   }
+
+  // Ask the browser's password manager for a saved login (Chrome / Edge /
+  // Android) and fill both fields. Elsewhere the browser's own autofill applies.
+  useEffect(() => {
+    if (!open || tab !== "login") return;
+    let live = true;
+    void savedLogin().then((c) => {
+      if (!live || !c) return;
+      setPhone(c.phone);
+      setPassword(c.password);
+      setRemember(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, tab]);
+
+  /** After a successful login / sign-up / reset: remember (or forget) this device's login. */
+  const keepLogin = (name: string) => {
+    const p = phone.trim();
+    if (remember) {
+      setRememberedPhone(p);
+      void saveToPasswordManager(p, password, name);
+    } else {
+      setRememberedPhone(null);
+    }
+  };
 
   const reset = () => {
     setFirstName("");
@@ -85,12 +121,13 @@ export function AuthModal({
     setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
 
   const doLogin = async () => {
-    const res = await login.mutateAsync({ phone: phone.trim(), password }).catch((e) => {
+    const res = await login.mutateAsync({ phone: phone.trim(), password, remember }).catch((e) => {
       fail(e);
       return null;
     });
     if (!res) return;
     if (res.ok && res.session) {
+      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
       toast(`Welcome back, ${res.session.firstName}!`, "success");
       reset();
       onClose();
@@ -114,12 +151,14 @@ export function AuthModal({
       phone: phone.trim(),
       email: email.trim(),
       password,
+      remember,
     }).catch((e) => {
       fail(e);
       return null;
     });
     if (!res) return;
     if (res.ok && res.session) {
+      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
       toast(`Account created — welcome, ${res.session.firstName}!`, "success");
       reset();
       onClose();
@@ -157,13 +196,14 @@ export function AuthModal({
       return;
     }
     const res = await resetPassword
-      .mutateAsync({ phone: phone.trim(), code: code.trim(), password })
+      .mutateAsync({ phone: phone.trim(), code: code.trim(), password, remember })
       .catch((e) => {
         fail(e);
         return null;
       });
     if (!res) return;
     if (res.ok && res.session) {
+      keepLogin(`${res.session.firstName} ${res.session.lastName}`);
       toast(`Password updated — welcome back, ${res.session.firstName}!`, "success");
       reset();
       onClose();
@@ -198,11 +238,16 @@ export function AuthModal({
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Phone number"
-            autoComplete="tel"
+            name="username"
+            type="tel"
+            inputMode="tel"
+            // "username" lets the browser's password manager offer to save + fill this login.
+            autoComplete="username"
             className={modalInputClass}
           />
           <input
             data-testid="auth-password"
+            name="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             type="password"
@@ -210,6 +255,7 @@ export function AuthModal({
             autoComplete="current-password"
             className={modalInputClass}
           />
+          <RememberMe checked={remember} onChange={setRemember} />
           <SubmitButton testId="auth-submit" pending={login.isPending}>
             Log in
           </SubmitButton>
@@ -266,6 +312,7 @@ export function AuthModal({
               />
             </>
           )}
+          {resetStep === "verify" && <RememberMe checked={remember} onChange={setRemember} />}
           <SubmitButton
             testId="auth-submit"
             pending={resetStep === "request" ? requestReset.isPending : resetPassword.isPending}
@@ -316,7 +363,8 @@ export function AuthModal({
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Phone number (WhatsApp)"
-            autoComplete="tel"
+            name="username"
+            autoComplete="username"
             className={modalInputClass}
           />
           <input
@@ -337,6 +385,7 @@ export function AuthModal({
             autoComplete="new-password"
             className={modalInputClass}
           />
+          <RememberMe checked={remember} onChange={setRemember} />
           <SubmitButton testId="auth-submit" pending={register.isPending}>
             Create account
           </SubmitButton>
@@ -352,6 +401,28 @@ export function AuthModal({
         </div>
       )}
     </ModalShell>
+  );
+}
+
+/** Opt-in persistent login. The password is never stored by the site — only a signed httpOnly cookie. */
+function RememberMe({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 py-0.5 text-[13px] text-[#c8c8cf]">
+      <input
+        type="checkbox"
+        data-testid="auth-remember"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-[2px] h-4 w-4 accent-[var(--orange)]"
+      />
+      <span>
+        Keep me logged in
+        <span className="block text-[11.5px] text-[#6b6b74]">
+          Stay signed in on this device for 10 days, and let your browser save your number and
+          password to fill in next time. Don&apos;t tick on a shared device.
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -119,13 +119,21 @@ export function getKV(): Promise<KV> {
   return kv;
 }
 
-/** Synchronous handle that resolves the backing store on first use. */
+/** Reject after `ms` so a stuck storage call fails clearly instead of hanging the request. */
+function withTimeout<T>(p: Promise<T>, what: string, ms = 8_000): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`storage ${what} timed out after ${ms} ms`)), ms)),
+  ]);
+}
+
+/** Synchronous handle that resolves the backing store on first use (every call time-limited). */
 export function lazyKV(): KV {
   return {
-    getJSON: async (k) => (await getKV()).getJSON(k),
-    setJSON: async (k, v) => (await getKV()).setJSON(k, v),
-    delete: async (k) => (await getKV()).delete(k),
-    putFile: async (k, d, t) => (await getKV()).putFile(k, d, t),
-    getFile: async (k) => (await getKV()).getFile(k),
+    getJSON: async <T,>(k: string) => withTimeout((await getKV()).getJSON<T>(k), `get ${k}`),
+    setJSON: async (k, v) => withTimeout((await getKV()).setJSON(k, v), `set ${k}`),
+    delete: async (k) => withTimeout((await getKV()).delete(k), `delete ${k}`),
+    putFile: async (k, d, t) => withTimeout((await getKV()).putFile(k, d, t), `put ${k}`, 15_000),
+    getFile: async (k) => withTimeout((await getKV()).getFile(k), `get ${k}`),
   };
 }

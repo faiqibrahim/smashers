@@ -78,6 +78,8 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", to: toWaId(to), type: "template", template }),
+      // Fail fast with a clear error instead of hanging the request.
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`WhatsApp send failed ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
@@ -103,7 +105,7 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
       form.append("messaging_product", "whatsapp");
       form.append("type", shot.contentType);
       form.append("file", new Blob([shot.data as BlobPart], { type: shot.contentType }), "payment");
-      const up = await fetch(`${GRAPH}/${cfg.phoneNumberId}/media`, { method: "POST", headers: auth, body: form });
+      const up = await fetch(`${GRAPH}/${cfg.phoneNumberId}/media`, { method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(20_000) });
       if (!up.ok) throw new Error(`WhatsApp media upload failed ${up.status}: ${(await up.text()).slice(0, 300)}`);
       const { id } = (await up.json()) as { id: string };
       const s = bookingSummary(b);

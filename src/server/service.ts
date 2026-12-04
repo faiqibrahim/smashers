@@ -906,6 +906,9 @@ export function createService({
       const store_ = needKV();
       const wa = needWA();
       const t = now().getTime();
+      // Step timings in the server log (no phone numbers or codes).
+      const t0 = Date.now();
+      const step = (s: string) => console.info(`[login-code] ${s} +${Date.now() - t0}ms`);
       // Rate limits: every message costs money.
       const limited = async (key: string, max: number, windowMs: number) => {
         const sends = ((await store_.getJSON<number[]>(key)) ?? []).filter((x) => x > t - windowMs);
@@ -917,9 +920,12 @@ export function createService({
           (await limited(`rate/ip/${ip || "unknown"}`, SENDS_PER_IP, 60 * 60_000))) {
         return { ok: false, error: "rate-limited" };
       }
+      step("rate limits checked");
       const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
       await store_.setJSON(`otp/${phone}`, { hash: codeHash(phone, code), exp: t + CODE_TTL_MS, attempts: 0 } satisfies CodeState);
+      step("code stored");
       await wa.sendLoginCode(phone, code);
+      step("whatsapp sent");
       return { ok: true, phone, ...(wa.mode === "outbox" ? { devCode: code } : {}) };
     },
 

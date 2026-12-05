@@ -89,7 +89,7 @@ function CustomerContent() {
           onRequestLogin={() => openAuth("login")}
         />
         <EventsSection
-          events={config.events}
+          config={config}
           session={session}
           onRequestLogin={() => openAuth("login")}
         />

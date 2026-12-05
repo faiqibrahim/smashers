@@ -55,11 +55,18 @@ function setup(opts: { customers?: Record<string, string>[]; whatsapp?: boolean 
 const last = (msgs: OutboxMessage[]) => msgs[msgs.length - 1];
 const codeIn = (m: OutboxMessage) => /(\d{6})/.exec(m.text)![1];
 
-/** Sign a new customer up the WhatsApp way (code → name + email). */
-async function signUp(t: ReturnType<typeof setup>, phone: string, first: string, lastName: string, email = "x@example.com") {
-  await t.svc.requestLoginCode(phone, "ip");
-  await t.svc.verifyLoginCode(phone, codeIn(last(await t.outbox())));
-  return t.svc.completeSignup(phone, { firstName: first, lastName, email });
+/** Sign a new customer up: WhatsApp code to the number, then the form + code. */
+async function signUp(
+  t: ReturnType<typeof setup>,
+  phone: string,
+  first: string,
+  lastName: string,
+  email = "x@example.com",
+  password = "secret1",
+) {
+  await t.svc.requestCode(phone, "signup", "ip");
+  const code = codeIn(last(await t.outbox()));
+  return t.svc.register({ firstName: first, lastName, phone, email, password, code });
 }
 
 const booking = (over: Partial<NewBooking> = {}): NewBooking => ({
@@ -208,89 +215,127 @@ describe("bookings", () => {
     await rejects(svc.updateBooking(staff, "nope", {}), 404);
   });
 
-  it("customers can cancel online until 1 hour before the start (Settings cancelCutoff)", async () => {
-    // NOW = Wed 2 Dec 12:00 PM. A 1:30 PM start today is 90 min away; 12:45 PM is 45 min away.
+  it("customers can cancel online until 1 h 30 min before the start (Settings cancelCutoff)", async () => {
+    // NOW = Wed 2 Dec 12:00 PM. A 1:30 PM start today is 90 min away; 1:15 PM is 75 min away.
     const ok = await svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", dateISO: "2026-12-02", startMin: 810, endMin: 870 }));
-    const late = await svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", dateISO: "2026-12-02", startMin: 765, endMin: 825, tables: [2] }));
+    const late = await svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", dateISO: "2026-12-02", startMin: 795, endMin: 855, tables: [2] }));
     const e = await svc.updateBooking(asAli, late.id, { status: "cancelled" }).catch((x) => x);
     expect((e as HttpError).status).toBe(403);
-    expect((e as HttpError).message).toMatch(/up to 1 hour before the start/);
+    expect((e as HttpError).message).toMatch(/up to 1 hr 30 min before the start/);
     expect(await svc.updateBooking(asAli, ok.id, { status: "cancelled" })).toMatchObject({ status: "cancelled" });
     // Staff can still cancel any time.
     expect(await svc.updateBooking(staff, late.id, { status: "cancelled" })).toMatchObject({ status: "cancelled" });
   });
 });
 
-describe("WhatsApp login codes + sign-up", () => {
+describe("auth: phone + password; WhatsApp code only to sign up / reset", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => (t = setup()));
 
-  it("accepts only Pakistani mobiles", async () => {
-    expect(await t.svc.requestLoginCode("12345", "ip")).toMatchObject({ ok: false, error: "invalid-phone" });
-    expect(await t.svc.requestLoginCode("+92 300 1234567", "ip")).toMatchObject({ ok: true, phone: "03001234567" });
-  });
-
-  it("new number: code → needsName → sign-up with name + email (no password stored)", async () => {
-    await t.svc.requestLoginCode("03001234567", "ip");
-    const v = await t.svc.verifyLoginCode("03001234567", codeIn(last(await t.outbox())));
-    expect(v).toMatchObject({ ok: true, needsName: true });
-    const s = await t.svc.completeSignup("03001234567", { firstName: "Ali", lastName: "Khan", email: "Ali@Example.com" });
-    expect(s).toMatchObject({ phone: "03001234567", firstName: "Ali" });
-    expect(t.store.dump(TABS.customers)).toEqual([
-      expect.objectContaining({ phone: "03001234567", email: "ali@example.com", passwordHash: "", walkIn: "FALSE" }),
-    ]);
-  });
-
-  it("sign-up requires a valid email", async () => {
-    expect(isValidEmail("ali@example.com")).toBe(true);
-    await rejects(t.svc.completeSignup("03001234567", { firstName: "Ali", lastName: "Khan", email: "nope" }), 400);
-    await rejects(t.svc.completeSignup("03001234567", { firstName: "Ali", lastName: "", email: "a@b.co" }), 400);
-  });
-
-  it("known number: the code logs straight in; codes are single-use", async () => {
-    await signUp(t, "03001234567", "Ali", "Khan");
-    await t.svc.requestLoginCode("03001234567", "ip");
+  it("sign-up: code to a new number, then the form + code → account with a hashed password", async () => {
+    expect(await t.svc.requestCode("12345", "signup", "ip")).toMatchObject({ ok: false, error: "invalid-phone" });
+    expect(await t.svc.requestCode("+92 300 1234567", "signup", "ip")).toMatchObject({ ok: true, phone: "03001234567" });
     const code = codeIn(last(await t.outbox()));
-    expect(await t.svc.verifyLoginCode("03001234567", code)).toMatchObject({ ok: true, session: { firstName: "Ali" } });
-    expect(await t.svc.verifyLoginCode("03001234567", code)).toMatchObject({ ok: false, error: "expired" });
+    const res = await t.svc.register({
+      firstName: "Ali", lastName: "Khan", phone: "03001234567", email: "Ali@Example.com", password: "secret1", code,
+    });
+    expect(res).toMatchObject({ ok: true, session: { phone: "03001234567", firstName: "Ali" } });
+    const row = t.store.dump(TABS.customers)[0];
+    expect(row).toMatchObject({ phone: "03001234567", email: "ali@example.com", walkIn: "FALSE" });
+    expect(row.passwordHash).toMatch(/^scrypt\$/);
+    expect(row.passwordHash).not.toContain("secret1");
   });
 
-  it("a staff walk-in verifying their number is asked to complete the account (prefilled)", async () => {
+  it("a registered number can't sign up again (no code is even sent)", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan");
+    expect(await t.svc.phoneRegistered("0300 1234567")).toBe(true);
+    const sent = (await t.outbox()).length;
+    expect(await t.svc.requestCode("03001234567", "signup", "ip")).toMatchObject({ ok: false, error: "exists" });
+    expect((await t.outbox()).length).toBe(sent);
+    expect(await t.svc.register({
+      firstName: "X", lastName: "Y", phone: "03001234567", email: "x@y.co", password: "secret1", code: "123456",
+    })).toMatchObject({ ok: false, error: "exists" });
+    expect(t.store.dump(TABS.customers)).toHaveLength(1);
+  });
+
+  it("sign-up validates the form, the password length and the code", async () => {
+    expect(isValidEmail("ali@example.com")).toBe(true);
+    const base = { firstName: "Ali", lastName: "Khan", phone: "03001234567", email: "a@b.co", password: "secret1", code: "000000" };
+    await rejects(t.svc.register({ ...base, email: "nope" }), 400);
+    await rejects(t.svc.register({ ...base, lastName: "" }), 400);
+    await rejects(t.svc.register({ ...base, password: "12345" }), 400);
+    expect(await t.svc.register(base)).toMatchObject({ ok: false, error: "expired" }); // no code requested
+    await t.svc.requestCode("03001234567", "signup", "ip");
+    const code = codeIn(last(await t.outbox()));
+    const wrong = code === "000000" ? "111111" : "000000";
+    expect(await t.svc.register({ ...base, code: wrong })).toMatchObject({ ok: false, error: "bad-code" });
+    expect(await t.svc.register({ ...base, code })).toMatchObject({ ok: true });
+  });
+
+  it("login is phone + password only (no WhatsApp message)", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan", "a@b.co", "secret1");
+    const sent = (await t.outbox()).length;
+    expect(await t.svc.login("0300-1234567", "secret1")).toMatchObject({ ok: true, session: { firstName: "Ali" } });
+    expect(await t.svc.login("03001234567", "wrong!")).toMatchObject({ ok: false, error: "bad-login" });
+    expect(await t.svc.login("03119999999", "secret1")).toMatchObject({ ok: false, error: "bad-login" });
+    expect((await t.outbox()).length).toBe(sent);
+  });
+
+  it("forgot password: code to a registered number → verify → new password", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan", "a@b.co", "secret1");
+    expect(await t.svc.requestCode("03119999999", "reset", "ip")).toMatchObject({ ok: false, error: "not-found" });
+    expect(await t.svc.requestCode("03001234567", "reset", "ip")).toMatchObject({ ok: true });
+    const code = codeIn(last(await t.outbox()));
+    // A sign-up code can't be used to reset, and vice versa.
+    expect(await t.svc.verifyCode("03001234567", code, "signup")).toMatchObject({ ok: false, error: "expired" });
+    expect(await t.svc.verifyCode("03001234567", code, "reset")).toMatchObject({ ok: true });
+    expect(await t.svc.verifyCode("03001234567", code, "reset")).toMatchObject({ ok: false, error: "expired" }); // single use
+    await rejects(t.svc.resetPassword("03001234567", "123"), 400);
+    expect(await t.svc.resetPassword("03001234567", "newpass1")).toMatchObject({ ok: true, session: { firstName: "Ali" } });
+    expect((await t.svc.login("03001234567", "secret1")).ok).toBe(false);
+    expect((await t.svc.login("03001234567", "newpass1")).ok).toBe(true);
+  });
+
+  it("an account made without a password is told to use Forgot password", async () => {
+    const t2 = setup({ customers: [{ phone: "03001234567", firstName: "Ali", lastName: "Khan", email: "a@b.co", walkIn: "FALSE" }] });
+    expect(await t2.svc.login("03001234567", "anything")).toMatchObject({ ok: false, error: "no-password" });
+    expect((await t2.svc.requestCode("03001234567", "reset", "ip")).ok).toBe(true);
+  });
+
+  it("a staff walk-in can sign up with their number (upgraded in place)", async () => {
     await t.svc.saveUser(staff, { firstName: "Walk", lastName: "In", phone: "03007776666", password: null });
-    await t.svc.requestLoginCode("03007776666", "ip");
-    const v = await t.svc.verifyLoginCode("03007776666", codeIn(last(await t.outbox())));
-    expect(v).toMatchObject({ needsName: true, firstName: "Walk", lastName: "In" });
-    await t.svc.completeSignup("03007776666", { firstName: "Walk", lastName: "In", email: "w@example.com" });
+    expect(await t.svc.phoneRegistered("03007776666")).toBe(false);
+    await signUp(t, "03007776666", "Walk", "In", "w@example.com");
     expect(t.store.dump(TABS.customers)).toHaveLength(1);
     expect(t.store.dump(TABS.customers)[0]).toMatchObject({ walkIn: "FALSE", email: "w@example.com" });
   });
 
   it("wrong codes, attempt limit and expiry", async () => {
-    await t.svc.requestLoginCode("03001234567", "ip");
+    await t.svc.requestCode("03001234567", "signup", "ip");
     const code = codeIn(last(await t.outbox()));
     const wrong = code === "000000" ? "111111" : "000000";
     for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) {
-      expect((await t.svc.verifyLoginCode("03001234567", wrong)).error).toBe("bad-code");
+      expect((await t.svc.verifyCode("03001234567", wrong, "signup")).error).toBe("bad-code");
     }
-    expect((await t.svc.verifyLoginCode("03001234567", code)).error).toBe("too-many-attempts");
-    await t.svc.requestLoginCode("03001234567", "ip2");
+    expect((await t.svc.verifyCode("03001234567", code, "signup")).error).toBe("too-many-attempts");
+    await t.svc.requestCode("03001234567", "signup", "ip2");
     const fresh = codeIn(last(await t.outbox()));
     t.advance(11);
-    expect((await t.svc.verifyLoginCode("03001234567", fresh)).error).toBe("expired");
+    expect((await t.svc.verifyCode("03001234567", fresh, "signup")).error).toBe("expired");
   });
 
   it("rate-limits sends per number (every code costs money)", async () => {
     for (let i = 0; i < SENDS_PER_PHONE; i++) {
-      expect((await t.svc.requestLoginCode("03001234567", `ip${i}`)).ok).toBe(true);
+      expect((await t.svc.requestCode("03001234567", "signup", `ip${i}`)).ok).toBe(true);
     }
-    expect(await t.svc.requestLoginCode("03001234567", "ipX")).toMatchObject({ ok: false, error: "rate-limited" });
+    expect(await t.svc.requestCode("03001234567", "signup", "ipX")).toMatchObject({ ok: false, error: "rate-limited" });
     t.advance(16);
-    expect((await t.svc.requestLoginCode("03001234567", "ipY")).ok).toBe(true);
+    expect((await t.svc.requestCode("03001234567", "signup", "ipY")).ok).toBe(true);
   });
 
-  it("dev outbox reveals the code to the UI; without WhatsApp, login explains it's unavailable", async () => {
-    expect((await t.svc.requestLoginCode("03001234567", "ip")).devCode).toMatch(/^\d{6}$/);
-    await rejects(setup({ whatsapp: false }).svc.requestLoginCode("03001234567", "ip"), 503, "whatsapp-unavailable");
+  it("dev outbox reveals the code to the UI; without WhatsApp, codes are unavailable", async () => {
+    expect((await t.svc.requestCode("03001234567", "signup", "ip")).devCode).toMatch(/^\d{6}$/);
+    await rejects(setup({ whatsapp: false }).svc.requestCode("03001234567", "signup", "ip"), 503, "whatsapp-unavailable");
   });
 
   it("user listing is staff-only and never includes credentials", async () => {
@@ -389,51 +434,53 @@ describe("registrations (by day)", () => {
   const SAT = "2026-12-05";
   const SUN = "2026-12-06";
   const reg = (dates: string[], eventName = GT) => ({ phone: "x", name: "x", eventName, dates });
+  /** Customers pay for League / Group Training days with a screenshot. */
+  const pay = (caller: Caller, dates: string[], eventName = GT) => svc.createRegistration(caller, reg(dates, eventName), png);
 
   it("requires login, bills fee × days, stores dates + total, links by event id", async () => {
     await rejects(svc.createRegistration(guest, reg([SAT])), 401);
-    const one = await svc.createRegistration(asAli, reg([SAT]));
+    const one = await pay(asAli, [SAT]);
     expect(one).toMatchObject({ phone: ali.phone, name: "Ali Khan", eventName: GT, dates: [SAT], total: 2500 });
-    const both = await svc.createRegistration(asSara, { ...reg([SUN, SAT]), total: 1 } as never);
+    const both = await svc.createRegistration(asSara, { ...reg([SUN, SAT]), total: 1 } as never, png);
     expect(both).toMatchObject({ dates: [SAT, SUN], total: 5000 });
     expect(store.dump(TABS.registrations)[1]).toMatchObject({ dates: `${SAT},${SUN}`, total: "5000" });
   });
 
   it("only accepts real upcoming event days", async () => {
-    await rejects(svc.createRegistration(asAli, reg([])), 400);
+    await rejects(svc.createRegistration(asAli, reg([]), png), 400);
     await rejects(svc.createRegistration(asAli, reg(["2026-12-03"])), 400); // a Thursday
     await rejects(svc.createRegistration(asAli, reg(["2026-11-29"])), 400); // past Sunday
     await rejects(svc.createRegistration(asAli, reg(["2026-12-26"])), 400); // beyond the look-ahead
   });
 
   it("is idempotent per day and adds only new days", async () => {
-    const a = await svc.createRegistration(asAli, reg([SAT]));
-    expect((await svc.createRegistration(asAli, reg([SAT]))).id).toBe(a.id);
-    const b = await svc.createRegistration(asAli, reg([SAT, SUN]));
+    const a = await pay(asAli, [SAT]);
+    expect((await pay(asAli, [SAT])).id).toBe(a.id);
+    const b = await pay(asAli, [SAT, SUN]);
     expect(b).toMatchObject({ dates: [SUN], total: 2500 });
   });
 
   it("blocks invite-only events for customers and enforces capacity per day", async () => {
     const teamsOnly = { ...DEFAULT_CONFIG.events[1], id: "teams", title: "Teams only", public: false };
     await svc.saveConfig(staff, { ...DEFAULT_CONFIG, events: [...DEFAULT_CONFIG.events, teamsOnly] });
-    await rejects(svc.createRegistration(asAli, reg([SAT], "teams")), 403);
+    await rejects(pay(asAli, [SAT], "teams"), 403);
     const small = setup();
     const cfg = { ...DEFAULT_CONFIG, events: DEFAULT_CONFIG.events.map((e) => ({ ...e, capacity: 1 })) };
     await small.svc.saveConfig(staff, cfg);
-    await small.svc.createRegistration(asAli, reg([SAT]));
-    await rejects(small.svc.createRegistration(asSara, reg([SAT])), 409, "full");
-    expect((await small.svc.createRegistration(asSara, reg([SUN]))).dates).toEqual([SUN]); // other day has room
+    await small.svc.createRegistration(asAli, reg([SAT]), png);
+    await rejects(small.svc.createRegistration(asSara, reg([SAT]), png), 409, "full"); // a pending one takes the place
+    expect((await small.svc.createRegistration(asSara, reg([SUN]), png)).dates).toEqual([SUN]); // other day has room
   });
 
   it("a cancelled event (status column) can't be registered for", async () => {
     const rows = store.dump(TABS.events).map((r) => (r.id === GT ? { ...r, status: "cancelled" } : r));
     await store.replaceAll(TABS.events, rows);
     expect((await svc.getConfig()).events.map((e) => e.id)).not.toContain(GT);
-    await rejects(svc.createRegistration(asAli, reg([SAT])), 404);
+    await rejects(pay(asAli, [SAT]), 404);
   });
 
   it("redacts other customers' registrations", async () => {
-    await svc.createRegistration(asAli, reg([SAT]));
+    await pay(asAli, [SAT]);
     expect((await svc.listRegistrations(guest))[0]).toMatchObject({ phone: "", name: "", eventName: GT });
     expect((await svc.listRegistrations(asAli))[0].phone).toBe(ali.phone);
   });
@@ -462,9 +509,107 @@ describe("imported customers (no phone) match by exact name at sign-up", () => {
     expect(rows.slice(0, 3).every((r) => r.phone === "")).toBe(true);
   });
 
-  it("phone-less rows never match a login", async () => {
+  it("phone-less rows never match a login; that number can still sign up", async () => {
     const t = setup({ customers: [imported("Zed", "Q")] });
-    await t.svc.requestLoginCode("03007778889", "ip");
-    expect(await t.svc.verifyLoginCode("03007778889", codeIn(last(await t.outbox())))).toMatchObject({ needsName: true });
+    expect(await t.svc.login("03007778889", "x")).toMatchObject({ ok: false, error: "bad-login" });
+    expect((await t.svc.requestCode("03007778889", "signup", "ip")).ok).toBe(true);
+  });
+});
+
+describe("League / Group Training: payment → staff approval (no hold)", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  const SAT = "2026-12-05"; // Group Training 5–7 PM, Rs 2,500
+  const reg = { phone: "", name: "", eventName: "group-training", dates: [SAT] };
+
+  it("a paid registration needs the screenshot, stays pending, and staff get Confirm/Deny", async () => {
+    await rejects(t.svc.createRegistration(asAli, reg), 400);
+    const r = await t.svc.createRegistration(asAli, reg, png);
+    expect(r).toMatchObject({ status: "awaiting", screenshot: "uploaded", total: 2500 });
+    const reviews = (await t.outbox()).filter((m) => m.kind === "registration_review");
+    expect(reviews.map((m) => m.to)).toEqual(STAFF_PHONES);
+    expect(reviews[0].buttons).toEqual([`confirm:${r.id}`, `deny:${r.id}`]);
+    // No auto-confirm: still pending a day later.
+    t.advance(24 * 60);
+    await t.svc.sweep();
+    expect((await t.svc.listRegistrations(asAli))[0].status).toBe("awaiting");
+  });
+
+  it("Confirm → registered + WhatsApp with the 24-hour note; a second tap does nothing", async () => {
+    const r = await t.svc.createRegistration(asAli, reg, png);
+    expect(await t.svc.decide(r.id, "confirm", "admin")).toMatchObject({ status: "confirmed", decidedBy: "admin" });
+    const msg = last(await t.outbox());
+    expect(msg).toMatchObject({ to: ali.phone, kind: "registration_confirmed" });
+    expect(msg.text).toMatch(/Group Training/);
+    expect(msg.text).toMatch(/cannot be cancelled within 24 hours/);
+    expect((await t.svc.decide(r.id, "deny", "admin")).status).toBe("confirmed");
+  });
+
+  it("Deny → the customer is told and the place frees up", async () => {
+    const r = await t.svc.createRegistration(asAli, reg, png);
+    expect((await t.svc.decide(r.id, "deny", "admin")).status).toBe("denied");
+    expect(last(await t.outbox())).toMatchObject({ to: ali.phone, kind: "registration_denied" });
+    // Ali can register for that day again.
+    expect((await t.svc.createRegistration(asAli, reg, png)).status).toBe("awaiting");
+  });
+
+  it("customers cancel up to 24 hours before the event, with a WhatsApp notice", async () => {
+    const r = await t.svc.createRegistration(asAli, reg, png);
+    await t.svc.decide(r.id, "confirm", "admin");
+    // Fri 6 PM: the Saturday 5 PM session is 23 hours away.
+    const late = setup();
+    const r2 = await late.svc.createRegistration(asAli, reg, png);
+    late.advance(54 * 60);
+    const e = await late.svc.updateRegistration(asAli, r2.id, { status: "cancelled" }).catch((x) => x);
+    expect((e as HttpError).status).toBe(403);
+    expect((e as HttpError).message).toMatch(/within 24 hours/);
+    // Wed noon: plenty of time.
+    await rejects(t.svc.updateRegistration(asSara, r.id, { status: "cancelled" }), 403);
+    expect(await t.svc.updateRegistration(asAli, r.id, { status: "cancelled" })).toMatchObject({ status: "cancelled", cancelledBy: "user" });
+    expect(last(await t.outbox())).toMatchObject({ to: ali.phone, kind: "registration_cancelled" });
+  });
+
+  it("free days are confirmed straight away (no screenshot)", async () => {
+    const free = DEFAULT_CONFIG.events.map((e) => ({ ...e, fee: 0 }));
+    await t.svc.saveConfig(staff, { ...DEFAULT_CONFIG, events: free });
+    expect((await t.svc.createRegistration(asAli, reg)).status).toBe("confirmed");
+  });
+});
+
+describe("booking cancellation + WhatsApp", () => {
+  it("the confirmation carries the 1 h 30 min policy; cancelling a confirmed booking sends a notice", async () => {
+    const t = setup();
+    const b = await t.svc.createBooking(asAli, booking());
+    await t.svc.submitPayment(asAli, b.id, png);
+    await t.svc.decide(b.id, "confirm", "admin");
+    expect(last(await t.outbox()).text).toMatch(/at least 1 hour and 30 minutes before/);
+    await t.svc.updateBooking(asAli, b.id, { status: "cancelled" });
+    const msg = last(await t.outbox());
+    expect(msg).toMatchObject({ to: ali.phone, kind: "booking_cancelled" });
+    expect(msg.text).toMatch(/refund will be processed within up to 3 days/);
+  });
+
+  it("dropping an unpaid hold sends nothing", async () => {
+    const t = setup();
+    const b = await t.svc.createBooking(asAli, booking());
+    const before = (await t.outbox()).length;
+    await t.svc.updateBooking(asAli, b.id, { status: "cancelled" });
+    expect((await t.outbox()).length).toBe(before);
+  });
+
+  it("other people see a hold's expiry (for the On hold countdown) but not its phone or amount", async () => {
+    const t = setup();
+    const b = await t.svc.createBooking(asAli, booking());
+    const seen = (await t.svc.listBookings(asSara)).find((x) => x.id === b.id)!;
+    expect(seen).toMatchObject({ status: "held", holdExpiresAt: b.holdExpiresAt, phone: "", total: 0 });
+  });
+
+  it("a second booking after a confirmed one can be paid (12:30 AM slot past midnight)", async () => {
+    const t = setup();
+    const first = await t.svc.createBooking(asAli, booking({ startMin: 1380, endMin: 1440 })); // 11 PM – 12 AM
+    await t.svc.submitPayment(asAli, first.id, png);
+    await t.svc.decide(first.id, "confirm", "admin");
+    const second = await t.svc.createBooking(asAli, booking({ startMin: 1470, endMin: 1500 })); // 12:30 – 1 AM
+    expect((await t.svc.submitPayment(asAli, second.id, png)).status).toBe("awaiting");
   });
 });

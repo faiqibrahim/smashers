@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Config, Session } from "@/types";
 import { useBookings, useStaffAuth } from "@/lib/hooks";
 import { unavailabilityReason } from "@/lib/occupancy";
@@ -8,7 +8,7 @@ import { clockLabel, SLOT_MINUTES } from "@/lib/time";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView, tableName } from "@/lib/grid";
 import { dayWindow } from "@/lib/hours";
-import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
+import { addDaysISO, arenaClock, fromISODate, minutesUntil, weekdayOf } from "@/lib/date";
 import { useToday } from "@/lib/hooks/useToday";
 import { DayPicker } from "./DayPicker";
 import { EventsTodayStrip } from "./EventsTodayStrip";
@@ -58,8 +58,22 @@ export function BookingSection({
   onViewBookings: () => void;
   onRequestLogin: () => void;
 }) {
-  const { data: bookingsData } = useBookings();
+  // Refresh every 30 s so holds, approvals and new bookings show up promptly.
+  const { data: bookingsData } = useBookings({ pollMs: 30_000 });
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
+  // Re-draw the grid the moment the next unpaid hold lapses (its slot frees up).
+  const [holdTick, setHoldTick] = useState(0);
+  useEffect(() => {
+    const next = Math.min(
+      ...bookings
+        .filter((b) => b.status === "held" && b.holdExpiresAt)
+        .map((b) => Date.parse(b.holdExpiresAt!))
+        .filter((t) => t > Date.now()),
+    );
+    if (!Number.isFinite(next)) return;
+    const id = setTimeout(() => setHoldTick((n) => n + 1), next - Date.now() + 250);
+    return () => clearTimeout(id);
+  }, [bookings, holdTick]);
 
   const { toast } = useToast();
   const { data: staffView = false } = useStaffAuth();
@@ -101,6 +115,26 @@ export function BookingSection({
   };
   const draft = useBookingDraft(windowFor);
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
+
+  // Minutes since today's opening right now (null before the client clock is
+  // known, or when the club isn't open yet / has closed for the day).
+  const sinceOpenNow = (() => {
+    if (!today || draft.dateIndex !== 0) return null;
+    const w = windowFor(0);
+    if (w.span <= 0) return null;
+    const m = -minutesUntil(today, w.openMin, arenaClock());
+    return m > 0 && m < w.span ? m : null;
+  })();
+  // Open today's grid at the current time: start the draft at the next
+  // half-hour once (later picks are the customer's own).
+  const [startedAtNow, setStartedAtNow] = useState(false);
+  if (!startedAtNow && today) {
+    setStartedAtNow(true);
+    if (sinceOpenNow != null) draft.setStartMin(windowFor(0).openMin + Math.ceil(sinceOpenNow / SLOT_MINUTES) * SLOT_MINUTES);
+  }
+  // Today: the grid scrolls to the current time; other days to the chosen start.
+  const focusSlot = sinceOpenNow != null ? Math.floor(sinceOpenNow / SLOT_MINUTES) : Math.floor(draft.startOffset / SLOT_MINUTES);
+  const scrollKey = `${selected.iso}:${today ? "ready" : "pending"}`;
   const sumDate = draft.dateIndex === 0 ? "Today" : `${DOWS[selected.dow]} ${selected.num}`;
 
   const view = useMemo(
@@ -116,7 +150,9 @@ export function BookingSection({
         sessionId: draft.sessionId,
         viewer: { phone: session?.phone ?? null, staff: staffView },
       }),
-    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView],
+    // holdTick: recompute when a hold lapses (availability depends on the clock).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView, holdTick],
   );
 
   /** A typed start: fit it into the day's hours and say so when it had to move. */
@@ -234,6 +270,8 @@ export function BookingSection({
                 onPickCell={draft.pickCell}
                 onToggleTable={draft.toggleTable}
                 staffView={staffView}
+                focusSlot={focusSlot}
+                scrollKey={scrollKey}
               />
             </>
           )}

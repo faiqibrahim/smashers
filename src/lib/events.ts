@@ -98,8 +98,11 @@ export function eventPriceLabel(e: ArenaEvent): string {
 }
 
 /** Live (not cancelled) registrations for an event. */
+/** Registrations that take a place: pending approval or confirmed (not cancelled / denied). */
+export const regTakesPlace = (r: Registration) => r.status === "confirmed" || r.status === "awaiting";
+
 function liveRegs(registrations: Registration[], eventId: string): Registration[] {
-  return registrations.filter((r) => r.eventName === eventId && r.status !== "cancelled");
+  return registrations.filter((r) => r.eventName === eventId && regTakesPlace(r));
 }
 
 /** Does a registration cover `date`? Older undated registrations count for every day. */
@@ -204,7 +207,7 @@ export function buildEventsView(args: {
 
   const counts = new Map<string, number>();
   for (const r of registrations) {
-    if (r.status === "cancelled") continue;
+    if (!regTakesPlace(r)) continue;
     counts.set(r.eventName, (counts.get(r.eventName) ?? 0) + 1);
   }
 
@@ -225,7 +228,7 @@ export function buildEventsView(args: {
       registered =
         !!phone &&
         registrations.some(
-          (r) => r.phone === phone && r.eventName === e.id && r.status !== "cancelled",
+          (r) => r.phone === phone && r.eventName === e.id && regTakesPlace(r),
         );
       full = cap > 0 && joined >= cap && !registered;
     }
@@ -264,6 +267,19 @@ export function buildEventsView(args: {
   });
 }
 
+/**
+ * When a registration's event begins: its first registered day at the event's
+ * start time (null for older, undated registrations or an unknown event).
+ */
+export function registrationStart(
+  r: Registration,
+  cfg: { events: ArenaEvent[] },
+): { dateISO: string; startMin: number } | null {
+  const event = cfg.events.find((e) => e.id === r.eventName);
+  const first = [...(r.dates ?? [])].sort()[0];
+  return event && first ? { dateISO: first, startMin: event.startMin } : null;
+}
+
 /** 60 → "1 hour", 90 → "1 hr 30 min", 30 → "30 minutes", 120 → "2 hours". */
 export function cutoffLabel(min: number): string {
   const h = Math.floor(min / 60);
@@ -300,8 +316,10 @@ export interface AccountBookingRow {
   /** true = confirmed / completed (acid), false = cancelled / no-show (red). */
   ok: boolean;
   cancelled: boolean;
-  /** Confirmed and more than the cut-off (1 hour) before the start → the customer may cancel. */
+  /** An unpaid hold, or confirmed and more than the cut-off (1 h 30 min) before the start → the customer may cancel. */
   canCancel: boolean;
+  /** Confirmed but inside the cut-off: the Cancel button explains why it's too late. */
+  cancelBlocked: boolean;
   /** Why an upcoming booking can't be cancelled online any more ("" otherwise). */
   cancelNote: string;
 }
@@ -313,6 +331,13 @@ export interface AccountRegRow {
   dates: string;
   /** "Rs 5,000" (blank when unknown). */
   total: string;
+  status: Registration["status"];
+  /** "Registered" · "Pending approval" · "Payment not verified". */
+  statusLabel: string;
+  /** More than 24 hours before the event → the customer may cancel. */
+  canCancel: boolean;
+  /** Within 24 hours of the event: the Cancel button explains why it's too late. */
+  cancelBlocked: boolean;
 }
 
 export interface AccountView {
@@ -333,6 +358,9 @@ function dayNumber(iso: string): number {
 
 /** Minutes since epoch-day 0 at arena time (a 1 AM end belongs to the next morning). */
 const absMin = (dateISO: string, min: number) => dayNumber(dateISO) * 1440 + min;
+
+/** Customers can't cancel a registration within 24 hours of the event. */
+export const REG_CANCEL_MINUTES = 24 * 60;
 
 /** Labels for the WhatsApp payment flow's statuses (docs/14-whatsapp-booking.md). */
 const PENDING_LABEL: Partial<Record<Booking["status"], string>> = {
@@ -382,6 +410,7 @@ function bookingRow(
     // An unpaid hold can be dropped any time; a paid one awaiting approval goes
     // through staff (refunds are manual); confirmed ones respect the cut-off.
     canCancel: !over && (b.status === "held" || (b.status === "confirmed" && !lateToCancel)),
+    cancelBlocked: lateToCancel,
     cancelNote: lateToCancel
       ? `Online cancellation closes ${cutoffLabel(cutoff)} before the start — call or WhatsApp us.`
       : "",
@@ -402,7 +431,7 @@ export function buildAccountView(args: {
   today: string;
   /** Minutes past midnight now (arena time); default = start of `today`. */
   nowMin?: number;
-  /** Customers may cancel until this many minutes before the start (default 60). */
+  /** Customers may cancel until this many minutes before the start (default 90). */
   cancelCutoff?: number;
   tableList?: TableInfo[];
   sessions?: SessionType[];
@@ -424,7 +453,7 @@ export function buildAccountView(args: {
   const upcoming = mine
     .filter(isUpcoming)
     .sort((a, b) => start(a) - start(b))
-    .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 60));
+    .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 90));
   const history = mine.filter((b) => !isUpcoming(b)).sort((a, b) => start(b) - start(a));
   const past = history.map((b) => bookingRow(b, ended(b), tableList, sessions));
 
@@ -436,14 +465,26 @@ export function buildAccountView(args: {
   };
 
   const titleOf = (id: string) => events.find((e) => e.id === id)?.title ?? id;
+  // Pending, confirmed and denied registrations (cancelled ones drop off).
   const regs = registrations
     .filter((r) => r.phone === session.phone && r.status !== "cancelled")
-    .map((r) => ({
-      id: r.id,
-      name: titleOf(r.eventName),
-      dates: (r.dates ?? []).map(isoLabel).join(" · "),
-      total: r.total != null && r.dates?.length ? money(r.total) : "",
-    }));
+    .map((r) => {
+      const begins = registrationStart(r, { events });
+      const at = begins ? absMin(begins.dateISO, begins.startMin) : null;
+      const ended = at != null && at <= now;
+      const late = at != null && at - now < REG_CANCEL_MINUTES;
+      const live = r.status === "confirmed" || r.status === "awaiting";
+      return {
+        id: r.id,
+        name: titleOf(r.eventName),
+        dates: (r.dates ?? []).map(isoLabel).join(" · "),
+        total: r.total != null && r.dates?.length ? money(r.total) : "",
+        status: r.status,
+        statusLabel: r.status === "awaiting" ? "Pending approval" : r.status === "denied" ? "Payment not verified" : "Registered",
+        canCancel: live && !ended && !late,
+        cancelBlocked: live && !ended && late,
+      };
+    });
 
   return { upcoming, past, regs, stats };
 }

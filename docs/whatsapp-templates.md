@@ -1,8 +1,9 @@
 # WhatsApp message templates
 
-WhatsApp only lets a business **start** a conversation (login codes, booking
-confirmations, staff payment reviews) with **pre-approved templates**. Create
-these four exactly as below: the code sends them **by name**, with the
+WhatsApp only lets a business **start** a conversation (sign-up / password-reset
+codes, booking confirmations, staff payment reviews) with **pre-approved
+templates**. Create these exactly as below (templates 1–4 are approved; 5–9 were
+added 2026-12-06 and must be created + approved before go-live): the code sends them **by name**, with the
 variables in this order (`src/server/whatsapp.ts`). Language: **English**
 (`en`). If you choose another language, set `WHATSAPP_TEMPLATE_LANG` to its
 code.
@@ -86,15 +87,19 @@ Form: Category **Utility** → Name `payment_review` → Language **English** �
 
 ## 3. `booking_confirmed` (category: **Utility**), sent to the customer
 Form: Category **Utility** → Name `booking_confirmed` → Language **English** → Next. No header and no buttons.
-- **Body:**
+- **Body** (2026-12-06: **edit the approved template** to add the cancellation
+  note — a text-only change; keep the three variables in this order, so no code
+  change is needed; Meta re-reviews it):
   ```
-  Your Smashers booking is confirmed ✅
+  Your Smashers booking is confirmed! ✅
 
   Table: {{1}}
   When: {{2}}
   Ref: {{3}}
 
-  See you at the arena!
+  Note: Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.
+
+  See you at the club!
   ```
   Samples: `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `b1796…`
 
@@ -112,9 +117,93 @@ Form: Category **Utility** → Name `booking_denied` → Language **English** �
 
 ---
 
+## 5. `booking_cancelled` (category: **Utility**), sent to the customer (new 2026-12-06)
+Sent when a customer cancels a **confirmed** booking online (≥ 1 h 30 min before the start).
+No header and no buttons.
+- **Body:**
+  ```
+  Your Smashers booking has been cancelled.
+
+  Table: {{1}}
+  When: {{2}}
+  Ref: {{3}}
+
+  Your refund will be processed within up to 3 days.
+  ```
+  Samples: `DC203`, `Mon 7 Dec, 11:00 PM – 12:00 AM`, `b1796…`
+
+---
+
+## 6. `registration_review` (category: **Utility**), sent to each staff approver (new 2026-12-06)
+Same shape as `payment_review`, for League / Group Training registrations.
+- **Header:** **Media → Image**
+- **Body:**
+  ```
+  New event registration to check
+
+  Customer: {{1}}
+  WhatsApp: {{2}}
+  Event: {{3}}
+  When: {{4}}
+  Amount: {{5}}
+  Ref: {{6}}
+
+  Please check the transfer in the screenshot. The registration stays pending until you confirm or deny it.
+  ```
+  Samples: `Ali Khan`, `03001234567`, `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`, `Rs 2,500`, `r1796…`
+- **Buttons:** Quick reply **Confirm**, then **Deny** (this order).
+
+---
+
+## 7. `registration_confirmed` (category: **Utility**), sent to the customer (new 2026-12-06)
+- **Body:**
+  ```
+  Your Smashers registration is confirmed! ✅
+
+  Event: {{1}}
+  When: {{2}}
+  Ref: {{3}}
+
+  Note: Registrations cannot be cancelled within 24 hours of the event.
+
+  See you at the club!
+  ```
+  Samples: `Ranking League`, `Sat 12 Dec · 2:00 PM – 6:00 PM`, `r1796…`
+
+---
+
+## 8. `registration_denied` (category: **Utility**), sent to the customer (new 2026-12-06)
+- **Body:**
+  ```
+  We couldn't verify the payment for your {{1}} registration (ref {{2}}).
+
+  Our team will contact you about the refund. Reply here if you have any questions.
+  ```
+  Samples: `Group Training`, `r1796…`
+
+---
+
+## 9. `registration_cancelled` (category: **Utility**), sent to the customer (new 2026-12-06)
+- **Body:**
+  ```
+  Your Smashers registration has been cancelled.
+
+  Event: {{1}}
+  When: {{2}}
+  Ref: {{3}}
+
+  Any payment will be refunded within up to 3 days.
+  ```
+  Samples: `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`, `r1796…`
+
+---
+
 ### Notes
-- Templates are usually approved within minutes to hours. Until all four are
-  approved, the API refuses to send them.
+- `login_code` is now used only for **sign-up** and **forgot password** codes
+  (login itself is phone + password since 2026-12-06).
+- Templates are usually approved within minutes to hours. Until a template is
+  approved, the API refuses to send it (the app logs the error and carries on —
+  e.g. a cancellation still goes through, only the WhatsApp notice is missing).
 - Customer replies to 03707350426 still arrive in the WhatsApp Business app as normal chats (coexistence); the API ignores them.
   Staff approvals only work as **button taps from a `WHATSAPP_ADMIN_NUMBERS`
   number** (staff personal phones); taps from any other number are ignored.

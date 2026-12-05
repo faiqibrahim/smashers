@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRepository, type LoginResult, type NewUser } from "@/lib/data";
+import { getRepository, type CodePurpose, type LoginResult, type NewUser } from "@/lib/data";
 import { afterLogout } from "@/lib/credentials";
 import { queryKeys } from "./queryKeys";
 
@@ -22,12 +22,7 @@ export function useSession() {
   });
 }
 
-/** Step 1: send a login code to a WhatsApp number. */
-export function useRequestCode() {
-  return useMutation({ mutationFn: (phone: string) => getRepository().requestLoginCode(phone) });
-}
-
-/** On a successful login (code or sign-up): cache the session + refetch personal lists. */
+/** On a successful login / sign-up / reset: cache the session + refetch personal lists. */
 function useApplyLogin() {
   const qc = useQueryClient();
   return (res: LoginResult) => {
@@ -39,22 +34,47 @@ function useApplyLogin() {
   };
 }
 
-/** Step 2: check the code. Known customers are logged in; new numbers get `needsName`. */
-export function useVerifyCode() {
+/** Phone + password. */
+export function useLogin() {
   const apply = useApplyLogin();
   return useMutation({
-    mutationFn: ({ phone, code, remember }: { phone: string; code: string; remember?: boolean }) =>
-      getRepository().verifyLoginCode(phone, code, remember),
+    mutationFn: ({ phone, password, remember }: { phone: string; password: string; remember?: boolean }) =>
+      getRepository().login(phone, password, remember),
     onSuccess: apply,
   });
 }
 
-/** Step 3 (new numbers only): name + email → account created and logged in. */
-export function useCompleteSignup() {
+/** Send a WhatsApp code to sign up or reset a password. */
+export function useRequestCode() {
+  return useMutation({
+    mutationFn: ({ phone, purpose }: { phone: string; purpose: CodePurpose }) =>
+      getRepository().requestCode(phone, purpose),
+  });
+}
+
+/** Sign-up form + code → account created and logged in. */
+export function useRegister() {
   const apply = useApplyLogin();
   return useMutation({
     mutationFn: ({ remember, ...input }: NewUser & { remember?: boolean }) =>
-      getRepository().completeSignup(input, remember),
+      getRepository().register(input, remember),
+    onSuccess: apply,
+  });
+}
+
+/** Forgot password: check the code. */
+export function useVerifyResetCode() {
+  return useMutation({
+    mutationFn: ({ phone, code }: { phone: string; code: string }) => getRepository().verifyResetCode(phone, code),
+  });
+}
+
+/** Forgot password: set the new password → logged in. */
+export function useResetPassword() {
+  const apply = useApplyLogin();
+  return useMutation({
+    mutationFn: ({ password, remember }: { password: string; remember?: boolean }) =>
+      getRepository().resetPassword(password, remember),
     onSuccess: apply,
   });
 }

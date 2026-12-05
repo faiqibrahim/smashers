@@ -14,13 +14,39 @@ import type { KV } from "./storage";
 /** A booking as it goes into a message, with the club's table names resolved. */
 export type BookingMessage = Booking & { tablesLabel?: string };
 
+/** An event registration (League / Group Training) as it goes into a message. */
+export interface RegistrationMessage {
+  id: string;
+  phone: string;
+  name: string;
+  /** Event title, e.g. "Ranking League". */
+  event: string;
+  /** Days + time, e.g. "Sat 12 Dec, Sun 13 Dec · 5:00 PM – 7:00 PM". */
+  when: string;
+  total: number;
+}
+
+type Screenshot = { data: Uint8Array; contentType: string };
+
+/** The cancellation policy line in the customer's booking confirmation. */
+export const BOOKING_CANCEL_NOTE = "Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.";
+export const REGISTRATION_CANCEL_NOTE = "Registrations cannot be cancelled within 24 hours of the event.";
+
 export interface WhatsApp {
   readonly mode: "cloud" | "outbox";
+  /** 6-digit code for sign-up / password reset. */
   sendLoginCode(to: string, code: string): Promise<void>;
-  /** To the Smashers Business WhatsApp: screenshot + details + Confirm/Deny buttons. */
-  sendPaymentReview(b: BookingMessage, screenshot: { data: Uint8Array; contentType: string }): Promise<void>;
+  /** To every staff approver: screenshot + details + Confirm/Deny buttons. */
+  sendPaymentReview(b: BookingMessage, screenshot: Screenshot): Promise<void>;
   sendConfirmed(b: BookingMessage): Promise<void>;
   sendDenied(b: BookingMessage): Promise<void>;
+  /** The customer cancelled a confirmed booking (refund within 3 days). */
+  sendBookingCancelled(b: BookingMessage): Promise<void>;
+  /** To every staff approver: a registration's screenshot + Confirm/Deny. */
+  sendRegistrationReview(r: RegistrationMessage, screenshot: Screenshot): Promise<void>;
+  sendRegistrationConfirmed(r: RegistrationMessage): Promise<void>;
+  sendRegistrationDenied(r: RegistrationMessage): Promise<void>;
+  sendRegistrationCancelled(r: RegistrationMessage): Promise<void>;
 }
 
 export type Decision = "confirm" | "deny";
@@ -86,6 +112,32 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
 
   const text = (...xs: string[]) => xs.map((t) => ({ type: "text", text: t }));
 
+  /** Upload an image to WhatsApp media → its id (for an image header). */
+  async function uploadMedia(shot: Screenshot): Promise<string> {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", shot.contentType);
+    form.append("file", new Blob([shot.data as BlobPart], { type: shot.contentType }), "payment");
+    const up = await fetch(`${GRAPH}/${cfg.phoneNumberId}/media`, { method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(20_000) });
+    if (!up.ok) throw new Error(`WhatsApp media upload failed ${up.status}: ${(await up.text()).slice(0, 300)}`);
+    return ((await up.json()) as { id: string }).id;
+  }
+
+  /** Screenshot + details + Confirm/Deny to every approver; the first tap decides. */
+  async function review(template: string, mediaId: string, body: string[], id: string) {
+    const results = await Promise.allSettled(cfg.adminNumbers.map((admin) => send(admin, {
+      name: template,
+      language: lang,
+      components: [
+        { type: "header", parameters: [{ type: "image", image: { id: mediaId } }] },
+        { type: "body", parameters: text(...body) },
+        { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: buttonPayload("confirm", id) }] },
+        { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: buttonPayload("deny", id) }] },
+      ],
+    })));
+    if (results.every((r) => r.status === "rejected")) throw (results[0] as PromiseRejectedResult).reason;
+  }
+
   return {
     mode: "cloud",
     async sendLoginCode(to, code) {
@@ -100,29 +152,8 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
       });
     },
     async sendPaymentReview(b, shot) {
-      // Upload the screenshot to WhatsApp media, then reference it in the header.
-      const form = new FormData();
-      form.append("messaging_product", "whatsapp");
-      form.append("type", shot.contentType);
-      form.append("file", new Blob([shot.data as BlobPart], { type: shot.contentType }), "payment");
-      const up = await fetch(`${GRAPH}/${cfg.phoneNumberId}/media`, { method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(20_000) });
-      if (!up.ok) throw new Error(`WhatsApp media upload failed ${up.status}: ${(await up.text()).slice(0, 300)}`);
-      const { id } = (await up.json()) as { id: string };
       const s = bookingSummary(b);
-      // Every approver gets the request; the first Confirm/Deny tap decides.
-      const results = await Promise.allSettled(cfg.adminNumbers.map((admin) => send(admin, {
-        name: "payment_review",
-        language: lang,
-        components: [
-          { type: "header", parameters: [{ type: "image", image: { id } }] },
-          { type: "body", parameters: text(s.name, b.phone, s.tables, s.when, s.amount, s.ref) },
-          { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: buttonPayload("confirm", b.id) }] },
-          { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: buttonPayload("deny", b.id) }] },
-        ],
-      })));
-      if (results.every((r) => r.status === "rejected")) {
-        throw (results[0] as PromiseRejectedResult).reason;
-      }
+      await review("payment_review", await uploadMedia(shot), [s.name, b.phone, s.tables, s.when, s.amount, s.ref], b.id);
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);
@@ -140,17 +171,65 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
         components: [{ type: "body", parameters: text(s.ref, s.when) }],
       });
     },
+    async sendBookingCancelled(b) {
+      const s = bookingSummary(b);
+      await send(b.phone, {
+        name: "booking_cancelled",
+        language: lang,
+        components: [{ type: "body", parameters: text(s.tables, s.when, s.ref) }],
+      });
+    },
+    async sendRegistrationReview(r, shot) {
+      await review(
+        "registration_review",
+        await uploadMedia(shot),
+        [r.name, r.phone, r.event, r.when, money(r.total), r.id],
+        r.id,
+      );
+    },
+    async sendRegistrationConfirmed(r) {
+      await send(r.phone, {
+        name: "registration_confirmed",
+        language: lang,
+        components: [{ type: "body", parameters: text(r.event, r.when, r.id) }],
+      });
+    },
+    async sendRegistrationDenied(r) {
+      await send(r.phone, {
+        name: "registration_denied",
+        language: lang,
+        components: [{ type: "body", parameters: text(r.event, r.id) }],
+      });
+    },
+    async sendRegistrationCancelled(r) {
+      await send(r.phone, {
+        name: "registration_cancelled",
+        language: lang,
+        components: [{ type: "body", parameters: text(r.event, r.when, r.id) }],
+      });
+    },
   };
 }
+
+const money = (n: number) => `Rs ${n.toLocaleString("en-US")}`;
 
 // ── Dev outbox ──
 
 export interface OutboxMessage {
   at: string;
   to: string;
-  kind: "login_code" | "payment_review" | "booking_confirmed" | "booking_denied";
+  kind:
+    | "login_code"
+    | "payment_review"
+    | "booking_confirmed"
+    | "booking_denied"
+    | "booking_cancelled"
+    | "registration_review"
+    | "registration_confirmed"
+    | "registration_denied"
+    | "registration_cancelled";
   text: string;
-  /** payment_review only: the button payloads a tap would send. */
+  /** Review messages only: the button payloads a tap would send. */
   buttons?: string[];
 }
 
@@ -179,11 +258,54 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);
-      await push({ to: b.phone, kind: "booking_confirmed", text: `Confirmed ✅ ${s.tables} · ${s.when} · ref ${s.ref}` });
+      await push({
+        to: b.phone,
+        kind: "booking_confirmed",
+        text: `Your Smashers booking is confirmed! ✅\nTable: ${s.tables}\nWhen: ${s.when}\nRef: ${s.ref}\nNote: ${BOOKING_CANCEL_NOTE}\nSee you at the club!`,
+      });
     },
     async sendDenied(b) {
       const s = bookingSummary(b);
       await push({ to: b.phone, kind: "booking_denied", text: `Payment not verified for ${s.ref} (${s.when}). We'll contact you about a refund.` });
+    },
+    async sendBookingCancelled(b) {
+      const s = bookingSummary(b);
+      await push({
+        to: b.phone,
+        kind: "booking_cancelled",
+        text: `Your Smashers booking has been cancelled.\nTable: ${s.tables}\nWhen: ${s.when}\nRef: ${s.ref}\nYour refund will be processed within up to 3 days.`,
+      });
+    },
+    async sendRegistrationReview(r) {
+      for (const to of adminNumbers) {
+        await push({
+          to,
+          kind: "registration_review",
+          text: `[screenshot] New registration: ${r.name} (${r.phone})\n${r.event} · ${r.when}\n${money(r.total)} · ref ${r.id}`,
+          buttons: [buttonPayload("confirm", r.id), buttonPayload("deny", r.id)],
+        });
+      }
+    },
+    async sendRegistrationConfirmed(r) {
+      await push({
+        to: r.phone,
+        kind: "registration_confirmed",
+        text: `Your Smashers registration is confirmed! ✅\nEvent: ${r.event}\nWhen: ${r.when}\nRef: ${r.id}\nNote: ${REGISTRATION_CANCEL_NOTE}\nSee you at the club!`,
+      });
+    },
+    async sendRegistrationDenied(r) {
+      await push({
+        to: r.phone,
+        kind: "registration_denied",
+        text: `We couldn't verify the payment for your ${r.event} registration (ref ${r.id}). We'll contact you about a refund.`,
+      });
+    },
+    async sendRegistrationCancelled(r) {
+      await push({
+        to: r.phone,
+        kind: "registration_cancelled",
+        text: `Your ${r.event} registration (${r.when}) is cancelled. Ref: ${r.id}. Any payment will be refunded within up to 3 days.`,
+      });
     },
   };
 }

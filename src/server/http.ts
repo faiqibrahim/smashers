@@ -17,16 +17,13 @@ import { createCloudWhatsApp, createOutboxWhatsApp, parseAdminNumbers, type What
 
 const CUSTOMER_COOKIE = "smashers_session";
 const STAFF_COOKIE = "smashers_staff";
-/**
- * "Keep me logged in" (default on): a persistent 30-day cookie. Every login is
- * a paid WhatsApp code, so long sessions keep costs down.
- */
+/** "Keep me logged in" (default on): a persistent 30-day cookie. */
 const CUSTOMER_TTL = 60 * 60 * 24 * 30; // 30 days
 /** Otherwise a browser-session cookie (gone when the browser closes), token valid ≤ 1 day. */
 const CUSTOMER_SESSION_TTL = 60 * 60 * 24;
 const STAFF_TTL = 60 * 60 * 12; // 12 hours
-const SIGNUP_COOKIE = "smashers_signup";
-const SIGNUP_TTL = 60 * 15; // a verified new number has 15 min to give name + email
+const RESET_COOKIE = "smashers_reset";
+const RESET_TTL = 60 * 15; // a verified reset code unlocks the new-password step for 15 min
 
 function env(name: string): string | undefined {
   const v = process.env[name];
@@ -162,15 +159,16 @@ export function setStaffCookie(res: NextResponse, unlocked: boolean): NextRespon
   return res;
 }
 
-/** After a code is verified for a new number: remember it for the name + email step. */
-export function setSignupCookie(res: NextResponse, phone: string | null): NextResponse {
-  if (!phone) res.cookies.set(SIGNUP_COOKIE, "", { ...cookieBase, maxAge: 0 });
-  else res.cookies.set(SIGNUP_COOKIE, signToken({ phone }, secret(), SIGNUP_TTL), { ...cookieBase, maxAge: SIGNUP_TTL });
+/** After a reset code is verified: remember the number for the new-password step. */
+export function setResetCookie(res: NextResponse, phone: string | null): NextResponse {
+  if (!phone) res.cookies.set(RESET_COOKIE, "", { ...cookieBase, maxAge: 0 });
+  else res.cookies.set(RESET_COOKIE, signToken({ phone, reset: true }, secret(), RESET_TTL), { ...cookieBase, maxAge: RESET_TTL });
   return res;
 }
 
-export function getSignupPhone(req: NextRequest): string | null {
-  return verifyToken<{ phone: string }>(req.cookies.get(SIGNUP_COOKIE)?.value, secret())?.phone ?? null;
+export function getResetPhone(req: NextRequest): string | null {
+  const t = verifyToken<{ phone: string; reset?: boolean }>(req.cookies.get(RESET_COOKIE)?.value, secret());
+  return t?.reset ? t.phone : null;
 }
 
 export const json = (data: unknown, status = 200) =>

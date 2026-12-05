@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ArenaEvent, Session } from "@/types";
+import type { Config, Session } from "@/types";
 import { useRegistrations } from "@/lib/hooks";
 import { useToday } from "@/lib/hooks/useToday";
 import { useToast } from "@/components/ui";
@@ -15,14 +15,16 @@ import { EventCard } from "./EventCard";
  * logged-out attempt routes to the auth modal, then continues after login.
  */
 export function EventsSection({
-  events,
+  config,
   session,
   onRequestLogin,
 }: {
-  events: ArenaEvent[];
+  /** Events + the bank-transfer details for paid registrations. */
+  config: Config;
   session: Session | null;
   onRequestLogin: () => void;
 }) {
+  const events = config.events;
   const { toast } = useToast();
   const { data: regsData } = useRegistrations();
   const registrations = useMemo(() => regsData ?? [], [regsData]);
@@ -86,6 +88,7 @@ export function EventsSection({
         session={session}
         registrations={registrations}
         today={today}
+        config={config}
       />
     </section>
   );

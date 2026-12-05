@@ -4,6 +4,7 @@ import { createMemoryStore, TABS } from "@/server/store";
 import { createMemoryLedger } from "@/server/ledger";
 import { configToTabs } from "@/server/codec";
 import { createMemoryKV } from "@/server/storage";
+import { createOutboxWhatsApp, readOutbox } from "@/server/whatsapp";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import type { NewBooking } from "@/lib/data/types";
 import type { Session } from "@/types";
@@ -117,7 +118,11 @@ describe("accounting sync", () => {
 
   it("event registration posts one SJV per day to the event's account", async () => {
     const { svc, ledger, store } = setup();
-    await svc.createRegistration(asSara, { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] });
+    const reg = await svc.createRegistration(
+      asSara, { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] }, png,
+    );
+    expect(ledger.entries).toHaveLength(0); // pending approval: not a sale yet
+    await svc.decide(reg.id, "confirm", "admin");
     expect(ledger.entries.map((e) => [e.dateISO, e.lines[1].account, e.lines[1].credit])).toEqual([
       ["2026-12-05", "Leagues", 800],
       ["2026-12-06", "Leagues", 800],
@@ -128,7 +133,13 @@ describe("accounting sync", () => {
   it("sign-up opens a Chart of Accounts entry (suffixed when the name is taken)", async () => {
     const { svc, ledger, store } = setup();
     ledger.accounts.set("Bilal Raza", "Current Assets"); // someone else in the books
-    await svc.completeSignup("03004445555", { firstName: "Bilal", lastName: "Raza", email: "b@example.com" });
+    const kv = createMemoryKV();
+    const wa = createOutboxWhatsApp(kv);
+    const svc2 = createService({ store, ledger, now: () => NOW, kv, whatsapp: wa });
+    await svc2.requestCode("03004445555", "signup", "ip");
+    const code = /(\d{6})/.exec((await readOutbox(kv)).at(-1)!.text)![1];
+    await svc2.register({ firstName: "Bilal", lastName: "Raza", phone: "03004445555", email: "b@example.com", password: "secret1", code });
+    void svc;
     expect(ledger.accounts.has("Bilal Raza (5555)")).toBe(true);
     expect(store.dump(TABS.customers).find((c) => c.phone === "03004445555")?.account).toBe("Bilal Raza (5555)");
   });
@@ -175,7 +186,9 @@ describe("discounts on bookings and registrations", () => {
     const { svc } = setup({ deals });
     const e = await svc.createBooking(asSara, booking({ promoCode: "OLD" })).catch((x) => x);
     expect(e).toBeInstanceOf(HttpError);
-    expect((e as HttpError).message).toMatch(/promo code isn't valid/);
+    expect((e as HttpError).message).toMatch(/Code OLD is no longer active/);
+    const unknown = await svc.createBooking(asSara, booking({ promoCode: "NOPE" })).catch((x) => x);
+    expect((unknown as HttpError).message).toMatch(/Code NOPE isn't a valid promo code/);
   });
 
   it("personal discount and membership plans from the sheet", async () => {
@@ -183,7 +196,7 @@ describe("discounts on bookings and registrations", () => {
     const { svc, store } = setup({ plans, sync: false });
     const cust = store.dump(TABS.customers)[0];
     await store.update(TABS.customers, 2, { ...cust, plan: "gold", planUntil: "31 Dec 2026" });
-    const reg = await svc.createRegistration(asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"] });
+    const reg = await svc.createRegistration(asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"] }, png);
     expect(reg).toMatchObject({ total: 2250, baseTotal: 2500, deal: "Gold member · 10% off" });
     await store.update(TABS.customers, 2, { ...store.dump(TABS.customers)[0], discount: "25%" });
     const b = await svc.createBooking(asSara, booking());

@@ -165,7 +165,7 @@ const DECIDERS = ["admin", "auto", "staff"] as const;
 export function isWhatsAppMobile(phone: string): boolean {
   return /^03\d{9}$/.test(phone);
 }
-const REG_STATUS: RegistrationStatus[] = ["confirmed", "cancelled"];
+const REG_STATUS: RegistrationStatus[] = ["awaiting", "confirmed", "denied", "cancelled"];
 
 function oneOf<T extends string>(v: string, allowed: T[], fallback: T): T {
   const t = v.trim().toLowerCase() as T;
@@ -346,6 +346,16 @@ export function registrationFromRow(r: Row): Registration | null {
   if ((r.total ?? "").trim()) reg.total = parseInt0(r.total);
   if ((r.baseTotal ?? "").trim()) reg.baseTotal = parseInt0(r.baseTotal);
   if ((r.deal ?? "").trim()) reg.deal = r.deal.trim();
+  // Payment approval (docs/14-whatsapp-booking.md).
+  for (const k of ["submittedAt", "decidedAt"] as const) {
+    const v = (r[k] ?? "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) reg[k] = new Date(v).toISOString();
+  }
+  const by = (r.decidedBy ?? "").trim().toLowerCase();
+  if ((DECIDERS as readonly string[]).includes(by)) reg.decidedBy = by as Registration["decidedBy"];
+  if (r.screenshot?.trim()) reg.screenshot = r.screenshot.trim();
+  const cb = (r.cancelledBy ?? "").trim().toLowerCase();
+  if (cb === "admin" || cb === "user") reg.cancelledBy = cb;
   return reg;
 }
 
@@ -361,6 +371,11 @@ export function registrationToRow(r: Registration): Row {
     total: r.total != null ? String(r.total) : "",
     baseTotal: r.baseTotal != null ? String(r.baseTotal) : "",
     deal: r.deal ?? "",
+    submittedAt: r.submittedAt ?? "",
+    decidedBy: r.decidedBy ?? "",
+    decidedAt: r.decidedAt ?? "",
+    screenshot: r.screenshot ?? "",
+    cancelledBy: r.cancelledBy ?? "",
   };
 }
 

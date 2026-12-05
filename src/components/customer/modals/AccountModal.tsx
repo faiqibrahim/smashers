@@ -6,11 +6,12 @@ import {
   useBookings,
   useRegistrations,
   useUpdateBooking,
+  useUpdateRegistration,
   useLogout,
   useSubmitPayment,
 } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
-import { buildAccountView, type AccountBookingRow } from "@/lib/events";
+import { buildAccountView, cutoffLabel, type AccountBookingRow, type AccountRegRow } from "@/lib/events";
 import { arenaClock } from "@/lib/date";
 import { money } from "@/lib/format";
 import { ModalShell } from "./ModalShell";
@@ -30,7 +31,7 @@ export function AccountModal({
   events,
   tableList,
   sessions,
-  cancelCutoff = 60,
+  cancelCutoff = 90,
 }: {
   open: boolean;
   onClose: () => void;
@@ -46,8 +47,15 @@ export function AccountModal({
   const [poll, setPoll] = useState(false);
   const { data: bookingsData } = useBookings({ pollMs: open && poll ? 5000 : undefined });
   const submitPayment = useSubmitPayment();
-  const { data: regsData } = useRegistrations();
+  const [pollRegs, setPollRegs] = useState(false);
+  const { data: regsData } = useRegistrations({ pollMs: open && pollRegs ? 5000 : undefined });
   const updateBooking = useUpdateBooking();
+  const updateReg = useUpdateRegistration();
+  /** The cancel popup: confirm, "too late" or "cancelled" (with the refund note). */
+  const [dialog, setDialog] = useState<
+    | { kind: "booking" | "registration"; id: string; step: "confirm" | "blocked" | "done"; title: string }
+    | null
+  >(null);
   const logout = useLogout();
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
 
@@ -59,6 +67,7 @@ export function AccountModal({
     if (open) {
       setClock(arenaClock());
       setTab("upcoming");
+      setDialog(null);
     }
   }
 
@@ -80,6 +89,8 @@ export function AccountModal({
   const rows = tab === "upcoming" ? view.upcoming : view.past;
   const pendingStatus = view.upcoming.some((r) => r.status === "held" || r.status === "awaiting");
   if (pendingStatus !== poll) setPoll(pendingStatus);
+  const regsPending = view.regs.some((r) => r.status === "awaiting");
+  if (regsPending !== pollRegs) setPollRegs(regsPending);
 
   /** Held rows: upload the payment screenshot from here too (e.g. after closing the booking window). */
   const pay = (id: string, file: File) => {
@@ -92,14 +103,40 @@ export function AccountModal({
     );
   };
 
-  const cancel = (id: string) => {
-    updateBooking.mutate(
-      { id, patch: { status: "cancelled", cancelledBy: "user" } },
-      {
-        onSuccess: () => toast("Booking cancelled", "warn"),
-        onError: (e) => toast(e.message, "error"),
-      },
-    );
+  /** Cancel pressed on a booking: an unpaid hold is just released; a paid one asks first. */
+  const askCancel = (row: AccountBookingRow) => {
+    setClock(arenaClock());
+    if (row.cancelBlocked) return setDialog({ kind: "booking", id: row.id, step: "blocked", title: row.date });
+    if (row.status === "held") {
+      return updateBooking.mutate(
+        { id: row.id, patch: { status: "cancelled", cancelledBy: "user" } },
+        { onSuccess: () => toast("Hold released", "info"), onError: (e) => toast(e.message, "error") },
+      );
+    }
+    setDialog({ kind: "booking", id: row.id, step: "confirm", title: `${row.date} · ${row.time}` });
+  };
+
+  const askCancelReg = (r: AccountRegRow) => {
+    setClock(arenaClock());
+    setDialog({ kind: "registration", id: r.id, step: r.cancelBlocked ? "blocked" : "confirm", title: r.name });
+  };
+
+  const doCancel = () => {
+    if (!dialog) return;
+    const done = () => setDialog({ ...dialog, step: "done" });
+    const fail = (e: Error) => {
+      // The server re-checks the deadline (the clock may have moved on).
+      if (/can.?t be cancelled|up to/i.test(e.message)) setDialog({ ...dialog, step: "blocked" });
+      else {
+        setDialog(null);
+        toast(e.message, "error");
+      }
+    };
+    if (dialog.kind === "booking") {
+      updateBooking.mutate({ id: dialog.id, patch: { status: "cancelled", cancelledBy: "user" } }, { onSuccess: done, onError: fail });
+    } else {
+      updateReg.mutate({ id: dialog.id, patch: { status: "cancelled", cancelledBy: "user" } }, { onSuccess: done, onError: fail });
+    }
   };
 
   const signOut = () => {
@@ -171,7 +208,7 @@ export function AccountModal({
             key={row.id}
             row={row}
             past={tab === "history"}
-            onCancel={tab === "upcoming" ? () => cancel(row.id) : undefined}
+            onCancel={tab === "upcoming" ? () => askCancel(row) : undefined}
             onPay={tab === "upcoming" ? (f) => pay(row.id, f) : undefined}
           />
         ))}
@@ -205,15 +242,42 @@ export function AccountModal({
                 <div className="text-sm font-semibold">{r.name}</div>
                 {r.dates && <div className="mt-[3px] text-[12.5px] text-[#9d9da6]">{r.dates}</div>}
               </div>
-              <div className="text-right">
+              <div className="flex shrink-0 flex-col items-end">
                 {r.total && <div className="text-sm font-bold">{r.total}</div>}
-                <div className="mt-[3px] font-mono text-[11px] text-[var(--acid)]">REGISTERED</div>
+                <div
+                  data-testid={`account-reg-status-${r.id}`}
+                  className={`mt-[3px] font-mono text-[11px] uppercase ${
+                    r.status === "awaiting" ? "text-[var(--orange-2)]" : r.status === "denied" ? "text-[#ff8a7a]" : "text-[var(--acid)]"
+                  }`}
+                >
+                  {r.statusLabel}
+                </div>
+                {(r.canCancel || r.cancelBlocked) && (
+                  <button
+                    type="button"
+                    data-testid={`account-reg-cancel-${r.id}`}
+                    onClick={() => askCancelReg(r)}
+                    className="mt-2 rounded-[9px] border border-[rgba(255,94,26,0.25)] bg-[rgba(255,94,26,0.08)] px-3 py-[5px] text-[11.5px] font-semibold text-[#ff8a7a] transition-colors hover:bg-[rgba(255,94,26,0.16)]"
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
             </div>
           ))}
         </div>
       ) : (
         <EmptyNote>No event registrations yet.</EmptyNote>
+      )}
+
+      {dialog && (
+        <CancelDialog
+          dialog={dialog}
+          cutoff={cancelCutoff}
+          pending={updateBooking.isPending || updateReg.isPending}
+          onConfirm={doCancel}
+          onClose={() => setDialog(null)}
+        />
       )}
     </ModalShell>
   );
@@ -275,7 +339,7 @@ function BookingRow({
           {row.cancelNote}
         </div>
       )}
-      {(row.deal || (row.canCancel && onCancel) || (row.status === "held" && onPay)) && (
+      {(row.deal || ((row.canCancel || row.cancelBlocked) && onCancel) || (row.status === "held" && onPay)) && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[12px] text-[#7dffc0]">{row.deal}</span>
           {row.status === "held" && onPay && (
@@ -295,18 +359,99 @@ function BookingRow({
               />
             </label>
           )}
-          {row.canCancel && onCancel && (
+          {(row.canCancel || row.cancelBlocked) && onCancel && (
             <button
               type="button"
               data-testid={`account-cancel-${row.id}`}
               onClick={onCancel}
               className="rounded-[9px] border border-[rgba(255,94,26,0.25)] bg-[rgba(255,94,26,0.08)] px-3.5 py-[7px] text-xs font-semibold text-[#ff8a7a] transition-colors hover:bg-[rgba(255,94,26,0.16)]"
             >
-              Cancel booking
+              {row.status === "held" ? "Release hold" : "Cancel booking"}
             </button>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The cancellation popup over the account modal: confirm (with the refund
+ * note), "too late" (inside the policy window), or done.
+ */
+function CancelDialog({
+  dialog,
+  cutoff,
+  pending,
+  onConfirm,
+  onClose,
+}: {
+  dialog: { kind: "booking" | "registration"; step: "confirm" | "blocked" | "done"; title: string };
+  cutoff: number;
+  pending: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const booking = dialog.kind === "booking";
+  const policy = booking
+    ? `Bookings can only be cancelled at least ${cutoffLabel(cutoff)} before the scheduled time.`
+    : "Registrations cannot be cancelled within 24 hours of the event.";
+  const heading =
+    dialog.step === "blocked"
+      ? "Cancellation not allowed"
+      : dialog.step === "done"
+        ? booking ? "Booking cancelled" : "Registration cancelled"
+        : booking ? "Cancel this booking?" : "Cancel this registration?";
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={heading}
+      data-testid={`cancel-dialog-${dialog.step}`}
+      className="fixed inset-0 z-[210] flex items-center justify-center bg-[rgba(8,8,10,0.78)] p-5 backdrop-blur-[2px]"
+    >
+      <div className="w-full max-w-[380px] rounded-2xl border border-white/10 bg-[#141418] p-5 shadow-[0_20px_60px_rgba(0,0,0,.6)]">
+        <div className="mb-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#9d9da6]">{dialog.title}</div>
+        <h4 className={`mb-2.5 font-display text-[22px] uppercase ${dialog.step === "blocked" ? "text-[#ff8a7a]" : ""}`}>
+          {heading}
+        </h4>
+        <p className="mb-4 text-[13.5px] leading-[1.55] text-[#c8c8cf]">
+          {dialog.step === "blocked" && <>{policy} It&apos;s too late to cancel online — please call or WhatsApp us.</>}
+          {dialog.step === "confirm" && <>{policy} If you cancel now, your refund will be processed within up to 3 days.</>}
+          {dialog.step === "done" && (
+            <>We&apos;ve sent you a confirmation on WhatsApp. Your refund will be processed within up to 3 days.</>
+          )}
+        </p>
+        {dialog.step === "confirm" ? (
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 rounded-xl border border-white/15 p-3 text-[14px] font-semibold text-[#f4f4f2] hover:border-white/30"
+            >
+              Keep it
+            </button>
+            <button
+              type="button"
+              data-testid="cancel-dialog-yes"
+              onClick={onConfirm}
+              disabled={pending}
+              className="flex-1 rounded-xl bg-[#ff5e4a] p-3 text-[14px] font-bold text-[#0a0a0c] disabled:opacity-60"
+            >
+              {pending ? "Cancelling…" : booking ? "Cancel booking" : "Cancel registration"}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="cancel-dialog-close"
+            onClick={onClose}
+            className="w-full rounded-xl border border-white/15 p-3 text-[14px] font-semibold text-[#f4f4f2] hover:border-white/30"
+          >
+            OK
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRepository, type NewBooking } from "@/lib/data";
 import type { Booking } from "@/types";
+import { compressImage } from "@/lib/image";
 import { queryKeys } from "./queryKeys";
 
 /**
@@ -41,7 +42,9 @@ export function useUpdateBooking() {
 export function useSubmitPayment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, file }: { id: string; file: Blob }) => getRepository().submitPayment(id, file),
+    // Shrink big phone screenshots first (upload limits, slow mobile data).
+    mutationFn: async ({ id, file }: { id: string; file: File }) =>
+      getRepository().submitPayment(id, await compressImage(file)),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.bookings }),
   });
 }

@@ -3,12 +3,19 @@
 Decided 2026-12-02 (see [10-port-plan.md](./10-port-plan.md) "Decisions").
 Bookings are **prepaid by bank transfer** and approved on **WhatsApp**.
 
+**Update 2026-12-06 (client change list):** login is back to **phone +
+password**; WhatsApp codes are used only to **verify the number at sign-up**
+and for **forgot password**. League / Group Training registrations use the same
+payment approval (without a hold). Customers can cancel confirmed bookings up to
+**1 h 30 min** before the start and registrations up to **24 h** before the
+event, with a WhatsApp notice. Details below.
+
 ## Flow
 
 ```
 customer                      site / server                          staff phones (WHATSAPP_ADMIN_NUMBERS)
 ────────                      ─────────────                          ──────────────────────────────────
-log in with WhatsApp code ──▶ verify code → session
+log in: phone + password ──▶ session (sign-up / reset: WhatsApp code)
 pick slot, "Hold"        ──▶ booking status=held (10 min)  ← slot blocked for everyone
 upload transfer screenshot ─▶ store screenshot, status=awaiting ──▶ 03707350426 sends image + details
                                                                       [Confirm] [Deny]
@@ -33,14 +40,50 @@ Expiry and auto-confirm are applied **lazily on every read** (so the grid is
 always right) and **persisted by a sweep every minute** (Netlify scheduled
 function → `/api/cron/sweep`), which also sends the WhatsApp notifications.
 
-### Identity & login
-- Customers sign in with their **WhatsApp number + a 6-digit code sent on
-  WhatsApp** (authentication template). No passwords; the `passwordHash` column
-  is no longer used. First sign-in asks for the name, and exact-name matching
-  against imported customers still applies (docs/13).
-- Codes are valid 10 minutes and allow 5 attempts. Sends are rate-limited per number
-  (3 per 15 min) and per IP, because every message costs money.
+### Identity & login (since 2026-12-06)
+- **Log in = phone number + password** (scrypt hash in Customers
+  `passwordHash`). No WhatsApp message is sent for a normal login.
+- **Sign up** = the production form (first name, last name, phone, email,
+  password + **confirm password**, ≥ 6 characters) → a 6-digit code is sent to
+  that number on WhatsApp → enter it → account created and logged in. A number
+  that already has an account can't register again (the form warns as soon as
+  the phone field loses focus; the server refuses too). Walk-ins and imported
+  customers aren't accounts, so their numbers can sign up (exact-name matching
+  against imported customers still applies, docs/13).
+- **Forgot password** = registered phone → code on WhatsApp → verify → new
+  password + confirm → logged in. (A signed 15-minute cookie links the verified
+  code to the new-password step.)
+- Accounts created during the WhatsApp-code-only period have no password: login
+  tells them to use Forgot password.
+- Codes (`login_code` template) are valid 10 minutes, single use, 5 attempts, and
+  separate per purpose (a sign-up code can't reset a password). Sends are
+  rate-limited per number (3 per 15 min) and per IP, because every message costs money.
 - Only Pakistani mobile numbers (`03XXXXXXXXX` / `+92 3…`) are accepted.
+
+### Cancellation (since 2026-12-06)
+- **Bookings:** a confirmed booking can be cancelled online until Settings
+  `cancelCutoff` minutes before the start (default **90** = 1 h 30 min). Inside
+  that window the Cancel button opens a "Cancellation not allowed" popup. A
+  cancellation sends `booking_cancelled` (refund within up to 3 days; staff
+  refund by hand). An unpaid hold can be released any time (no message); a
+  payment awaiting approval goes through staff.
+- **Registrations:** pending or confirmed registrations can be cancelled until
+  **24 h** before the first registered day's start; the customer gets
+  `registration_cancelled`.
+
+### League / Group Training registrations (since 2026-12-06)
+Pick days → transfer the total → attach the screenshot → submit → `awaiting`
+(holds the place; **no 10-minute hold, no auto-confirm**) → staff get
+`registration_review` (image + Confirm/Deny; button payload `confirm:r…`) →
+`confirmed` (`registration_confirmed`, 24-hour cancellation note; the sale is
+posted to the books now) or `denied` (`registration_denied`, place released).
+Free days (fee 0) and registrations staff enter are confirmed straight away.
+
+### Booking grid
+Other customers' unpaid holds show as an amber **On hold** bar with a live
+"frees in MM:SS" countdown (the slot frees itself when it reaches zero);
+payments awaiting approval show **Pending**; confirmed bookings show the name.
+The list API exposes `holdExpiresAt` for holds (no phone, no amount).
 
 ### Screenshots
 Stored privately in **Netlify Blobs** (filesystem folder `.data/` in local dev).
@@ -58,14 +101,25 @@ WhatsApp numbers** (`WHATSAPP_ADMIN_NUMBERS`). It sends:
 
 | Template (category) | To | Content |
 |---|---|---|
-| `login_code` (authentication) | customer | "{{1}} is your verification code." + copy-code button |
+| `login_code` (authentication) | customer | sign-up / forgot-password code: "{{1}} is your verification code." + copy-code button |
 | `payment_review` (utility) | each staff approver number | header **image** (screenshot); body: name, WhatsApp no., table(s), date/time, amount, ref; quick-reply buttons **Confirm** / **Deny** |
 | `booking_confirmed` (utility) | customer | table(s), date/time, ref — "see you at the arena" |
 | `booking_denied` (utility) | customer | ref — "we couldn't verify your payment; we'll contact you about the refund" |
+| `booking_cancelled` (utility) | customer | table(s), date/time, ref — refund within up to 3 days |
+| `registration_review` (utility) | each staff approver number | image + name, WhatsApp no., event, days/time, amount, ref; **Confirm** / **Deny** |
+| `registration_confirmed` / `registration_denied` / `registration_cancelled` (utility) | customer | event, days/time, ref (confirmed carries the 24-hour note) |
+
+`booking_confirmed`'s text now carries the cancellation note (a text-only edit
+in Meta). Templates 5–9 are new: create them before go-live
+(`docs/whatsapp-templates.md`).
 
 Button taps arrive at `POST /api/whatsapp/webhook` (signature-checked with the
-app secret). Each button carries the booking id, and a tap on an already-decided
-booking does nothing, so it's idempotent.
+app secret). Each button carries the booking or registration id (`b…` / `r…`),
+and a tap on an already-decided one does nothing, so it's idempotent. Staff
+review messages are sent **after** the customer's upload request has answered
+(the image upload to WhatsApp can take seconds; keeping the request open hit the
+host's time limit and showed "Something went wrong"). Screenshots are shrunk in
+the browser before upload (≤ 1800 px JPEG).
 
 **Dev mode:** without WhatsApp credentials, messages go to a local **outbox**
 (server log + `GET /api/dev/outbox`). Button taps can be simulated with

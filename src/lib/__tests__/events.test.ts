@@ -147,14 +147,14 @@ describe("buildAccountView", () => {
     expect(v.stats).toEqual({ sessions: 2, hours: 2.5, spent: 2400 });
   });
 
-  it("online cancellation closes 1 hour before the start", () => {
-    const soon = booking({ id: "soon", dateISO: today, startMin: 1110, endMin: 1170 }); // 6:30 PM
-    const later = booking({ id: "later", dateISO: today, startMin: 1200, endMin: 1260 }); // 8:00 PM
+  it("online cancellation closes 1 h 30 min before the start (the button then explains why)", () => {
+    const soon = booking({ id: "soon", dateISO: today, startMin: 1140, endMin: 1200 }); // 7:00 PM, 60 min away
+    const later = booking({ id: "later", dateISO: today, startMin: 1170, endMin: 1230 }); // 7:30 PM, exactly 90 min
     const v = buildAccountView({ bookings: [soon, later], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080 });
     const byId = Object.fromEntries(v.upcoming.map((r) => [r.id, r]));
-    expect(byId.soon).toMatchObject({ canCancel: false });
-    expect(byId.soon.cancelNote).toMatch(/closes 1 hour before/);
-    expect(byId.later).toMatchObject({ canCancel: true, cancelNote: "" });
+    expect(byId.soon).toMatchObject({ canCancel: false, cancelBlocked: true });
+    expect(byId.soon.cancelNote).toMatch(/closes 1 hr 30 min before/);
+    expect(byId.later).toMatchObject({ canCancel: true, cancelBlocked: false, cancelNote: "" });
     const v2 = buildAccountView({ bookings: [soon], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080, cancelCutoff: 15 });
     expect(v2.upcoming[0].canCancel).toBe(true);
   });

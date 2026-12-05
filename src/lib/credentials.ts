@@ -1,8 +1,8 @@
 /**
- * Small login conveniences for the browser. There are no passwords: login is a
- * WhatsApp one-time code (docs/14-whatsapp-booking.md) and the session is a
- * signed httpOnly cookie set by the server. With "Keep me logged in" ticked we
- * remember the phone number on this device so the login form is pre-filled.
+ * Small login conveniences for the browser. Login is phone + password; the
+ * session is a signed httpOnly cookie set by the server (the password is never
+ * stored here). With "Keep me logged in" ticked we remember the phone number on
+ * this device so the login form is pre-filled.
  */
 
 const PHONE_KEY = "smashers_login_phone";

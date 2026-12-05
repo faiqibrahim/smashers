@@ -2,15 +2,21 @@
 
 ## Start here (new session / new teammate)
 - **Current status + resume checklist: [`docs/STATUS.md`](./docs/STATUS.md)** — read first.
-- **WhatsApp auth + payment (owner decision 2026-12-05, overrides the earlier
-  password accounts):** login = **WhatsApp one-time code** (no passwords, no
-  reset); new numbers give name + **email**. Bookings: `held` (10 min) → upload
+- **Auth + payment (client change list 2026-12-06, supersedes the 2026-12-05
+  WhatsApp-code-only login):** login = **phone + password**; a **WhatsApp
+  one-time code** only verifies the number at **sign-up** (production form +
+  confirm password; a registered number can't sign up again) and for **forgot
+  password**. Bookings: `held` (10 min) → upload
   bank-transfer screenshot → `awaiting` → staff tap **Confirm/Deny** on their
   personal WhatsApps (`WHATSAPP_ADMIN_NUMBERS`, first tap wins) → `confirmed` /
-  `denied`; no answer in 15 min → auto-confirm. Sender = main number
+  `denied`; no answer in 15 min → auto-confirm. League / Group Training
+  registrations: screenshot → `awaiting` (no hold, **no auto-confirm**) → staff
+  Confirm/Deny. Customers cancel confirmed bookings ≥ 1 h 30 min before
+  (Settings `cancelCutoff` 90) and registrations ≥ 24 h before, with a WhatsApp
+  notice. Sender = main number
   **03707350426 via coexistence**. Spec: [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md).
   Teammates own UI/experience; **auth and payment code follow docs/14** —
-  don't reintroduce passwords or "pay at the arena" for bookings.
+  no "pay at the arena" for bookings or paid registrations.
 - **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
   `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
   in [`README.md`](./README.md); this file is the agent-facing detail.
@@ -77,35 +83,45 @@
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
 
-## WhatsApp auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
-- **Flow:** WhatsApp-code login → hold (`held`, 10 min) → bank-transfer
+## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
+- **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer
   screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /
   `denied`; 15 min without an answer → auto-confirm. Timers are pure
   (`src/lib/bookingStatus.ts`), applied lazily on every read, and persisted by
   a minute sweep (`netlify/functions/sweep.mts` → `/api/cron/sweep`; scheduled
   functions run on **production only**).
-- **Server:** `src/server/service.ts` (`requestLoginCode` / `verifyLoginCode` /
-  `completeSignup`, `createBooking` → hold, `submitPayment`, `decide`,
-  `sweep`, `getScreenshot`; accounting posts only on confirm via
-  `postConfirmed`), `src/server/whatsapp.ts` (Meta Cloud API sender, dev
+- **Server:** `src/server/service.ts` (`login`, `phoneRegistered`,
+  `requestCode(phone, "signup"|"reset")`, `verifyCode`, `register`,
+  `resetPassword`; `createBooking` → hold, `submitPayment`, `decide` (booking
+  `b…` or registration `r…`), `sweep`, `getScreenshot`,
+  `createRegistration(…, file)` → `awaiting`; accounting posts only on confirm via
+  `postConfirmed` / `postRegistrationOnce`), `src/server/whatsapp.ts` (Meta Cloud API sender, dev
   outbox, webhook signature + button parsing), `src/server/storage.ts`
   (Netlify Blobs / `.data/` locally; one store per sheet), `src/server/http.ts`
-  (env wiring, cookies incl. the 15-min sign-up cookie, signed screenshot links).
-- **Routes:** `api/auth/{code,verify,signup,session}`,
+  (env wiring, cookies incl. the 15-min password-reset cookie, signed screenshot links).
+- **Routes:** `api/auth/{login,code,signup,verify,reset,session}`, `api/users/exists`,
   `api/bookings/[id]/{payment,screenshot}`, `api/whatsapp/webhook`,
   `api/cron/sweep`, `api/dev/outbox[/tap]` (local only), `api/health?deep=1`
   (times sheet, storage incl. a missing-key read, and reach to Meta).
-- **UI:** `components/customer/modals/AuthModal.tsx` (phone → code → name +
-  email), `BookingModal.tsx` (quote/promo → hold → countdown + bank details +
-  upload → awaiting → outcome), `AccountModal.tsx` (upload payment for held
-  rows; statuses), grid/schedule/history treat held + awaiting as taken.
+- **UI:** `components/customer/modals/AuthModal.tsx` (Log in / Sign up /
+  Forgot password tabs), `BookingModal.tsx` (quote/promo with ← Back + student
+  note → hold → countdown + `BankTransfer` + upload → awaiting → outcome),
+  `RegisterModal.tsx` (days → `BankTransfer` + screenshot → pending),
+  `AccountModal.tsx` (upload payment for held rows; Cancel + policy popups for
+  bookings and registrations), grid shows other people's holds as "On hold" +
+  countdown (`lib/grid.ts`, `BookingGrid.tsx`) and opens at the current time.
+  Screenshots are shrunk in the browser (`lib/image.ts`) and staff reviews are
+  sent after the response (Netlify time limit).
 - **Gotchas:**
   - Netlify Blobs: reading a **missing** key hangs on Netlify's Next runtime —
     `storage.ts` checks existence with `list` first. Keep that.
   - Templates are sent **by name with positional variables**
     (`docs/whatsapp-templates.md`); changing a template's text in Meta is fine,
-    changing its variable order / buttons breaks the code. All 4 are APPROVED
-    (2026-12-05) on WhatsApp account 676829571845822.
+    changing its variable order / buttons breaks the code. The first 4 are
+    APPROVED (2026-12-05) on WhatsApp account 676829571845822; the 5 added
+    2026-12-06 (`booking_cancelled`, `registration_review` / `_confirmed` /
+    `_denied` / `_cancelled`) must be created + approved before go-live, and
+    `booking_confirmed` needs its text edited to add the cancellation note.
   - Only taps from `WHATSAPP_ADMIN_NUMBERS` count; staff numbers are personal
     data — keep them in Netlify env, **never in the repo**.
   - Local dev = simulated WhatsApp (`DEV_OUTBOX=1`, codes on screen,

@@ -1,27 +1,13 @@
 import type { NextRequest } from "next/server";
-import {
-  body,
-  getService,
-  getSignupPhone,
-  handle,
-  json,
-  setCustomerCookie,
-  setSignupCookie,
-} from "@/server/http";
-import { HttpError } from "@/server/service";
+import type { NewUser } from "@/lib/data/types";
+import { body, getService, handle, json, setCustomerCookie } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
-/** Finish sign-up (name + email) for a WhatsApp number verified in the last 15 minutes. */
+/** Sign-up form + WhatsApp code → account created and logged in. */
 export const POST = handle(async (req: NextRequest) => {
-  const phone = getSignupPhone(req);
-  if (!phone) throw new HttpError(401, "verify-first", "Please verify your WhatsApp number again.");
-  const { firstName, lastName, email, remember } = await body<{
-    firstName: string;
-    lastName: string;
-    email: string;
-    remember?: boolean;
-  }>(req);
-  const session = await getService().completeSignup(phone, { firstName, lastName, email });
-  return setSignupCookie(setCustomerCookie(json({ ok: true, session }), session, remember !== false), null);
+  const { remember, ...input } = await body<NewUser & { remember?: boolean }>(req);
+  const res = await getService().register(input);
+  if (!res.ok || !res.session) return json(res, 400);
+  return setCustomerCookie(json(res), res.session, remember !== false);
 });

@@ -28,6 +28,15 @@ export class ApiError extends Error {
   }
 }
 
+/** When the host (not our API) answers — e.g. an upload too large or a timeout — say what happened. */
+function fallbackMessage(status: number): string {
+  if (status === 413) return "That file is too large. Please upload a smaller screenshot (under 4 MB).";
+  if (status === 502 || status === 504) {
+    return "The server took too long to answer. Check My bookings before trying again — it may have gone through.";
+  }
+  return "Something went wrong. Please try again.";
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
@@ -40,12 +49,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     | (T & { error?: string; message?: string })
     | null;
   if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      data?.error ?? "error",
-      data?.message ?? "Something went wrong. Please try again.",
-      data,
-    );
+    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? fallbackMessage(res.status), data);
   }
   return data as T;
 }
@@ -90,17 +94,27 @@ export function createRestAdapter(): SmashersRepository {
     saveUser: (user) => call<User>("/users", send("PUT", user)),
 
     listRegistrations: () => call<Registration[]>("/registrations"),
-    createRegistration: (input: NewRegistration) =>
-      call<Registration>("/registrations", send("POST", input)),
+    async createRegistration(input: NewRegistration, file?: Blob) {
+      if (!file) return call<Registration>("/registrations", send("POST", input));
+      const form = new FormData();
+      form.append("data", JSON.stringify(input));
+      form.append("file", file);
+      return call<Registration>("/registrations", { method: "POST", body: form });
+    },
     updateRegistration: (id, patch) =>
       call<Registration>(`/registrations/${encodeURIComponent(id)}`, send("PATCH", patch)),
 
-    requestLoginCode: (phone) => loginCall("/auth/code", { phone }),
-    verifyLoginCode: (phone, code, remember = true) => loginCall("/auth/verify", { phone, code, remember }),
-    completeSignup: (input: NewUser, remember = true) => loginCall("/auth/signup", { ...input, remember }),
+    login: (phone, password, remember = true) => loginCall("/auth/login", { phone, password, remember }),
+    async phoneRegistered(phone) {
+      return (await call<{ exists: boolean }>(`/users/exists?phone=${encodeURIComponent(phone)}`)).exists;
+    },
+    requestCode: (phone, purpose) => loginCall("/auth/code", { phone, purpose }),
+    register: (input: NewUser, remember = true) => loginCall("/auth/signup", { ...input, remember }),
+    verifyResetCode: (phone, code) => loginCall("/auth/verify", { phone, code }),
+    resetPassword: (password, remember = true) => loginCall("/auth/reset", { password, remember }),
     getSession: () => call<Session | null>("/auth/session"),
     async setSession(session) {
-      // Sessions are minted server-side by the WhatsApp-code login; only logout is client-driven.
+      // Sessions are minted server-side (login / sign-up / reset); only logout is client-driven.
       if (session) throw new Error("setSession(session) is not supported by the API adapter");
       await call("/auth/session", send("DELETE"));
     },

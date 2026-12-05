@@ -40,7 +40,7 @@ export const DEFAULT_CONFIG: Config = {
     note: "",
   })),
   closingBuffer: 0,
-  cancelCutoff: 60,
+  cancelCutoff: 90, // 1 h 30 min (client, 2026-12-06)
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",

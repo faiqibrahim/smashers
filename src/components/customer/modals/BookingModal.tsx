@@ -9,6 +9,8 @@ import { money } from "@/lib/format";
 import { APPROVAL_MINUTES } from "@/lib/bookingStatus";
 import { ModalShell, ModalError } from "./ModalShell";
 import { PromoPrice } from "./PromoPrice";
+import { BankTransfer } from "./BankTransfer";
+import { codeRejected } from "@/lib/discounts";
 
 /** Re-render every second while a countdown is visible. */
 function subscribeSecond(cb: () => void) {
@@ -84,7 +86,7 @@ export function BookingModal({
         }
       : null,
   );
-  const codeOk = !promo || quote.data?.codeStatus !== "invalid";
+  const codeOk = !promo || !codeRejected(quote.data?.codeStatus);
 
   // Announce the outcome once per booking (toast + summary success state).
   const outcomeKey = heldId && (status === "confirmed" || status === "denied") ? `${heldId}:${status}` : null;
@@ -140,7 +142,6 @@ export function BookingModal({
   const secsLeft = (iso?: string) => (iso ? Math.max(0, Math.floor(Date.parse(iso) / 1000) - now) : 0);
   const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const total = booking?.total ?? quote.data?.total ?? pending.total;
-  const bankReady = !!(config.bankAccountNumber && config.bankAccountTitle);
 
   return (
     <ModalShell open={open} onClose={onClose} maxWidth="max-w-[460px]" testId="booking-modal">
@@ -173,12 +174,25 @@ export function BookingModal({
         )}
       </div>
 
-      {/* 1. Not logged in → WhatsApp login first. */}
+      {!heldId && (
+        <div
+          data-testid="student-discount"
+          className="mb-[14px] flex gap-2.5 rounded-[11px] border border-[rgba(125,255,192,0.22)] bg-[rgba(125,255,192,0.06)] px-3.5 py-3 text-[13px] leading-[1.5] text-[#c8f5dd]"
+        >
+          <span aria-hidden className="text-base leading-none">🎓</span>
+          <span>
+            <b className="text-[#7dffc0]">Are you a student?</b> Get a 25% discount when booking Monday to Thursday
+            between 4 PM and 7 PM. Please bring your valid student ID card to avail of the discount.
+          </span>
+        </div>
+      )}
+
+      {/* 1. Not logged in → log in / sign up first. */}
       {!heldId && !session && (
         <>
-          <Note>Booking needs a free account — log in with your WhatsApp number, it takes a few seconds.</Note>
+          <Note>Booking needs a free account — log in, or sign up in under a minute.</Note>
           <Primary testId="book-login" onClick={onRequestLogin}>
-            Log in with WhatsApp →
+            Log in / Sign up →
           </Primary>
         </>
       )}
@@ -204,54 +218,7 @@ export function BookingModal({
               {mmss(secsLeft(booking?.holdExpiresAt))}
             </span>
           </div>
-          <div className="rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13.5px] leading-[1.7]">
-            <div className="mb-1 font-mono text-[11px] tracking-[0.14em] text-[#9d9da6]">TRANSFER {money(total)} TO</div>
-            {bankReady ? (
-              <>
-                <div>{config.bankName}</div>
-                <div className="font-semibold">{config.bankAccountTitle}</div>
-                <div className="flex items-center justify-between gap-2">
-                  <span data-testid="bank-account" className="select-all break-words font-mono">
-                    {config.bankAccountNumber}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(config.bankAccountNumber);
-                      toast("Account number copied", "info");
-                    }}
-                    className="shrink-0 rounded-md border border-white/15 px-2 py-1 font-mono text-[10.5px] tracking-[0.08em] text-[#c8c8cf] hover:border-white/30"
-                  >
-                    COPY
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="text-[#9d9da6]">Bank details coming soon — contact us on {config.contactPhone}.</div>
-            )}
-          </div>
-          <label
-            className={`flex cursor-pointer items-center gap-3 rounded-[11px] border border-dashed px-3.5 py-3 text-[13.5px] transition-colors ${
-              file ? "border-[rgba(198,255,0,0.35)] bg-[rgba(198,255,0,0.05)]" : "border-white/20 hover:border-white/35"
-            }`}
-          >
-            <span className="text-lg">{file ? "✓" : "⬆"}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-[#f4f4f2]">
-                {file ? "Screenshot attached" : "Attach your payment screenshot"}
-              </span>
-              <span className="block truncate text-[12px] text-[#9d9da6]">
-                {file ? file.name : "JPG, PNG or HEIC · max 5 MB"}
-              </span>
-            </span>
-            <input
-              data-testid="book-file"
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="sr-only"
-            />
-          </label>
+          <BankTransfer config={config} total={total} file={file} onFile={setFile} />
           <Primary testId="book-submit" onClick={() => void pay()} pending={submitPayment.isPending} disabled={!file}>
             {file ? "Send for approval →" : "Attach screenshot first"}
           </Primary>

@@ -9,6 +9,7 @@
  * contract already matches a networked backend.
  */
 
+import type { CodeStatus } from "@/lib/discounts";
 import type {
   Booking,
   Config,
@@ -52,29 +53,44 @@ export interface Quote {
   /** e.g. "WELCOME10 · 10% off" ("" = no discount). */
   label: string;
   /** What happened to the promo code: none typed / applied / not valid here / a better discount won. */
-  codeStatus: "none" | "applied" | "invalid" | "not-better";
+  codeStatus: CodeStatus;
 }
 
-/** New-account details, asked once a WhatsApp number is verified. */
+/** Sign-up form (production fields + the WhatsApp code that proves the number). */
 export interface NewUser {
   firstName: string;
   lastName: string;
-  /** Required for new accounts (contact only — login is by WhatsApp code). */
+  phone: string;
+  /** Required for new accounts (contact info; login is phone + password). */
   email: string;
+  password: string;
+  /** 6-digit code sent to the phone on WhatsApp. */
+  code: string;
 }
 
-/** Result of the WhatsApp login steps (request code → verify → maybe sign up). */
+/** What a WhatsApp code is for: proving a new number, or resetting a password. */
+export type CodePurpose = "signup" | "reset";
+
+/** Result of the auth steps (login, send code, sign up, reset). */
 export interface LoginResult {
   ok: boolean;
-  /** Known customer → logged in. */
+  /** Logged in. */
   session?: Session;
-  /** Verified number with no account yet → ask for name + email. */
-  needsName?: boolean;
   phone?: string;
-  /** Prefill for the name step (e.g. a walk-in staff already know). */
-  firstName?: string;
-  lastName?: string;
-  error?: "invalid-phone" | "rate-limited" | "bad-code" | "expired" | "too-many-attempts";
+  error?:
+    | "invalid-phone"
+    | "rate-limited"
+    | "bad-code"
+    | "expired"
+    | "too-many-attempts"
+    /** Sign-up: this number already has an account. */
+    | "exists"
+    /** Forgot password: no account with this number. */
+    | "not-found"
+    /** Login: wrong number or password. */
+    | "bad-login"
+    /** Login: the account has no password yet (use Forgot password). */
+    | "no-password";
   /** Dev/demo only: the code, shown on screen instead of sent. */
   devCode?: string;
 }
@@ -103,22 +119,29 @@ export interface SmashersRepository {
 
   // ── Event registrations ──
   listRegistrations(): Promise<Registration[]>;
-  createRegistration(input: NewRegistration): Promise<Registration>;
+  /**
+   * Register for event days. A paid registration attaches the bank-transfer
+   * screenshot (`file`) and stays `awaiting` until staff approve.
+   */
+  createRegistration(input: NewRegistration, file?: Blob): Promise<Registration>;
   updateRegistration(
     id: string,
     patch: Partial<Registration>,
   ): Promise<Registration>;
 
-  // ── Customer login (WhatsApp one-time code) + session ──
-  /** Send a 6-digit login code to a WhatsApp number. */
-  requestLoginCode(phone: string): Promise<LoginResult>;
-  /**
-   * Check the code: logs in a known customer, or returns `needsName`.
-   * `remember` = stay logged in on this device for 30 days (else until the browser closes).
-   */
-  verifyLoginCode(phone: string, code: string, remember?: boolean): Promise<LoginResult>;
-  /** Name + email step for a just-verified new number → logged in. */
-  completeSignup(input: NewUser, remember?: boolean): Promise<LoginResult>;
+  // ── Customer auth (phone + password; WhatsApp code only to sign up / reset) + session ──
+  /** `remember` = stay logged in on this device for 30 days (else until the browser closes). */
+  login(phone: string, password: string, remember?: boolean): Promise<LoginResult>;
+  /** Whether this phone already has an account (sign-up form validation). */
+  phoneRegistered(phone: string): Promise<boolean>;
+  /** Send a 6-digit WhatsApp code to sign up (number must be new) or reset (must exist). */
+  requestCode(phone: string, purpose: CodePurpose): Promise<LoginResult>;
+  /** Sign-up form + code → account created and logged in. */
+  register(input: NewUser, remember?: boolean): Promise<LoginResult>;
+  /** Forgot password step 2: check the code (unlocks step 3 for 15 minutes). */
+  verifyResetCode(phone: string, code: string): Promise<LoginResult>;
+  /** Forgot password step 3: the new password for the verified number → logged in. */
+  resetPassword(password: string, remember?: boolean): Promise<LoginResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
 

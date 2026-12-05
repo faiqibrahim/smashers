@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { BookingView, CellState, GridBar, GridCell, TableHead } from "@/lib/grid";
 
 /** Closed tables (Maintenance tab): hatched, so they read differently from bookings. */
@@ -6,6 +9,8 @@ const CLOSED_BG = "repeating-linear-gradient(45deg,#3a3a42 0 5px,#25252b 5px 10p
 const BOOKED = "#7c5cff";
 /** The viewer's own bookings. */
 const MINE = "#1fbf75";
+/** Unpaid holds / payments pending approval (may free up). */
+const HOLD = "#f5a524";
 
 /** Row height (px) of one 30-minute slot — bars are positioned by the minute. */
 const ROW_PX = 28;
@@ -15,6 +20,7 @@ const LEGEND: { label: string; swatch: string }[] = [
   { label: "Free", swatch: "rgba(255,255,255,.12)" },
   { label: "Your pick", swatch: "#ff5e1a" },
   { label: "Booked", swatch: BOOKED },
+  { label: "On hold", swatch: HOLD },
   { label: "Your booking", swatch: MINE },
   { label: "Event", swatch: "#2f86d8" },
   { label: "Closed", swatch: CLOSED_BG },
@@ -46,6 +52,8 @@ export function BookingGrid({
   onPickCell,
   onToggleTable,
   staffView = false,
+  focusSlot,
+  scrollKey,
 }: {
   view: BookingView;
   tablesN: number;
@@ -53,8 +61,23 @@ export function BookingGrid({
   onToggleTable: (table: number) => void;
   /** Staff unlocked: every booking shows the customer's name. */
   staffView?: boolean;
+  /** Row to bring into view (the current time today, else the chosen start). */
+  focusSlot: number;
+  /** Scroll to `focusSlot` whenever this changes (the day, or "now" once known). */
+  scrollKey: string;
 }) {
   const gridCols = `58px repeat(${tablesN},minmax(50px,1fr))`;
+  // Open the grid at the current time (today) or at the chosen start, so the
+  // free slots ahead are in view; earlier slots stay reachable by scrolling up.
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || view.closed || scrolledFor.current === scrollKey) return;
+    scrolledFor.current = scrollKey;
+    // One row of context above, so the current slot isn't hidden under the header.
+    el.scrollTo({ top: Math.max(0, (focusSlot - 1) * ROW_PX), behavior: "auto" });
+  }, [scrollKey, focusSlot, view.closed]);
   // Few tables fit any screen; many tables scroll sideways.
   const minWidth = tablesN > 4 ? 560 : undefined;
 
@@ -74,7 +97,11 @@ export function BookingGrid({
         </div>
       </div>
 
-      <div className="max-h-[432px] overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11]">
+      <div
+        ref={scroller}
+        data-testid="booking-grid-scroll"
+        className="max-h-[432px] overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11]"
+      >
         <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
           <div
@@ -179,8 +206,31 @@ function barStyle(bar: GridBar): { background: string; edge: string; text: strin
     case "closed":
       return { background: CLOSED_BG, edge: "#8a8a93", text: "#d6d6dc" };
     default:
-      return { background: BOOKED + "e0", edge: "#c4b5ff", text: "#ffffff" };
+      return bar.pending
+        ? { background: `repeating-linear-gradient(135deg,${HOLD}d9 0 6px,${HOLD}b0 6px 12px)`, edge: "#ffe2a8", text: "#1a1203" }
+        : { background: BOOKED + "e0", edge: "#c4b5ff", text: "#ffffff" };
   }
+}
+
+/** Re-render every second while a hold countdown is visible. */
+function subscribeSecond(cb: () => void) {
+  const id = setInterval(cb, 1000);
+  return () => clearInterval(id);
+}
+const nowSec = () => Math.floor(Date.now() / 1000);
+const serverSec = () => 0;
+
+/** "08:42" until an unpaid hold lapses. */
+function HoldCountdown({ expiresAt }: { expiresAt: string }) {
+  const now = useSyncExternalStore(subscribeSecond, nowSec, serverSec);
+  if (!now) return null;
+  const left = Math.max(0, Math.floor(Date.parse(expiresAt) / 1000) - now);
+  const label = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+  return (
+    <span data-testid="hold-timer" className="font-mono font-bold tabular-nums">
+      {label}
+    </span>
+  );
 }
 
 /** One booking / event / closure, spanning its exact minutes on the table's column. */
@@ -188,6 +238,8 @@ function Bar({ bar }: { bar: GridBar }) {
   const { background, edge, text } = barStyle(bar);
   const height = bar.lengthMin * PX_PER_MIN;
   const twoLines = height >= 40;
+  // Holds show their countdown instead of the time range (the range is in the tooltip).
+  const detail = bar.holdExpiresAt ? <>frees in <HoldCountdown expiresAt={bar.holdExpiresAt} /></> : bar.detail;
   return (
     <div
       title={bar.title}
@@ -204,13 +256,13 @@ function Bar({ bar }: { bar: GridBar }) {
       {twoLines ? (
         <div className="flex h-full flex-col justify-start pt-1 leading-tight">
           <span className="truncate text-[11.5px] font-bold">{bar.label}</span>
-          <span className="truncate font-mono text-[9.5px] opacity-90">{bar.detail}</span>
+          <span className="truncate font-mono text-[9.5px] opacity-90">{detail}</span>
         </div>
       ) : (
         <div className="flex h-full items-center truncate text-[10.5px] leading-none">
           <span className="truncate">
             <b>{bar.label}</b>
-            <span className="font-mono text-[9.5px] opacity-90"> · {bar.detail}</span>
+            <span className="font-mono text-[9.5px] opacity-90"> · {detail}</span>
           </span>
         </div>
       )}

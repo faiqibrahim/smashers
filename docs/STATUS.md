@@ -35,6 +35,36 @@ Spec: `docs/14-whatsapp-booking.md`; decision log: `docs/10-port-plan.md`.
 5. **Never commit** personal phone numbers, tokens or the app secret. Staff numbers live only in the Netlify env.
 6. Keep `npm test`, typecheck, lint and build green, and do the visual check from CLAUDE.md for UI changes.
 
+## Client change list (2026-12-06, on `feature/whatsapp-v2`)
+Done in code (tests, typecheck, lint, build green; demo-mode Playwright run at
+1440 / 393 / 360 px, no console errors):
+1. Login = phone + password again; WhatsApp code only at sign-up and forgot password.
+2–3. Sign-up keeps the production form (first/last name, phone, email, password)
+   + **Confirm password**; a registered number is refused (warned on blur and by the server).
+4–5. Forgot password = phone → WhatsApp code → verify → new password + confirm.
+6. "Something went wrong" on a later payment upload: the server logic works
+   (unit test: confirmed 11 PM booking, then a 12:30 AM one, paid fine); the
+   likely cause is Netlify's request limits (size / time), so screenshots are now
+   shrunk in the browser and the staff WhatsApp review is sent after the reply.
+   Re-test on staging with a real phone screenshot.
+7. Promo code field has "← Back".
+8. Grid: other people's unpaid holds = amber "On hold" + live countdown; frees
+   itself at zero; awaiting = "Pending".
+9. Cancellation: confirmed bookings ≥ 1 h 30 min before (`cancelCutoff` default
+   90), popups for "not allowed" / confirm / done, WhatsApp `booking_cancelled`
+   (refund within 3 days); confirmation text carries the policy.
+10. Student-discount note on the booking window (informational; ID checked at the club).
+11. League / Group Training: screenshot → pending (no hold, no auto-confirm) →
+   staff Confirm/Deny → WhatsApp; cancel ≥ 24 h before.
+12. Grid opens at the current time (today), earlier slots by scrolling up.
+13. Promo codes were already managed in the Deals tab; now with specific errors
+   (unknown / inactive / expired / not valid for this booking).
+
+**Before go-live, additionally:** create templates 5–9 and edit
+`booking_confirmed` (`docs/whatsapp-templates.md`); the production sheet's
+Settings `cancelCutoff` must be **90** (the migrate script doesn't change an
+existing value); `migrate-sheet.mts` adds the new Registrations columns.
+
 ## Go-live checklist (production)
 1. The owner says go. Merge or rebase the teammate's work first, and get CI green.
 2. **Netlify production env**, which the owner or an agent copies from staging/Meta (never paste values into chat or the repo):

@@ -9,9 +9,11 @@ export {
 } from "./useRegistrations";
 export {
   useSession,
+  useLogin,
   useRequestCode,
-  useVerifyCode,
-  useCompleteSignup,
+  useRegister,
+  useVerifyResetCode,
+  useResetPassword,
   useLogout,
 } from "./useSession";
 export { useStaffAuth, useStaffLogin, useStaffLogout } from "./useStaffAuth";

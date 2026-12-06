@@ -2,8 +2,8 @@
 
 WhatsApp only lets a business **start** a conversation (sign-up / password-reset
 codes, booking confirmations, staff payment reviews) with **pre-approved
-templates**. Create these exactly as below (templates 1–4 are approved; 5–9 were
-added 2026-12-06 and must be created + approved before go-live): the code sends them **by name**, with the
+templates**. Create these exactly as below. `login_code` is approved and
+unchanged; templates 2–9 must be created + approved (2026-12-06): the code sends them **by name**, with the
 variables in this order (`src/server/whatsapp.ts`). Language: **English**
 (`en`). If you choose another language, set `WHATSAPP_TEMPLATE_LANG` to its
 code.
@@ -43,10 +43,10 @@ checked without your login. If it lands somewhere else, use the path above.
    or **Approved**, usually within minutes (at most 24 h). If one is
    **Rejected**, the reason appears next to it; tell the developer.
 
-**Check:** once all four are approved, the agent can confirm through the API.
+**Check:** once they are approved, the agent can confirm through the API.
 They appear under the Smashers Table Tennis Club account with status `APPROVED`.
 
-**Alternative:** the agent can create all four for you through the API, using
+**Alternative:** the agent can create them all for you through the API, using
 the token already set up, so they match the code exactly. Just ask.
 
 ---
@@ -63,9 +63,25 @@ security, do not share this code."* plus a **Copy code** button.
 
 ---
 
-## 2. `payment_review` (category: **Utility**), sent to each staff approver's personal WhatsApp
-Form: Category **Utility** → Name `payment_review` → Language **English** → Next.
-- **Header:** **Media → Image** (upload any sample image, such as a screenshot; it's only an example for review)
+## Changes of 2026-12-06
+
+**No message shows a reference number** any more, and the booking confirmation
+carries the cancellation note. So:
+- **Edit** the approved templates 2–4 (`payment_review`, `booking_confirmed`,
+  `booking_denied`) to the texts below — WhatsApp Manager → Message templates
+  → the template → **Edit**, replace the body, Submit. Their variables change
+  (the Ref one is gone), so Meta reviews them again (usually minutes). The live
+  site doesn't send these yet, so editing them is safe.
+- **Create** templates 5–9 (new).
+
+Until a template is approved, its messages don't arrive (that's why the
+cancellation notice and the League / Group Training review to staff weren't
+received). Variables (`{{1}}`, `{{2}}` …) must stay in the order shown.
+
+---
+
+## 2. `payment_review` (edit) (category: **Utility**), sent to each staff approver's personal WhatsApp
+- **Header:** **Media → Image** (upload any sample screenshot; it's only an example for review)
 - **Body:**
   ```
   New booking payment to check
@@ -75,67 +91,60 @@ Form: Category **Utility** → Name `payment_review` → Language **English** �
   Table: {{3}}
   When: {{4}}
   Amount: {{5}}
-  Ref: {{6}}
 
   Please check the transfer in the screenshot. If nobody responds within 15 minutes, the booking is confirmed automatically.
   ```
-  Sample values: `Ali Khan`, `03001234567`, `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `Rs 1,000`, `b1796…`
+  Samples: `Ali Khan`, `03001234567`, `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `Rs 1,000`
 - **Buttons:** **Add button → Custom (Quick reply)** twice, in this order: **Confirm**, then **Deny**.
-  The order matters: the code treats button 1 as Confirm and button 2 as Deny.
+  The order matters: button 1 = Confirm, button 2 = Deny.
 
 ---
 
-## 3. `booking_confirmed` (category: **Utility**), sent to the customer
-Form: Category **Utility** → Name `booking_confirmed` → Language **English** → Next. No header and no buttons.
-- **Body** (2026-12-06: **edit the approved template** to add the cancellation
-  note — a text-only change; keep the three variables in this order, so no code
-  change is needed; Meta re-reviews it):
+## 3. `booking_confirmed` (edit) (category: **Utility**), sent to the customer
+No header, no buttons.
+- **Body:**
   ```
   Your Smashers booking is confirmed! ✅
 
   Table: {{1}}
   When: {{2}}
-  Ref: {{3}}
 
   Note: Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.
 
   See you at the club!
   ```
-  Samples: `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`, `b1796…`
+  Samples: `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`
 
 ---
 
-## 4. `booking_denied` (category: **Utility**), sent to the customer
-Form: Category **Utility** → Name `booking_denied` → Language **English** → Next. No header and no buttons.
+## 4. `booking_denied` (edit) (category: **Utility**), sent to the customer
 - **Body:**
   ```
-  We couldn't verify the payment for your Smashers booking (ref {{1}}, {{2}}), so the slot has been released.
+  We couldn't verify the payment for your Smashers booking ({{1}}, {{2}}), so the slot has been released.
 
   Our team will contact you about the refund. Reply here if you have any questions.
   ```
-  Samples: `b1796…`, `Fri 4 Dec, 6:00 PM – 7:00 PM`
+  Samples: `Apollo Onyx 2`, `Fri 4 Dec, 6:00 PM – 7:00 PM`
 
 ---
 
-## 5. `booking_cancelled` (category: **Utility**), sent to the customer (new 2026-12-06)
-Sent when a customer cancels a **confirmed** booking online (≥ 1 h 30 min before the start).
-No header and no buttons.
+## 5. `booking_cancelled` (category: **Utility**), sent to the customer
+Sent when a customer cancels a confirmed booking online (≥ 1 h 30 min before the start).
 - **Body:**
   ```
   Your Smashers booking has been cancelled.
 
   Table: {{1}}
   When: {{2}}
-  Ref: {{3}}
 
   Your refund will be processed within up to 3 days.
   ```
-  Samples: `DC203`, `Mon 7 Dec, 11:00 PM – 12:00 AM`, `b1796…`
+  Samples: `DC203`, `Mon 7 Dec, 11:00 PM – 12:00 AM`
 
 ---
 
-## 6. `registration_review` (category: **Utility**), sent to each staff approver (new 2026-12-06)
-Same shape as `payment_review`, for League / Group Training registrations.
+## 6. `registration_review` (category: **Utility**), sent to each staff approver
+League / Group Training payment to approve (it stays pending until someone taps).
 - **Header:** **Media → Image**
 - **Body:**
   ```
@@ -146,55 +155,52 @@ Same shape as `payment_review`, for League / Group Training registrations.
   Event: {{3}}
   When: {{4}}
   Amount: {{5}}
-  Ref: {{6}}
 
   Please check the transfer in the screenshot. The registration stays pending until you confirm or deny it.
   ```
-  Samples: `Ali Khan`, `03001234567`, `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`, `Rs 2,500`, `r1796…`
+  Samples: `Ali Khan`, `03001234567`, `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`, `Rs 2,500`
 - **Buttons:** Quick reply **Confirm**, then **Deny** (this order).
 
 ---
 
-## 7. `registration_confirmed` (category: **Utility**), sent to the customer (new 2026-12-06)
+## 7. `registration_confirmed` (category: **Utility**), sent to the customer
 - **Body:**
   ```
   Your Smashers registration is confirmed! ✅
 
   Event: {{1}}
   When: {{2}}
-  Ref: {{3}}
 
   Note: Registrations cannot be cancelled within 24 hours of the event.
 
   See you at the club!
   ```
-  Samples: `Ranking League`, `Sat 12 Dec · 2:00 PM – 6:00 PM`, `r1796…`
+  Samples: `Ranking League`, `Sat 12 Dec · 2:00 PM – 6:00 PM`
 
 ---
 
-## 8. `registration_denied` (category: **Utility**), sent to the customer (new 2026-12-06)
+## 8. `registration_denied` (category: **Utility**), sent to the customer
 - **Body:**
   ```
-  We couldn't verify the payment for your {{1}} registration (ref {{2}}).
+  We couldn't verify the payment for your {{1}} registration ({{2}}).
 
   Our team will contact you about the refund. Reply here if you have any questions.
   ```
-  Samples: `Group Training`, `r1796…`
+  Samples: `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`
 
 ---
 
-## 9. `registration_cancelled` (category: **Utility**), sent to the customer (new 2026-12-06)
+## 9. `registration_cancelled` (category: **Utility**), sent to the customer
 - **Body:**
   ```
   Your Smashers registration has been cancelled.
 
   Event: {{1}}
   When: {{2}}
-  Ref: {{3}}
 
   Any payment will be refunded within up to 3 days.
   ```
-  Samples: `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`, `r1796…`
+  Samples: `Group Training`, `Sat 12 Dec · 5:00 PM – 7:00 PM`
 
 ---
 

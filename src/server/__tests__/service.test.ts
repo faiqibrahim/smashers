@@ -679,3 +679,22 @@ describe("profile: own details + change password", () => {
     expect(await t.svc.login("03001234567", "newpass1")).toMatchObject({ ok: true });
   });
 });
+
+describe("WhatsApp messages: no reference numbers", () => {
+  it("customer and staff texts never show the booking / registration id", async () => {
+    const t = setup();
+    await signUp(t, "03119876543", "Sara", "Ahmed");
+    const sara: Session = { role: "user", phone: "03119876543", firstName: "Sara", lastName: "Ahmed" };
+    const caller = { customer: sara, staff: false };
+    const b = await t.svc.createBooking(caller, booking());
+    await t.svc.submitPayment(caller, b.id, png);
+    await t.svc.decide(b.id, "confirm", "admin");
+    const texts = (await t.outbox()).filter((m) => m.kind !== "login_code").map((m) => m.text);
+    expect(texts.length).toBeGreaterThanOrEqual(2);
+    for (const x of texts) {
+      expect(x).not.toContain(b.id);
+      expect(x).not.toMatch(/\bref\b/i);
+    }
+    expect(texts.at(-1)).toContain("Note: Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.");
+  });
+});

@@ -119,11 +119,13 @@
     `storage.ts` checks existence with `list` first. Keep that.
   - Templates are sent **by name with positional variables**
     (`docs/whatsapp-templates.md`); changing a template's text in Meta is fine,
-    changing its variable order / buttons breaks the code. The first 4 are
-    APPROVED (2026-12-05) on WhatsApp account 676829571845822; the 5 added
-    2026-12-06 (`booking_cancelled`, `registration_review` / `_confirmed` /
-    `_denied` / `_cancelled`) must be created + approved before go-live, and
-    `booking_confirmed` needs its text edited to add the cancellation note.
+    changing its variable order / buttons breaks the code. Names live in
+    `TEMPLATES` (`whatsapp.ts`). Since 2026-12-06 no message shows a reference
+    number: `payment_review`, `booking_confirmed` (+ cancellation note) and
+    `booking_denied` must be **edited** in Meta (one variable fewer; main
+    doesn't send them, so that's safe), and `booking_cancelled`,
+    `registration_review` / `_confirmed` / `_denied` / `_cancelled` created +
+    approved on WhatsApp account 676829571845822 (`login_code` unchanged).
   - Only taps from `WHATSAPP_ADMIN_NUMBERS` count; staff numbers are personal
     data — keep them in Netlify env, **never in the repo**.
   - Local dev = simulated WhatsApp (`DEV_OUTBOX=1`, codes on screen,

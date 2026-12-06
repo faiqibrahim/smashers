@@ -9,7 +9,6 @@ import { money } from "@/lib/format";
 import { ModalShell, ModalError } from "./ModalShell";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
-import { codeRejected } from "@/lib/discounts";
 
 /**
  * Register for an event **by day**: the event's next days (e.g. Sat 6 Dec, Sun
@@ -41,7 +40,6 @@ export function RegisterModal({
   const createReg = useCreateRegistration();
   const [picked, setPicked] = useState<string[]>([]);
   const [err, setErr] = useState("");
-  const [promo, setPromo] = useState("");
   const [file, setFile] = useState<File | null>(null);
   /** Submitted and waiting for staff approval (shown until the modal closes). */
   const [sent, setSent] = useState<Registration | null>(null);
@@ -53,19 +51,17 @@ export function RegisterModal({
     if (open) {
       setPicked([]);
       setErr("");
-      setPromo("");
       setFile(null);
       setSent(null);
     }
   }
 
-  // The server's price for this customer (deals / promo code / membership).
+  // The server's price for this customer (automatic deals / membership; no promo codes for events).
   const quote = useQuote(
     open && session && event && picked.length && event.fee > 0
-      ? { kind: "event", eventId: event.id, dates: picked, promoCode: promo }
+      ? { kind: "event", eventId: event.id, dates: picked }
       : null,
   );
-  const codeOk = !promo || !codeRejected(quote.data?.codeStatus);
 
   const options = useMemo(
     () =>
@@ -93,7 +89,6 @@ export function RegisterModal({
         name: `${session.firstName} ${session.lastName}`,
         eventName: event.id,
         dates: picked,
-        promoCode: codeOk ? promo : "",
         ...(needsPayment && file ? { file } : {}),
       },
       {
@@ -195,8 +190,9 @@ export function RegisterModal({
           // A quote for other days would be stale: only show it for the current picks.
           quote={picked.length && quote.data?.base === total ? quote.data : undefined}
           fallbackTotal={total}
-          appliedCode={promo}
-          onApply={setPromo}
+          appliedCode=""
+          onApply={() => {}}
+          allowCode={false}
           loading={quote.isFetching}
           totalLabel={`Total · ${picked.length} ${picked.length === 1 ? "day" : "days"}`}
           totalTestId="reg-total"

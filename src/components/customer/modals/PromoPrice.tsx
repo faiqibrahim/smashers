@@ -19,6 +19,7 @@ export function PromoPrice({
   totalLabel = "Total",
   totalTestId = "modal-total",
   what = "booking",
+  allowCode = true,
 }: {
   quote: Quote | undefined;
   /** Shown until the quote arrives (the plain price). */
@@ -30,6 +31,8 @@ export function PromoPrice({
   totalTestId?: string;
   /** "booking" / "registration" — for the messages. */
   what?: string;
+  /** Offer the "Have a promo code?" field (bookings only since 2026-12-06). */
+  allowCode?: boolean;
 }) {
   const [code, setCode] = useState(appliedCode);
   const [open, setOpen] = useState(!!appliedCode);
@@ -57,6 +60,7 @@ export function PromoPrice({
         </span>
       </div>
 
+      {allowCode && (
       <div className="mt-1">
         {!open ? (
           <button
@@ -123,6 +127,7 @@ export function PromoPrice({
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

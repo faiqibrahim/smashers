@@ -131,8 +131,10 @@ the discount (`baseTotal`, `deal`) and the books get the net amount with the
 discount named in the narration. Two example deals ship switched off.
 
 **Promo codes are live from the sheet:** add or edit a row with a `code` and
-customers can use it straight away ("Have a promo code?" in the booking and
-registration windows) — no code change or redeploy. When a typed code doesn't
+customers can use it straight away ("Have a promo code?" in the **booking**
+window — League / Group Training registrations have no promo field since
+2026-12-06, and the server ignores codes for them; automatic deals, personal
+and member discounts still apply to events) — no code change or redeploy. When a typed code doesn't
 apply, the customer sees why: *not a valid promo code* (no such code), *no
 longer active* (`active=FALSE`), *has expired* (past its `to` date), or *isn't
 valid for this booking* (its day / time / session / event / customer / `from`

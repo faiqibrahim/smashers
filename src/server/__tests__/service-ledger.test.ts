@@ -225,6 +225,21 @@ describe("discounts on bookings and registrations", () => {
     expect((await svc.getConfig()).plans.map((p) => p.id)).toEqual(["gold"]);
   });
 
+  it("promo codes are for bookings only: League / Training ignore them (even a bad one)", async () => {
+    const all = [{ id: "e", name: "Event code", code: "EVENT20", percent: "20", appliesTo: "all" }];
+    const { svc } = setup({ deals: all, sync: false });
+    const q = await svc.quote(asSara, { kind: "event", eventId: "group-training", dates: ["2026-12-05"], promoCode: "EVENT20" });
+    expect(q).toMatchObject({ base: 2500, discount: 0, total: 2500, codeStatus: "none" });
+    const reg = await svc.createRegistration(
+      asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"], promoCode: "NOPE" }, png,
+    );
+    expect(reg).toMatchObject({ total: 2500 });
+    expect(reg.deal ?? "").toBe("");
+    // The same code still works on a booking.
+    const b = await svc.quote(asSara, { kind: "booking", tables: [1], dateISO: "2026-12-03", startMin: 1080, endMin: 1140, session: "singles", promoCode: "EVENT20" });
+    expect(b).toMatchObject({ discount: 200, codeStatus: "applied" });
+  });
+
   it("quotes need a login", async () => {
     const { svc } = setup();
     const e = await svc

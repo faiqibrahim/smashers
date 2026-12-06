@@ -78,7 +78,6 @@ export function bookingSummary(b: BookingMessage) {
     tables: b.tablesLabel || bookingTitle(b.tables),
     when: `${isoLabel(b.dateISO)}, ${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,
     amount: `Rs ${b.total.toLocaleString("en-US")}`,
-    ref: b.id,
   };
 }
 
@@ -94,6 +93,23 @@ export interface CloudConfig {
 }
 
 const GRAPH = "https://graph.facebook.com/v21.0";
+
+/**
+ * Template names in WhatsApp Manager (docs/whatsapp-templates.md). No message
+ * shows a reference number (2026-12-06); the Confirm/Deny buttons still carry
+ * the id in their hidden payload.
+ */
+export const TEMPLATES = {
+  loginCode: "login_code",
+  paymentReview: "payment_review",
+  bookingConfirmed: "booking_confirmed",
+  bookingDenied: "booking_denied",
+  bookingCancelled: "booking_cancelled",
+  registrationReview: "registration_review",
+  registrationConfirmed: "registration_confirmed",
+  registrationDenied: "registration_denied",
+  registrationCancelled: "registration_cancelled",
+} as const;
 
 export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
   const lang = { code: cfg.lang ?? "en" };
@@ -111,6 +127,12 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
   }
 
   const text = (...xs: string[]) => xs.map((t) => ({ type: "text", text: t }));
+  /** A body-only template with positional variables. */
+  const body = (name: string, ...vars: string[]) => ({
+    name,
+    language: lang,
+    components: [{ type: "body", parameters: text(...vars) }],
+  });
 
   /** Upload an image to WhatsApp media → its id (for an image header). */
   async function uploadMedia(shot: Screenshot): Promise<string> {
@@ -143,7 +165,7 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
     async sendLoginCode(to, code) {
       // Authentication templates: code in the body + the copy-code (URL) button.
       await send(to, {
-        name: "login_code",
+        name: TEMPLATES.loginCode,
         language: lang,
         components: [
           { type: "body", parameters: text(code) },
@@ -153,60 +175,31 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
     },
     async sendPaymentReview(b, shot) {
       const s = bookingSummary(b);
-      await review("payment_review", await uploadMedia(shot), [s.name, b.phone, s.tables, s.when, s.amount, s.ref], b.id);
+      await review(TEMPLATES.paymentReview, await uploadMedia(shot), [s.name, b.phone, s.tables, s.when, s.amount], b.id);
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);
-      await send(b.phone, {
-        name: "booking_confirmed",
-        language: lang,
-        components: [{ type: "body", parameters: text(s.tables, s.when, s.ref) }],
-      });
+      await send(b.phone, body(TEMPLATES.bookingConfirmed, s.tables, s.when));
     },
     async sendDenied(b) {
       const s = bookingSummary(b);
-      await send(b.phone, {
-        name: "booking_denied",
-        language: lang,
-        components: [{ type: "body", parameters: text(s.ref, s.when) }],
-      });
+      await send(b.phone, body(TEMPLATES.bookingDenied, s.tables, s.when));
     },
     async sendBookingCancelled(b) {
       const s = bookingSummary(b);
-      await send(b.phone, {
-        name: "booking_cancelled",
-        language: lang,
-        components: [{ type: "body", parameters: text(s.tables, s.when, s.ref) }],
-      });
+      await send(b.phone, body(TEMPLATES.bookingCancelled, s.tables, s.when));
     },
     async sendRegistrationReview(r, shot) {
-      await review(
-        "registration_review",
-        await uploadMedia(shot),
-        [r.name, r.phone, r.event, r.when, money(r.total), r.id],
-        r.id,
-      );
+      await review(TEMPLATES.registrationReview, await uploadMedia(shot), [r.name, r.phone, r.event, r.when, money(r.total)], r.id);
     },
     async sendRegistrationConfirmed(r) {
-      await send(r.phone, {
-        name: "registration_confirmed",
-        language: lang,
-        components: [{ type: "body", parameters: text(r.event, r.when, r.id) }],
-      });
+      await send(r.phone, body(TEMPLATES.registrationConfirmed, r.event, r.when));
     },
     async sendRegistrationDenied(r) {
-      await send(r.phone, {
-        name: "registration_denied",
-        language: lang,
-        components: [{ type: "body", parameters: text(r.event, r.id) }],
-      });
+      await send(r.phone, body(TEMPLATES.registrationDenied, r.event, r.when));
     },
     async sendRegistrationCancelled(r) {
-      await send(r.phone, {
-        name: "registration_cancelled",
-        language: lang,
-        components: [{ type: "body", parameters: text(r.event, r.when, r.id) }],
-      });
+      await send(r.phone, body(TEMPLATES.registrationCancelled, r.event, r.when));
     },
   };
 }
@@ -251,7 +244,7 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
         await push({
           to,
           kind: "payment_review",
-          text: `[screenshot] New booking: ${s.name} (${b.phone})\n${s.tables} · ${s.when}\n${s.amount} · ref ${s.ref}`,
+          text: `[screenshot] New booking payment to check\nCustomer: ${s.name}\nWhatsApp: ${b.phone}\nTable: ${s.tables}\nWhen: ${s.when}\nAmount: ${s.amount}`,
           buttons: [buttonPayload("confirm", b.id), buttonPayload("deny", b.id)],
         });
       }
@@ -261,19 +254,19 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
       await push({
         to: b.phone,
         kind: "booking_confirmed",
-        text: `Your Smashers booking is confirmed! ✅\nTable: ${s.tables}\nWhen: ${s.when}\nRef: ${s.ref}\nNote: ${BOOKING_CANCEL_NOTE}\nSee you at the club!`,
+        text: `Your Smashers booking is confirmed! ✅\nTable: ${s.tables}\nWhen: ${s.when}\n\nNote: ${BOOKING_CANCEL_NOTE}\n\nSee you at the club!`,
       });
     },
     async sendDenied(b) {
       const s = bookingSummary(b);
-      await push({ to: b.phone, kind: "booking_denied", text: `Payment not verified for ${s.ref} (${s.when}). We'll contact you about a refund.` });
+      await push({ to: b.phone, kind: "booking_denied", text: `We couldn't verify the payment for your Smashers booking (${s.tables}, ${s.when}), so the slot has been released. Our team will contact you about the refund.` });
     },
     async sendBookingCancelled(b) {
       const s = bookingSummary(b);
       await push({
         to: b.phone,
         kind: "booking_cancelled",
-        text: `Your Smashers booking has been cancelled.\nTable: ${s.tables}\nWhen: ${s.when}\nRef: ${s.ref}\nYour refund will be processed within up to 3 days.`,
+        text: `Your Smashers booking has been cancelled.\nTable: ${s.tables}\nWhen: ${s.when}\n\nYour refund will be processed within up to 3 days.`,
       });
     },
     async sendRegistrationReview(r) {
@@ -281,7 +274,7 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
         await push({
           to,
           kind: "registration_review",
-          text: `[screenshot] New registration: ${r.name} (${r.phone})\n${r.event} · ${r.when}\n${money(r.total)} · ref ${r.id}`,
+          text: `[screenshot] New event registration to check\nCustomer: ${r.name}\nWhatsApp: ${r.phone}\nEvent: ${r.event}\nWhen: ${r.when}\nAmount: ${money(r.total)}`,
           buttons: [buttonPayload("confirm", r.id), buttonPayload("deny", r.id)],
         });
       }
@@ -290,21 +283,21 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
       await push({
         to: r.phone,
         kind: "registration_confirmed",
-        text: `Your Smashers registration is confirmed! ✅\nEvent: ${r.event}\nWhen: ${r.when}\nRef: ${r.id}\nNote: ${REGISTRATION_CANCEL_NOTE}\nSee you at the club!`,
+        text: `Your Smashers registration is confirmed! ✅\nEvent: ${r.event}\nWhen: ${r.when}\n\nNote: ${REGISTRATION_CANCEL_NOTE}\n\nSee you at the club!`,
       });
     },
     async sendRegistrationDenied(r) {
       await push({
         to: r.phone,
         kind: "registration_denied",
-        text: `We couldn't verify the payment for your ${r.event} registration (ref ${r.id}). We'll contact you about a refund.`,
+        text: `We couldn't verify the payment for your ${r.event} registration (${r.when}). Our team will contact you about the refund.`,
       });
     },
     async sendRegistrationCancelled(r) {
       await push({
         to: r.phone,
         kind: "registration_cancelled",
-        text: `Your ${r.event} registration (${r.when}) is cancelled. Ref: ${r.id}. Any payment will be refunded within up to 3 days.`,
+        text: `Your Smashers registration has been cancelled.\nEvent: ${r.event}\nWhen: ${r.when}\n\nAny payment will be refunded within up to 3 days.`,
       });
     },
   };

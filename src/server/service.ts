@@ -860,8 +860,8 @@ export function createService({
         const dates = (Array.isArray(input.dates) ? input.dates : []).filter((d) => offered.includes(d)).sort();
         base = registrationTotal(event, dates.length);
         discount = dates.length && base > 0
-          ? await discountFor(cfg, phone, { kind: "event", base, dateISO: dates[0], eventId: event.id, code })
-          : { amount: 0, label: "", codeStatus: code ? "invalid" : "none" };
+          ? await discountFor(cfg, phone, { kind: "event", base, dateISO: dates[0], eventId: event.id, code: "" }) // no promo codes for events
+          : { amount: 0, label: "", codeStatus: "none" };
       } else if (input?.kind === "booking") {
         const session = sessionFor(cfg, str(input.session, 40));
         const tables = Array.isArray(input.tables) ? [...new Set(input.tables)].filter((t) => isInt(t)) : [];
@@ -1013,11 +1013,11 @@ export function createService({
       const base = registrationTotal(event, dates.length); // never the client's number
       let discount: Discount = { amount: 0, label: "", codeStatus: "none" };
       if (!caller.staff && base > 0) {
+        // Promo codes are for table bookings only (client, 2026-12-06); automatic
+        // deals, personal and member discounts still apply to events.
         discount = await discountFor(cfg, phone, {
-          kind: "event", base, dateISO: dates[0], eventId: event.id, code: str(input.promoCode, 40),
+          kind: "event", base, dateISO: dates[0], eventId: event.id, code: "",
         });
-        const err = codeError(discount, str(input.promoCode, 40), "registration");
-        if (err) throw err;
       }
       const total = base - discount.amount;
       // A customer paying online sends the screenshot with the registration.

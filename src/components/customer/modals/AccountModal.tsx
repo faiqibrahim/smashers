@@ -15,6 +15,7 @@ import { buildAccountView, cutoffLabel, type AccountBookingRow, type AccountRegR
 import { arenaClock } from "@/lib/date";
 import { money } from "@/lib/format";
 import { ModalShell } from "./ModalShell";
+import { ProfilePanel } from "./ProfilePanel";
 
 /**
  * The logged-in user's account: booking history in two tabs — **Upcoming**
@@ -32,6 +33,7 @@ export function AccountModal({
   tableList,
   sessions,
   cancelCutoff = 90,
+  onForgotPassword,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,6 +43,8 @@ export function AccountModal({
   sessions: SessionType[];
   /** Online cancellation closes this many minutes before the start. */
   cancelCutoff?: number;
+  /** Profile → "Forgot your current password?": open the reset flow. */
+  onForgotPassword?: () => void;
 }) {
   const { toast } = useToast();
   // Poll faster while any of ours is held / awaiting approval, so statuses stay live.
@@ -57,7 +61,7 @@ export function AccountModal({
     | null
   >(null);
   const logout = useLogout();
-  const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
+  const [tab, setTab] = useState<"upcoming" | "history" | "profile">("upcoming");
 
   // Re-read the clock each time the modal opens (render-time, no effect).
   const [clock, setClock] = useState(() => arenaClock());
@@ -172,6 +176,7 @@ export function AccountModal({
           [
             ["upcoming", "Upcoming", view.upcoming.length],
             ["history", "History", view.past.length],
+            ["profile", "Profile", null],
           ] as const
         ).map(([id, label, n]) => (
           <button
@@ -181,15 +186,22 @@ export function AccountModal({
             aria-selected={tab === id}
             data-testid={`account-tab-${id}`}
             onClick={() => setTab(id)}
-            className={`flex-1 rounded-lg p-2.5 text-[13px] font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-2.5 text-[12.5px] font-semibold transition-colors min-[420px]:p-2.5 min-[420px]:text-[13px] ${
               tab === id ? "bg-[var(--orange)] text-[#0a0a0c]" : "text-[#c8c8cf] hover:text-white"
             }`}
           >
-            {label} <span className="font-mono text-[11px] opacity-75">({n})</span>
+            {label}
+            {n !== null && <span className="font-mono text-[11px] opacity-75"> ({n})</span>}
           </button>
         ))}
       </div>
 
+      {tab === "profile" ? (
+        <div className="-mr-2 max-h-[min(640px,66vh)] overflow-y-auto overscroll-contain pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
+          <ProfilePanel onForgot={onForgotPassword} />
+        </div>
+      ) : (
+      <>
       {tab === "history" && view.stats.sessions > 0 && (
         <div data-testid="account-stats" className="mb-3 grid grid-cols-3 gap-2 text-center">
           <Stat value={String(view.stats.sessions)} label={view.stats.sessions === 1 ? "session played" : "sessions played"} />
@@ -268,6 +280,8 @@ export function AccountModal({
         </div>
       ) : (
         <EmptyNote>No event registrations yet.</EmptyNote>
+      )}
+      </>
       )}
 
       {dialog && (

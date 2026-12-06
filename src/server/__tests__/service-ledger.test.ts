@@ -144,6 +144,27 @@ describe("accounting sync", () => {
     expect(store.dump(TABS.customers).find((c) => c.phone === "03004445555")?.account).toBe("Bilal Raza (5555)");
   });
 
+  it("opening the books account never overwrites details the customer changed meanwhile", async () => {
+    const { store, ledger } = setup();
+    const kv = createMemoryKV();
+    const wa = createOutboxWhatsApp(kv, ["03111111111"]);
+    const svc2 = createService({ store, ledger, now: () => NOW, kv, whatsapp: wa });
+    const me: Caller = { customer: { role: "user", phone: "03004445555", firstName: "Bilal", lastName: "Raza" }, staff: false };
+    // While the (slow) ledger lookup runs, the customer edits their profile.
+    const names = ledger.accountNames.bind(ledger);
+    ledger.accountNames = async () => {
+      ledger.accountNames = names;
+      await svc2.updateProfile(me, { firstName: "Bilal", lastName: "Raza", email: "new@example.com" });
+      return names();
+    };
+    await svc2.requestCode("03004445555", "signup", "ip");
+    const code = /(\d{6})/.exec((await readOutbox(kv)).at(-1)!.text)![1];
+    await svc2.register({ firstName: "Bilal", lastName: "Raza", phone: "03004445555", email: "b@example.com", password: "secret1", code });
+    const row = store.dump(TABS.customers).find((c) => c.phone === "03004445555");
+    expect(row).toMatchObject({ email: "new@example.com", updatedWhat: "email" });
+    expect(row?.account).toMatch(/^Bilal Raza/);
+  });
+
   it("a failed post never fails the booking; the staff catch-up posts it later", async () => {
     const { svc, ledger, store, advance } = setup();
     const post = ledger.post;

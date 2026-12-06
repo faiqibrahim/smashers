@@ -203,6 +203,10 @@ export interface CustomerRecord {
   plan: string;
   /** Last day of the membership (`YYYY-MM-DD`); "" = open-ended. */
   planUntil: string;
+  /** Last time the customer changed their details / password, arena time ("6 Dec 2026, 4:35 PM"); for the owner. */
+  updatedAt: string;
+  /** What that change was: "name, email", "password", "password reset", "signed up". */
+  updatedWhat: string;
 }
 
 /** Name used for exact-spelling matching: trimmed, inner whitespace collapsed. */
@@ -304,6 +308,8 @@ export function customerFromRow(r: Row): CustomerRecord | null {
     discount: Math.min(100, Math.max(0, parsePercent(r.discount ?? ""))),
     plan: (r.plan ?? "").trim().toLowerCase(),
     planUntil: parseDate(r.planUntil ?? "") ?? "",
+    updatedAt: (r.updatedAt ?? "").trim(),
+    updatedWhat: (r.updatedWhat ?? "").trim(),
   };
 }
 
@@ -325,6 +331,8 @@ export function customerToRow(c: CustomerRecord): Row {
     discount: c.discount ? String(c.discount) : "",
     plan: c.plan,
     planUntil: c.planUntil ? formatDate(c.planUntil) : "",
+    updatedAt: c.updatedAt,
+    updatedWhat: c.updatedWhat,
   };
 }
 

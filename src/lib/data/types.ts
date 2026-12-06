@@ -68,6 +68,34 @@ export interface NewUser {
   code: string;
 }
 
+/** The logged-in customer's own details (Profile tab). The phone is the login and can't be changed here. */
+export interface Profile {
+  phone: string;
+  firstName: string;
+  lastName: string;
+  /** "" on older accounts. */
+  email: string;
+  /** ISO date the account was created ("" when unknown). */
+  memberSince: string;
+}
+
+/** Editable profile fields. */
+export interface ProfileUpdate {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+/** Result of a profile change. Field errors (blank name, bad email, short password) throw with a message. */
+export interface ProfileResult {
+  ok: boolean;
+  profile?: Profile;
+  /** The refreshed session (new name) after a profile update. */
+  session?: Session;
+  /** Change password: the current password is wrong. */
+  error?: "bad-password";
+}
+
 /** What a WhatsApp code is for: proving a new number, or resetting a password. */
 export type CodePurpose = "signup" | "reset";
 
@@ -144,6 +172,14 @@ export interface SmashersRepository {
   resetPassword(password: string, remember?: boolean): Promise<LoginResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
+
+  // ── Profile (logged-in customer) ──
+  /** The caller's own details, or `null` when logged out. */
+  getProfile(): Promise<Profile | null>;
+  /** Change name / email (phone stays). Returns the refreshed profile + session. */
+  updateProfile(update: ProfileUpdate): Promise<ProfileResult>;
+  /** Change the password: current one first, then the new one (≥ 6 characters). */
+  changePassword(current: string, next: string): Promise<ProfileResult>;
 
   // ── Staff passcode gate ──
   verifyStaffPass(pass: string): Promise<boolean>;

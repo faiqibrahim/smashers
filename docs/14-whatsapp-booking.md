@@ -55,6 +55,11 @@ function → `/api/cron/sweep`), which also sends the WhatsApp notifications.
   code to the new-password step.)
 - Accounts created during the WhatsApp-code-only period have no password: login
   tells them to use Forgot password.
+- **Profile** (account window → Profile tab): customers edit their first/last
+  name and email; the phone is read-only (it's the login and WhatsApp number —
+  staff change it in the sheet). Change password needs the current password; a
+  "Forgot your current password?" link opens the reset flow. Past bookings keep
+  the name they were made with.
 - Codes (`login_code` template) are valid 10 minutes, single use, 5 attempts, and
   separate per purpose (a sign-up code can't reset a password). Sends are
   rate-limited per number (3 per 15 min) and per IP, because every message costs money.

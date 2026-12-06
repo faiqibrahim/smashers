@@ -613,3 +613,69 @@ describe("booking cancellation + WhatsApp", () => {
     expect((await t.svc.submitPayment(asAli, second.id, png)).status).toBe("awaiting");
   });
 });
+
+describe("profile: own details + change password", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  const me = (phone = "03001234567") => ({
+    customer: { role: "user" as const, phone, firstName: "Ali", lastName: "Khan" },
+    staff: false,
+  });
+
+  it("returns only the caller's own profile (null when logged out)", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan", "ali@example.com");
+    expect(await t.svc.getProfile({ customer: null, staff: false })).toBeNull();
+    const p = await t.svc.getProfile(me());
+    expect(p).toEqual({ phone: "03001234567", firstName: "Ali", lastName: "Khan", email: "ali@example.com", memberSince: "2026-12-02" });
+    expect(p).not.toHaveProperty("passwordHash");
+  });
+
+  it("updates name + email (not the phone) and returns the refreshed session", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan");
+    const res = await t.svc.updateProfile(me(), {
+      firstName: " Aly ", lastName: "Khan", email: "NEW@Example.com", phone: "03119999999",
+    } as never);
+    expect(res).toMatchObject({ ok: true, session: { phone: "03001234567", firstName: "Aly" }, profile: { email: "new@example.com" } });
+    const row = t.store.dump(TABS.customers)[0];
+    expect(row).toMatchObject({ phone: "03001234567", firstName: "Aly", email: "new@example.com" });
+    expect(row.passwordHash).toMatch(/^scrypt\$/); // password untouched
+    expect(await t.svc.login("03001234567", "secret1")).toMatchObject({ ok: true, session: { firstName: "Aly" } });
+  });
+
+  it("validates the details and needs a login", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan");
+    await expect(t.svc.updateProfile(me(), { firstName: "", lastName: "Khan", email: "a@b.co" })).rejects.toThrow(/first and last name/);
+    await expect(t.svc.updateProfile(me(), { firstName: "Ali", lastName: "Khan", email: "nope" })).rejects.toThrow(/valid email/);
+    await expect(
+      t.svc.updateProfile({ customer: null, staff: false }, { firstName: "A", lastName: "B", email: "a@b.co" }),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("stamps Customers updatedAt / updatedWhat (arena time) on each change", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan", "ali@example.com");
+    // NOW = 2 Dec 2026, 07:00 UTC = 12:00 PM in Karachi.
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedAt: "2 Dec 2026, 12:00 PM", updatedWhat: "signed up" });
+    t.advance(90);
+    await t.svc.updateProfile(me(), { firstName: "Ali", lastName: "Khan", email: "new@example.com" });
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedAt: "2 Dec 2026, 1:30 PM", updatedWhat: "email" });
+    await t.svc.updateProfile(me(), { firstName: "Aly", lastName: "Khan", email: "other@example.com" });
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedWhat: "name, email" });
+    t.advance(60);
+    // Saving unchanged details doesn't touch the stamp.
+    await t.svc.updateProfile(me(), { firstName: "Aly", lastName: "Khan", email: "other@example.com" });
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedAt: "2 Dec 2026, 1:30 PM" });
+    await t.svc.changePassword(me(), "secret1", "newpass1");
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedAt: "2 Dec 2026, 2:30 PM", updatedWhat: "password" });
+    await t.svc.resetPassword("03001234567", "another1");
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedWhat: "password reset" });
+  });
+
+  it("changes the password only with the right current one", async () => {
+    await signUp(t, "03001234567", "Ali", "Khan");
+    expect(await t.svc.changePassword(me(), "wrong", "newpass1")).toEqual({ ok: false, error: "bad-password" });
+    await expect(t.svc.changePassword(me(), "secret1", "123")).rejects.toThrow(/at least 6/);
+    expect(await t.svc.changePassword(me(), "secret1", "newpass1")).toMatchObject({ ok: true });
+    expect(await t.svc.login("03001234567", "secret1")).toMatchObject({ ok: false, error: "bad-login" });
+    expect(await t.svc.login("03001234567", "newpass1")).toMatchObject({ ok: true });
+  });
+});

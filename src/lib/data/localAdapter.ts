@@ -29,6 +29,9 @@ import {
   type NewBooking,
   type NewRegistration,
   type NewUser,
+  type Profile,
+  type ProfileResult,
+  type ProfileUpdate,
   type Quote,
   type QuoteRequest,
   type SmashersRepository,
@@ -311,6 +314,41 @@ export function createLocalAdapter(
       const session = toSession(all[i]);
       write(K.session, session);
       return { ok: true, phone: all[i].phone, session };
+    },
+
+    // ── Profile (demo) ──
+    async getProfile(): Promise<Profile | null> {
+      const s = read<Session | null>(K.session, null);
+      const u = s && readUsers().find((x) => x.phone === s.phone);
+      return u ? { phone: u.phone, firstName: u.firstName, lastName: u.lastName, email: u.email ?? "", memberSince: "" } : null;
+    },
+    async updateProfile(update: ProfileUpdate): Promise<ProfileResult> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      const firstName = update.firstName.trim();
+      const lastName = update.lastName.trim();
+      const email = update.email.trim().toLowerCase();
+      if (!firstName || !lastName) throw new Error("Please enter your first and last name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error("Please enter a valid email address.");
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === s.phone);
+      if (i < 0) throw new Error("Account not found.");
+      all[i] = { ...all[i], firstName, lastName, email };
+      write(K.users, all);
+      const session = toSession(all[i]);
+      write(K.session, session);
+      return { ok: true, session, profile: { phone: s.phone, firstName, lastName, email, memberSince: "" } };
+    },
+    async changePassword(current: string, next: string): Promise<ProfileResult> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      if (next.length < 6) throw new Error("Choose a password of at least 6 characters.");
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === s.phone);
+      if (i < 0 || !all[i].password || all[i].password !== current) return { ok: false, error: "bad-password" };
+      all[i] = { ...all[i], password: next };
+      write(K.users, all);
+      return { ok: true };
     },
 
     async getSession(): Promise<Session | null> {

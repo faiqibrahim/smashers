@@ -18,6 +18,8 @@ function subscribeSecond(cb: () => void) {
   return () => clearInterval(id);
 }
 const nowSec = () => Math.floor(Date.now() / 1000);
+// Server/hydration snapshot must be stable (a changing value makes React warn and re-render).
+const serverSec = () => 0;
 
 /**
  * Books the grid's pending slot through the WhatsApp payment flow
@@ -58,7 +60,7 @@ export function BookingModal({
   const { data: bookings } = useBookings({ pollMs: heldId ? 5000 : undefined });
   const booking: Booking | undefined = heldId ? bookings?.find((b) => b.id === heldId) : undefined;
   const status = booking?.status;
-  const now = useSyncExternalStore(subscribeSecond, nowSec, nowSec);
+  const now = useSyncExternalStore(subscribeSecond, nowSec, serverSec);
 
   // Start fresh on the closed→open edge, unless a booking is mid-flow.
   const [wasOpen, setWasOpen] = useState(open);

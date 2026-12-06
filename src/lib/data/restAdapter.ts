@@ -11,6 +11,9 @@ import type {
   NewBooking,
   NewRegistration,
   NewUser,
+  Profile,
+  ProfileResult,
+  ProfileUpdate,
   Quote,
   QuoteRequest,
   SmashersRepository,
@@ -113,6 +116,9 @@ export function createRestAdapter(): SmashersRepository {
     verifyResetCode: (phone, code) => loginCall("/auth/verify", { phone, code }),
     resetPassword: (password, remember = true) => loginCall("/auth/reset", { password, remember }),
     getSession: () => call<Session | null>("/auth/session"),
+    getProfile: () => call<Profile | null>("/users/me"),
+    updateProfile: (update: ProfileUpdate) => call<ProfileResult>("/users/me", send("PATCH", update)),
+    changePassword: (current, next) => call<ProfileResult>("/auth/password", send("POST", { current, next })),
     async setSession(session) {
       // Sessions are minted server-side (login / sign-up / reset); only logout is client-driven.
       if (session) throw new Error("setSession(session) is not supported by the API adapter");

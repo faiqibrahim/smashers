@@ -169,3 +169,27 @@ describe("localAdapter — registrations", () => {
     expect(await repo.listRegistrations()).toHaveLength(1);
   });
 });
+
+describe("localAdapter — profile (demo)", () => {
+  let repo: SmashersRepository;
+  beforeEach(() => ({ repo } = makeRepo()));
+
+  it("reads + edits the logged-in user's details and session", async () => {
+    expect(await repo.getProfile()).toBeNull();
+    await login(repo);
+    expect(await repo.getProfile()).toMatchObject({ phone: "03001234567" });
+    const res = await repo.updateProfile({ firstName: "Aly", lastName: "Khan", email: "aly@example.com" });
+    expect(res).toMatchObject({ ok: true, session: { firstName: "Aly" } });
+    expect(await repo.getSession()).toMatchObject({ firstName: "Aly" });
+    expect(await repo.getProfile()).toMatchObject({ firstName: "Aly", email: "aly@example.com" });
+    await expect(repo.updateProfile({ firstName: "", lastName: "K", email: "a@b.co" })).rejects.toThrow();
+  });
+
+  it("changes the password with the current one", async () => {
+    await login(repo);
+    expect(await repo.changePassword("wrong", "newpass")).toEqual({ ok: false, error: "bad-password" });
+    expect(await repo.changePassword("smash", "newpass")).toEqual({ ok: true });
+    expect(await repo.login("03001234567", "smash")).toMatchObject({ ok: false });
+    expect(await repo.login("03001234567", "newpass")).toMatchObject({ ok: true });
+  });
+});

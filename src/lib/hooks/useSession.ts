@@ -28,6 +28,7 @@ function useApplyLogin() {
   return (res: LoginResult) => {
     if (res.ok && res.session) {
       qc.setQueryData(queryKeys.session, res.session);
+      qc.removeQueries({ queryKey: queryKeys.profile });
       qc.invalidateQueries({ queryKey: queryKeys.users });
       refetchPersonal(qc);
     }
@@ -88,6 +89,7 @@ export function useLogout() {
     },
     onSuccess: () => {
       qc.setQueryData(queryKeys.session, null);
+      qc.removeQueries({ queryKey: queryKeys.profile });
       refetchPersonal(qc);
     },
   });

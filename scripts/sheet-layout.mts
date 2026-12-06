@@ -36,7 +36,8 @@ export const TABS: Record<string, Cell[][]> = {
      "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
-    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil"]],
+    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
+    "updatedAt", "updatedWhat"]],
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
     "baseTotal", "deal", "voucher", "reversal",
     // Payment approval (docs/14-whatsapp-booking.md)

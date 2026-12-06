@@ -7,7 +7,9 @@
 
 import type { Booking, Config, Decider, Registration, Session, User } from "@/types";
 import { createHash, randomInt } from "node:crypto";
-import type { CodePurpose, LoginResult, NewBooking, NewRegistration, NewUser, Quote, QuoteRequest } from "@/lib/data/types";
+import type {
+  CodePurpose, LoginResult, NewBooking, NewRegistration, NewUser, Profile, ProfileResult, ProfileUpdate, Quote, QuoteRequest,
+} from "@/lib/data/types";
 import { effectiveBooking, holdExpiry } from "@/lib/bookingStatus";
 import { activePlan, bestDiscount, codeMessage, codeRejected, type Deal, type Discount } from "@/lib/discounts";
 import {
@@ -119,6 +121,8 @@ export function newCustomer(over: Partial<CustomerRecord> & { phone: string }): 
     discount: 0,
     plan: "",
     planUntil: "",
+    updatedAt: "",
+    updatedWhat: "",
     ...over,
   };
 }
@@ -162,6 +166,25 @@ function newId(prefix: string, now: Date): string {
 
 function toSession(c: CustomerRecord): Session {
   return { role: "user", phone: c.phone, firstName: c.firstName, lastName: c.lastName };
+}
+
+const STAMP_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Karachi",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+/** Customers `updatedAt`: readable arena time for the owner, e.g. "6 Dec 2026, 4:35 PM". */
+export function changeStamp(d: Date): string {
+  return STAMP_FMT.format(d).replace(/\b(am|pm)\b/, (m) => m.toUpperCase());
+}
+
+function toProfile(c: CustomerRecord): Profile {
+  return { phone: c.phone, firstName: c.firstName, lastName: c.lastName, email: c.email, memberSince: c.createdAt };
 }
 
 /**
@@ -521,11 +544,12 @@ export function createService({
       owns,
     );
     if (isNew) await ledger!.addAccount(name, acc.customerCategory);
-    if (hit) {
-      await store.update(TABS.customers, hit.rowNumber, {
-        ...hit.raw,
-        ...customerToRow({ ...hit.value, account: name }),
-      });
+    // Re-read just before writing: the ledger calls above take seconds, and the
+    // customer may have changed their details / password meanwhile — only the
+    // `account` cell is ours to set.
+    const fresh = await findCustomer(phone);
+    if (fresh?.raw && !fresh.value.account) {
+      await store.update(TABS.customers, fresh.rowNumber, { ...fresh.raw, account: name });
     }
     return name;
   }
@@ -1159,6 +1183,8 @@ export function createService({
         passwordHash: await hashPassword(password),
         walkIn: false,
         createdAt: hit?.value.createdAt || arenaToday(now()),
+        updatedAt: changeStamp(now()),
+        updatedWhat: "signed up",
       });
       if (hit) await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       else await store.append(TABS.customers, customerToRow(record));
@@ -1176,9 +1202,70 @@ export function createService({
       checkPassword(pw);
       const hit = await findCustomer(verifiedPhone);
       if (!hit || !isAccount(hit.value)) return { ok: false, error: "not-found" };
-      const record: CustomerRecord = { ...hit.value, passwordHash: await hashPassword(pw) };
+      const record: CustomerRecord = {
+        ...hit.value,
+        passwordHash: await hashPassword(pw),
+        updatedAt: changeStamp(now()),
+        updatedWhat: "password reset",
+      };
       await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
       return { ok: true, phone: record.phone, session: toSession(record) };
+    },
+
+    // ── Profile (the logged-in customer's own record) ──
+    async getProfile(caller: Caller): Promise<Profile | null> {
+      if (!caller.customer) return null;
+      const hit = await findCustomer(caller.customer.phone);
+      return hit ? toProfile(hit.value) : null;
+    },
+
+    /**
+     * Change name / email. The phone is the login (and the WhatsApp number), so
+     * it can't change here. Past bookings keep the name they were made with.
+     */
+    async updateProfile(caller: Caller, update: ProfileUpdate): Promise<ProfileResult> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      const firstName = str(update?.firstName, 60);
+      const lastName = str(update?.lastName, 60);
+      const email = str(update?.email).toLowerCase();
+      if (!firstName || !lastName) throw bad("Please enter your first and last name.");
+      if (!email) throw bad("Please enter your email address.");
+      if (!isValidEmail(email)) throw bad("Please enter a valid email address.");
+      const hit = await findCustomer(caller.customer.phone);
+      if (!hit) throw new HttpError(404, "not-found", "Account not found.");
+      const changed = [
+        firstName !== hit.value.firstName || lastName !== hit.value.lastName ? "name" : "",
+        email !== hit.value.email ? "email" : "",
+      ].filter(Boolean);
+      const record: CustomerRecord = {
+        ...hit.value,
+        firstName,
+        lastName,
+        email,
+        ...(changed.length ? { updatedAt: changeStamp(now()), updatedWhat: changed.join(", ") } : {}),
+      };
+      if (changed.length) await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
+      return { ok: true, profile: toProfile(record), session: toSession(record) };
+    },
+
+    /** Change the password: the current one must match (accounts without one use Forgot password). */
+    async changePassword(caller: Caller, current: unknown, next: unknown): Promise<ProfileResult> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      const pw = typeof next === "string" ? next : "";
+      checkPassword(pw);
+      const hit = await findCustomer(caller.customer.phone);
+      if (!hit) throw new HttpError(404, "not-found", "Account not found.");
+      if (!hit.value.passwordHash || !(await verifyPassword(String(current ?? ""), hit.value.passwordHash))) {
+        return { ok: false, error: "bad-password" };
+      }
+      const record: CustomerRecord = {
+        ...hit.value,
+        passwordHash: await hashPassword(pw),
+        updatedAt: changeStamp(now()),
+        updatedWhat: "password",
+      };
+      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
+      return { ok: true, profile: toProfile(record) };
     },
 
     // ── Staff gate ──

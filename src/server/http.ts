@@ -149,6 +149,21 @@ export function setCustomerCookie(res: NextResponse, session: Session | null, re
   return res;
 }
 
+/**
+ * Re-issue the customer cookie with new session data (e.g. a changed name),
+ * keeping the current cookie's expiry and kind (30-day "keep me logged in" or
+ * browser-session).
+ */
+export function refreshCustomerCookie(req: NextRequest, res: NextResponse, session: Session): NextResponse {
+  const s = secret();
+  const old = verifyToken<Session & { exp: number }>(req.cookies.get(CUSTOMER_COOKIE)?.value, s);
+  const left = old ? old.exp - Math.floor(Date.now() / 1000) : CUSTOMER_SESSION_TTL;
+  if (left <= 0) return res;
+  const persistent = left > CUSTOMER_SESSION_TTL;
+  res.cookies.set(CUSTOMER_COOKIE, signToken(session, s, left), persistent ? { ...cookieBase, maxAge: left } : cookieBase);
+  return res;
+}
+
 export function setStaffCookie(res: NextResponse, unlocked: boolean): NextResponse {
   if (!unlocked) res.cookies.set(STAFF_COOKIE, "", { ...cookieBase, maxAge: 0 });
   else

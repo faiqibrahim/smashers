@@ -44,7 +44,7 @@ export function AuthModal({
   onClose,
 }: {
   open: boolean;
-  initialTab: "login" | "register";
+  initialTab: "login" | "register" | "forgot";
   onClose: () => void;
 }) {
   const { toast } = useToast();

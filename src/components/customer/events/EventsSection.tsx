@@ -61,7 +61,7 @@ export function EventsSection({
         <div className="mb-[50px] flex flex-wrap items-end justify-between gap-5">
           <div>
             <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-              04 / What&apos;s on
+              05 / What&apos;s on
             </div>
             <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
               Leagues &amp;

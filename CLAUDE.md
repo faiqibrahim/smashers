@@ -94,7 +94,12 @@
   (`imagesIn(cfg.images, "slideshow")`). Code: `lib/images.ts` (link parsing,
   resolve), `server/drive.ts` (read-only client, images only, ≤ 20 MB),
   `api/images/[id]` (serves only files the sheet lists; CDN-cached a day),
-  `EventCard.tsx` (`next/image` resizes). How-to: docs/13 "Photos".
+  `EventCard.tsx` (`next/image` resizes), `ClubSlideshow.tsx` ("01 / What's
+  new — Offers & updates" under the hero: offer banners from Images
+  `group` = slideshow scrolling non-stop like the marquee (`sm-marquee`),
+  optional `url` tap target via `safeUrl`, Settings `slideshowSeconds` = seconds
+  per banner; hidden without rows). Club photos ("Smash moments") = a later,
+  separate section. How-to: docs/13 "Photos".
 
 ## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
 - **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer

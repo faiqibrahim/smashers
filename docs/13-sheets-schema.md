@@ -62,7 +62,7 @@ malformed rows rather than fail.
 | **Tables** | table · name · size · account | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count — add a row to add a table, delete one to remove it. `account` = its revenue account in the books (`Table 1`, …; blank = `Table <n>`). |
 | **Plans** | id · name · price · period · desc · discount · eventDiscount · active | **Membership plans** (none active today). `discount` / `eventDiscount` = % off bookings / event days for members. `active` = TRUE shows the plan in a "Membership" section on the site; with no active plan the section is hidden. Members are set per customer (Customers `plan` / `planUntil`); joining is at the arena. |
 | **Deals** | id · name · code · percent · amount · appliesTo · sessions · events · days · start · end · from · to · phones · plans · active · note | **Deals, promo codes, per-person offers** (server-only, never sent to the browser). See "Deals & discounts" below. |
-| **Images** | id · link · group · title · order · active · note | **Site photos** from the Google Drive folder "Smashers images" (shared with the service account as Viewer). `link` = the photo's file name in the folder (`league.jpg`) or Drive "Share → Copy link" (or the file id). `id` = a short name other tabs use (blank = the file id). `group` = where it's used (`events`, later `slideshow`, `club`, `gallery`…; blank = `gallery`). `order` = position in its group. `active` FALSE hides it; blank = shown. See "Photos" below. |
+| **Images** | id · link · group · title · order · active · note · url | **Site photos** from the Google Drive folder "Smashers images" (shared with the service account as Viewer). `link` = the photo's file name in the folder (`league.jpg`) or Drive "Share → Copy link" (or the file id). `id` = a short name other tabs use (blank = the file id). `group` = where it's used (`events`, later `slideshow`, `club`, `gallery`…; blank = `gallery`). `order` = position in its group. `active` FALSE hides it; blank = shown. `url` = optional tap target for offer banners (`#book`, `wa.me/…`, `https://…`). See "Photos" below. |
 | **Maintenance** | id · tables · date · start · end · note | **Manual table closures.** `tables`: blank or `all` = every table, else `1` or `1,2`. `date`: blank = every day. `start`/`end`: blank = the whole day, else a time range (12-hour; end before start = next morning). `note` shows on the grid tooltip and the live board. Older sheets' single `table` column is still read. A row needs an `id` (any text). |
 | **Settings** | key · value | See "Settings keys" below. **Bank transfer (WhatsApp booking flow):** `bankName`, `bankAccountTitle`, `bankAccountNumber` — shown to customers when they pay for a held slot (blank = "contact us"). |
 
@@ -73,6 +73,7 @@ malformed rows rather than fail.
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
 | heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
+| slideshowSeconds | 5 | Offers strip: seconds each banner takes to pass (2–60; bigger = slower) |
 | cancelCutoff | 90 | Customers can cancel online until this many minutes before the start (1 h 30 min, client 2026-12-06; staff can cancel any time in the sheet) |
 | contactPhone | +92 370 7350426 | Shown as a `tel:` link |
 | contactEmail | (blank) | Blank = hidden |
@@ -166,6 +167,18 @@ the site, never the Drive link.
 
 Two photos with the same name: the most recently changed one is used — keep
 names unique.
+
+**Offers & updates strip** ("01 / What's new", under the hero): offer /
+announcement banners that flow right-to-left non-stop, like the orange band.
+Images rows with `group` = `slideshow`, in `order` (1, 2, 3 …); `title` = the
+text read to blind visitors / Google (not shown); `url` (optional) = where a
+tap goes — `#book` (booking), `#events`, `wa.me/92…` (WhatsApp) or an
+`https://…` link. Add a banner = add a row; change it = new file name / link in
+`link`; remove = delete the row or `active` = FALSE. Settings
+`slideshowSeconds` = how many seconds each banner takes to pass (default 5;
+bigger = slower). No rows = the section is hidden. Hover pauses it; "reduce
+motion" shows a still strip that scrolls sideways. Make banners **16:9**
+(e.g. 1600 × 900) so nothing is cut off.
 
 Change a photo: paste a new link in the Images row. Hide it: `active` = FALSE
 or clear the event's `image`. A wrong/unshared link just shows the colour

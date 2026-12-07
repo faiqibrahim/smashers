@@ -224,7 +224,7 @@ export function BookingSection({
     <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] pt-[60px] sm:px-10">
       <div className="mb-[46px]">
         <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          03 / Book a table
+          04 / Book a table
         </div>
         <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
           Grab your table

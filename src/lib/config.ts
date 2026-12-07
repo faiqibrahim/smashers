@@ -41,6 +41,7 @@ export const DEFAULT_CONFIG: Config = {
   })),
   closingBuffer: 0,
   cancelCutoff: 90, // 1 h 30 min (client, 2026-12-06)
+  slideshowSeconds: 5,
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -147,6 +148,14 @@ export function mergeConfig(raw: unknown): Config {
   if (!Array.isArray(merged.hours) || !merged.hours.length) merged.hours = clone(DEFAULT_CONFIG.hours);
   if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
     merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
+  }
+  if (
+    typeof merged.slideshowSeconds !== "number" ||
+    !Number.isFinite(merged.slideshowSeconds) ||
+    merged.slideshowSeconds < 2 ||
+    merged.slideshowSeconds > 60
+  ) {
+    merged.slideshowSeconds = DEFAULT_CONFIG.slideshowSeconds;
   }
   if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
     merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;

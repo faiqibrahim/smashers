@@ -16,7 +16,7 @@ export function VisitSection({ config }: { config: Config }) {
     <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] pt-[30px] sm:px-10">
       <div className="mb-[34px]">
         <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          05 / Visit us
+          06 / Visit us
         </div>
         <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
           Find us in

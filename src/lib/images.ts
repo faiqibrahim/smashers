@@ -20,6 +20,22 @@ export interface SiteImage {
   title: string;
   /** Position within its group (1, 2, 3 …). */
   order: number;
+  /** Where tapping it goes (offer banners): `#book`, `https://…`, `/…`; absent = not clickable. */
+  url?: string;
+}
+
+/**
+ * A safe click target from the sheet: a page section (`#book`), a site path
+ * (`/…`) or a web / WhatsApp link (`https://…`, `wa.me/…`). Anything else → "".
+ */
+export function safeUrl(v: string): string {
+  const t = (v ?? "").trim();
+  if (!t || /\s/.test(t)) return "";
+  if (/^#[A-Za-z][\w-]*$/.test(t)) return t;
+  if (/^\/(?!\/)/.test(t)) return t;
+  if (/^https?:\/\/[^/]+\.[^/]+/i.test(t)) return t;
+  if (/^(wa\.me\/|www\.[^/]+\.[a-z]{2,})/i.test(t)) return `https://${t}`;
+  return "";
 }
 
 /** Drive file ids are URL-safe base64-ish strings (typically 25–44 characters). */

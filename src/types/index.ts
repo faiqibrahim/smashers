@@ -198,6 +198,8 @@ export interface Config {
   closingBuffer: number;
   /** Customers can cancel online until this many minutes before the start (default 90). */
   cancelCutoff: number;
+  /** Club slideshow: seconds per photo (default 5). */
+  slideshowSeconds: number;
   contactPhone: string;
   /** Blank = hidden. */
   contactEmail: string;

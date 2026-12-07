@@ -83,6 +83,7 @@ export const TABS: Record<string, Cell[][]> = {
     ["footerBlurb", c.footerBlurb],
     ["closingBuffer", c.closingBuffer],
     ["cancelCutoff", c.cancelCutoff],
+    ["slideshowSeconds", c.slideshowSeconds],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],
@@ -113,7 +114,7 @@ export const TABS: Record<string, Cell[][]> = {
   // Site photos (Google Drive folder shared with the app's Google account as Viewer).
   // link = the Drive "Share → Copy link"; group = where it's used (events, slideshow, club, gallery…).
   Images: [
-    ["id", "link", "group", "title", "order", "active", "note"],
+    ["id", "link", "group", "title", "order", "active", "url", "note"],
   ],
   // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
   Deals: [

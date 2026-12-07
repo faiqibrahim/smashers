@@ -12,6 +12,8 @@ import { NoiseOverlay } from "./NoiseOverlay";
 import { SiteNav } from "./SiteNav";
 import { Hero } from "./Hero";
 import { Marquee } from "./Marquee";
+import { ClubSlideshow } from "./ClubSlideshow";
+import { imagesIn } from "@/lib/images";
 import { RatesSection } from "./RatesSection";
 import { CTABand } from "./CTABand";
 import { SiteFooter } from "./SiteFooter";
@@ -80,6 +82,7 @@ function CustomerContent() {
       <main>
         <Hero config={config} />
         <Marquee />
+        <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} />
         <RatesSection config={config} />
         <LiveSection config={config} />
         <BookingSection

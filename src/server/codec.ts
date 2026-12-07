@@ -5,7 +5,7 @@
  * edit the sheet by hand (Sheets may also reformat what they type).
  */
 
-import { driveFileId, imageSrc, lookupFileId, resolveImage, type DriveNames, type SiteImage } from "@/lib/images";
+import { driveFileId, imageSrc, lookupFileId, resolveImage, safeUrl, type DriveNames, type SiteImage } from "@/lib/images";
 import type {
   ArenaEvent,
   Booking,
@@ -408,7 +408,7 @@ export interface ConfigTabs {
   driveNames?: DriveNames;
 }
 
-const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff"]);
+const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff", "slideshowSeconds"]);
 /** Optional numbers: blank = not set (`null`). Decimals allowed (a 4.8 rating). */
 const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
@@ -504,6 +504,7 @@ export function imageFromRow(r: Row, names?: DriveNames): SiteImage | null {
     group: ((r.group ?? "").trim() || "gallery").toLowerCase(),
     title: (r.title ?? "").trim(),
     order: parseInt0(r.order ?? ""),
+    ...(safeUrl(r.url ?? "") ? { url: safeUrl(r.url ?? "") } : {}),
   };
 }
 
@@ -665,6 +666,7 @@ export function configToTabs(c: Config): ConfigTabs {
     ...[...TEXT_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config] ?? "") })),
     { key: "closingBuffer", value: String(c.closingBuffer) },
     { key: "cancelCutoff", value: String(c.cancelCutoff) },
+    { key: "slideshowSeconds", value: String(c.slideshowSeconds) },
     { key: "googleRating", value: c.googleRating != null ? String(c.googleRating) : "" },
     { key: "googleReviews", value: c.googleReviews != null ? String(c.googleReviews) : "" },
     ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as keyof Config["social"]] })),
@@ -725,6 +727,7 @@ export function configToTabs(c: Config): ConfigTabs {
       title: i.title,
       order: i.order ? String(i.order) : "",
       active: "TRUE",
+      url: i.url ?? "",
     })),
   };
 }

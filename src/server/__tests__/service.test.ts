@@ -1,3 +1,4 @@
+import { imagesIn } from "@/lib/images";
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   createService,
@@ -782,5 +783,25 @@ describe("photo file names in the sheet", () => {
     await t.store.replaceAll(TABS.events, events.map((e) => ({ ...e, image: "" })));
     await t.svc.getConfig();
     expect(asked).toBe(1); // nothing looks like a name → no Drive call
+  });
+});
+
+describe("slideshow (Images group = slideshow, Settings slideshowSeconds)", () => {
+  it("lists slideshow photos in order and reads the rotation time (2–60 s, else 5)", async () => {
+    const t = setup();
+    await t.store.replaceAll(TABS.images, [
+      { id: "b", link: "b".repeat(30), group: "Slideshow", order: "2" },
+      { id: "a", link: "a".repeat(30), group: "slideshow", order: "1", url: "#book" },
+      { id: "c", link: "c".repeat(30), group: "club" },
+    ]);
+    const settings = t.store.dump(TABS.settings).filter((r) => r.key !== "slideshowSeconds");
+    await t.store.replaceAll(TABS.settings, [...settings, { key: "slideshowSeconds", value: "8" }]);
+    let cfg = await t.svc.getConfig();
+    expect(imagesIn(cfg.images, "slideshow").map((i) => i.id)).toEqual(["a", "b"]);
+    expect(imagesIn(cfg.images, "slideshow").map((i) => i.url)).toEqual(["#book", undefined]);
+    expect(cfg.slideshowSeconds).toBe(8);
+    await t.store.replaceAll(TABS.settings, [...settings, { key: "slideshowSeconds", value: "1" }]);
+    cfg = await t.svc.getConfig();
+    expect(cfg.slideshowSeconds).toBe(5);
   });
 });

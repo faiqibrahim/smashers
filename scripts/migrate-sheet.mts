@@ -181,7 +181,7 @@ async function main() {
   }
 
   // 2. Missing header columns on existing app tabs
-  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables"]) {
+  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables", "Images"]) {
     if (!existing.has(tab)) continue;
     const head = (await readTab(tab))[0] ?? [];
     const missing = (TABS[tab][0] as string[]).filter((h) => !head.includes(h));

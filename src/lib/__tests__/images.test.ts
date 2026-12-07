@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildDriveNames, driveFileId, imagesIn, imageSrc, lookupFileId, resolveImage, type SiteImage } from "@/lib/images";
+import { safeUrl, buildDriveNames, driveFileId, imagesIn, imageSrc, lookupFileId, resolveImage, type SiteImage } from "@/lib/images";
 
 const ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456";
 
@@ -53,5 +53,17 @@ describe("photo file names (typed instead of a link)", () => {
     expect(lookupFileId("missing.jpg", names)).toBeNull();
     expect(lookupFileId("league.jpg")).toBeNull();
     expect(resolveImage("league.jpg", [], names)).toBe(`/api/images/${A}`);
+  });
+});
+
+describe("safeUrl (offer banner click targets)", () => {
+  it("keeps sections, site paths, web and WhatsApp links; drops anything else", () => {
+    expect(safeUrl("#book")).toBe("#book");
+    expect(safeUrl("/terms")).toBe("/terms");
+    expect(safeUrl("https://instagram.com/smashers")).toBe("https://instagram.com/smashers");
+    expect(safeUrl("wa.me/923707350426")).toBe("https://wa.me/923707350426");
+    for (const bad of ["javascript:alert(1)", "//evil.com", "data:text/html,x", "book now", "", "ftp://x.y"]) {
+      expect(safeUrl(bad)).toBe("");
+    }
   });
 });

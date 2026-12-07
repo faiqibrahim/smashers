@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { NewRegistration } from "@/lib/data/types";
-import { body, getCaller, getService, handle, json } from "@/server/http";
+import { body, clientIp, getCaller, getService, handle, json } from "@/server/http";
 import { HttpError } from "@/server/service";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export const POST = handle(async (req: NextRequest) => {
     const shot = file instanceof Blob
       ? { data: new Uint8Array(await file.arrayBuffer()), contentType: file.type }
       : undefined;
-    return json(await getService().createRegistration(caller, input, shot), 201);
+    return json(await getService().createRegistration(caller, input, shot, clientIp(req)), 201);
   }
-  return json(await getService().createRegistration(caller, await body<NewRegistration>(req)), 201);
+  return json(await getService().createRegistration(caller, await body<NewRegistration>(req), undefined, clientIp(req)), 201);
 });

@@ -698,3 +698,45 @@ describe("WhatsApp messages: no reference numbers", () => {
     expect(texts.at(-1)).toContain("Note: Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.");
   });
 });
+
+describe("IP guard: too many requests from one connection → blocked for an hour", () => {
+  it("codes: 5 per 15 min per IP, then that IP is blocked (other IPs fine) until the hour passes", async () => {
+    const t = setup();
+    for (let i = 0; i < 5; i++) {
+      expect(await t.svc.requestCode(`0300111000${i}`, "signup", "1.2.3.4")).toMatchObject({ ok: true });
+    }
+    expect(await t.svc.requestCode("03001110009", "signup", "1.2.3.4")).toMatchObject({ ok: false, error: "rate-limited" });
+    expect(await t.svc.requestCode("03001110009", "signup", "5.6.7.8")).toMatchObject({ ok: true });
+    t.advance(59);
+    expect(await t.svc.requestCode("03001110008", "signup", "1.2.3.4")).toMatchObject({ error: "rate-limited" });
+    t.advance(2);
+    expect(await t.svc.requestCode("03001110008", "signup", "1.2.3.4")).toMatchObject({ ok: true });
+  });
+
+  it("wrong passwords: 10 per 15 min per IP, then even the right password is refused from that IP", async () => {
+    const t = setup();
+    await signUp(t, "03001234567", "Ali", "Khan");
+    for (let i = 0; i < 10; i++) {
+      expect(await t.svc.login("03001234567", "nope", "9.9.9.9")).toMatchObject({ error: "bad-login" });
+    }
+    expect(await t.svc.login("03001234567", "nope", "9.9.9.9")).toMatchObject({ error: "rate-limited" });
+    expect(await t.svc.login("03001234567", "secret1", "9.9.9.9")).toMatchObject({ ok: false, error: "rate-limited" });
+    expect(await t.svc.login("03001234567", "secret1", "8.8.8.8")).toMatchObject({ ok: true });
+    // Correct logins don't count toward the limit.
+    for (let i = 0; i < 15; i++) expect(await t.svc.login("03001234567", "secret1", "7.7.7.7")).toMatchObject({ ok: true });
+  });
+
+  it("payment uploads: 10 per hour per IP; a blocked IP is blocked for codes too", async () => {
+    const t = setup();
+    await signUp(t, "03119876543", "Sara", "Ahmed");
+    const caller = { customer: { role: "user" as const, phone: "03119876543", firstName: "Sara", lastName: "Ahmed" }, staff: false };
+    const ip = "4.4.4.4";
+    for (let i = 0; i < 10; i++) {
+      // Not-held / unknown ids still count (each attempt costs a check), so use a missing id.
+      await t.svc.submitPayment(caller, `nope${i}`, png, ip).catch((e) => expect(e.status).toBe(404));
+    }
+    await expect(t.svc.submitPayment(caller, "nope", png, ip)).rejects.toMatchObject({ status: 429 });
+    await expect(t.svc.submitPayment(caller, "nope", png, ip)).rejects.toThrow(/try again in about 60 minutes/);
+    expect(await t.svc.requestCode("03001110001", "signup", ip)).toMatchObject({ error: "rate-limited" });
+  });
+});

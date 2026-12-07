@@ -423,6 +423,18 @@ function bookingRow(
  * plus their event registrations (titles resolved from config by id). `now` is
  * the arena clock; without it, "today" counts as upcoming all day.
  */
+/**
+ * When a booking / registration was made, for "newest first" lists: the ids
+ * carry the creation time (`b1796…-x7k2`, `r1796…`); older / seeded rows fall
+ * back to their `createdAt` day.
+ */
+export function madeAt(x: { id: string; createdAt?: string }): number {
+  const ms = /^[a-z](\d{12,})/.exec(x.id)?.[1];
+  if (ms) return Number(ms);
+  const day = x.createdAt ? Date.parse(x.createdAt + "T00:00:00Z") : NaN;
+  return Number.isNaN(day) ? 0 : day;
+}
+
 export function buildAccountView(args: {
   bookings: Booking[];
   registrations: Registration[];
@@ -450,9 +462,10 @@ export function buildAccountView(args: {
   const isUpcoming = (b: Booking) =>
     (b.status === "confirmed" || b.status === "held" || b.status === "awaiting") && !ended(b);
 
+  // Newest booking first (client, 2026-12-07); ties (same moment) by start time.
   const upcoming = mine
     .filter(isUpcoming)
-    .sort((a, b) => start(a) - start(b))
+    .sort((a, b) => madeAt(b) - madeAt(a) || start(a) - start(b))
     .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 90));
   const history = mine.filter((b) => !isUpcoming(b)).sort((a, b) => start(b) - start(a));
   const past = history.map((b) => bookingRow(b, ended(b), tableList, sessions));
@@ -468,6 +481,7 @@ export function buildAccountView(args: {
   // Pending, confirmed and denied registrations (cancelled ones drop off).
   const regs = registrations
     .filter((r) => r.phone === session.phone && r.status !== "cancelled")
+    .sort((a, b) => madeAt(b) - madeAt(a)) // newest first
     .map((r) => {
       const begins = registrationStart(r, { events });
       const at = begins ? absMin(begins.dateISO, begins.startMin) : null;

@@ -62,7 +62,32 @@ import type { BookingMessage, Decision, RegistrationMessage, WhatsApp } from "./
 export const CODE_TTL_MS = 10 * 60_000;
 export const CODE_MAX_ATTEMPTS = 5;
 export const SENDS_PER_PHONE = 3; // per 15 minutes
-export const SENDS_PER_IP = 10; // per hour
+export const SENDS_PER_IP = 10; // per hour (kept for reference; the IP guard below is stricter)
+
+/**
+ * IP-level protection (client, 2026-12-07): every action that sends a paid
+ * WhatsApp message — plus wrong passwords — is counted per connection (IP). Too
+ * many within the window → that IP is blocked from all of them for IP_BLOCK_MS.
+ */
+export const IP_LIMITS = {
+  /** Sign-up / forgot-password codes. */
+  code: { max: 5, windowMs: 15 * 60_000 },
+  /** Booking payment screenshots (each sends a review to every staff number). */
+  payment: { max: 10, windowMs: 60 * 60_000 },
+  /** League / Group Training registrations (each sends a staff review). */
+  registration: { max: 10, windowMs: 60 * 60_000 },
+  /** Wrong passwords at login (brute force). */
+  login: { max: 10, windowMs: 15 * 60_000 },
+} as const;
+export type IpAction = keyof typeof IP_LIMITS;
+export const IP_BLOCK_MS = 60 * 60_000;
+
+const tooManyFromIp = (minutes: number) =>
+  new HttpError(
+    429,
+    "rate-limited",
+    `Too many requests from your network. Please try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+  );
 
 interface CodeState {
   hash: string;
@@ -268,6 +293,35 @@ export function createService({
     if (!kv) throw new HttpError(503, "backend-not-configured", "Storage is not configured");
     return kv;
   };
+  /** Minutes this IP is still blocked for (0 = not blocked). No storage / IP → never blocked. */
+  async function ipBlockedFor(ip: string | undefined): Promise<number> {
+    if (!kv || !ip) return 0;
+    const until = (await kv.getJSON<{ until: number }>(`block/ip/${ip}`))?.until ?? 0;
+    const left = until - now().getTime();
+    return left > 0 ? Math.ceil(left / 60_000) : 0;
+  }
+
+  /**
+   * Count one `action` from this IP. Returns the minutes it is blocked for
+   * (0 = go ahead). Going over the action's limit blocks the IP for IP_BLOCK_MS.
+   */
+  async function ipGuard(action: IpAction, ip: string | undefined): Promise<number> {
+    if (!kv || !ip) return 0;
+    const blocked = await ipBlockedFor(ip);
+    if (blocked) return blocked;
+    const { max, windowMs } = IP_LIMITS[action];
+    const t = now().getTime();
+    const key = `rate/ip/${action}/${ip}`;
+    const hits = [...((await kv.getJSON<number[]>(key)) ?? []).filter((x) => x > t - windowMs), t];
+    await kv.setJSON(key, hits);
+    if (hits.length > max) {
+      await kv.setJSON(`block/ip/${ip}`, { until: t + IP_BLOCK_MS, action });
+      console.warn(`[ip-guard] blocked ${ip} for ${IP_BLOCK_MS / 60_000} min after ${hits.length} ${action} requests`);
+      return Math.ceil(IP_BLOCK_MS / 60_000);
+    }
+    return 0;
+  }
+
   const needWA = () => {
     if (!whatsapp) {
       throw new HttpError(503, "whatsapp-unavailable", "WhatsApp codes aren't available right now. Please try again later.");
@@ -738,8 +792,15 @@ export function createService({
     },
 
     /** Owner uploads the bank-transfer screenshot for a live hold → `awaiting` + staff notified. */
-    async submitPayment(caller: Caller, id: string, file: { data: Uint8Array; contentType: string }): Promise<Booking> {
+    async submitPayment(
+      caller: Caller,
+      id: string,
+      file: { data: Uint8Array; contentType: string },
+      ip?: string,
+    ): Promise<Booking> {
       if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      const blocked = await ipGuard("payment", ip);
+      if (blocked) throw tooManyFromIp(blocked);
       const hit = (await readBookings()).find((x) => x.value.id === id);
       if (!hit) throw new HttpError(404, "not-found", "Booking not found");
       if (hit.value.phone !== caller.customer.phone) throw forbidden();
@@ -972,9 +1033,14 @@ export function createService({
       caller: Caller,
       input: NewRegistration,
       file?: { data: Uint8Array; contentType: string },
+      ip?: string,
     ): Promise<Registration> {
       if (!caller.customer && !caller.staff) {
         throw new HttpError(401, "login-required", "Log in to register for events");
+      }
+      if (!caller.staff) {
+        const blocked = await ipGuard("registration", ip);
+        if (blocked) throw tooManyFromIp(blocked);
       }
       const cfg = await getConfig();
       const event = cfg.events.find((e) => e.id === str(input.eventName));
@@ -1096,11 +1162,14 @@ export function createService({
     },
 
     // ── Customer auth: phone + password; a WhatsApp code only to sign up / reset ──
-    async login(rawPhone: string, password: string): Promise<LoginResult> {
+    async login(rawPhone: string, password: string, ip?: string): Promise<LoginResult> {
+      // A blocked IP can't try passwords at all; only wrong passwords count toward the block.
+      if (await ipBlockedFor(ip)) return { ok: false, error: "rate-limited" };
       const phone = normalizePhone(str(rawPhone));
       const hit = phone ? await findCustomer(phone) : null;
       if (hit && !hit.value.passwordHash && isAccount(hit.value)) return { ok: false, error: "no-password" };
       if (!hit?.value.passwordHash || !(await verifyPassword(String(password ?? ""), hit.value.passwordHash))) {
+        if (await ipGuard("login", ip)) return { ok: false, error: "rate-limited" };
         return { ok: false, error: "bad-login" };
       }
       return { ok: true, phone, session: toSession(hit.value) };
@@ -1133,8 +1202,8 @@ export function createService({
         await store_.setJSON(key, [...sends, t]);
         return false;
       };
-      if ((await limited(`rate/phone/${phone}`, SENDS_PER_PHONE, 15 * 60_000)) ||
-          (await limited(`rate/ip/${ip || "unknown"}`, SENDS_PER_IP, 60 * 60_000))) {
+      if ((await ipGuard("code", ip || "unknown")) ||
+          (await limited(`rate/phone/${phone}`, SENDS_PER_PHONE, 15 * 60_000))) {
         return { ok: false, error: "rate-limited" };
       }
       const code = String(randomInt(0, 1_000_000)).padStart(6, "0");

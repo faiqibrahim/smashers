@@ -19,7 +19,7 @@ const digits = (v: string) => v.replace(/\D/g, "");
 
 const ERRORS: Record<NonNullable<LoginResult["error"]>, string> = {
   "invalid-phone": "Enter a Pakistani WhatsApp mobile number, e.g. 0300 1234567.",
-  "rate-limited": "Too many codes requested — please wait a few minutes and try again.",
+  "rate-limited": "Too many attempts from your network — please wait a while (up to an hour) and try again.",
   "bad-code": "That code isn't right. Check the WhatsApp message and try again.",
   expired: "That code has expired — request a new one.",
   "too-many-attempts": "Too many wrong attempts — request a new code.",

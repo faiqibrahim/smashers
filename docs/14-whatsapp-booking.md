@@ -65,6 +65,23 @@ function → `/api/cron/sweep`), which also sends the WhatsApp notifications.
   rate-limited per number (3 per 15 min) and per IP, because every message costs money.
 - Only Pakistani mobile numbers (`03XXXXXXXXX` / `+92 3…`) are accepted.
 
+### IP protection (since 2026-12-07)
+Every paid WhatsApp message costs money, so actions that send one are counted
+per connection (IP, from Netlify's `x-nf-client-connection-ip`). Going over a
+limit **blocks that IP from all of them for 1 hour** (`IP_LIMITS`,
+`IP_BLOCK_MS` in `service.ts`; counters in storage under `rate/ip/…`, blocks
+under `block/ip/…`):
+
+| Action | Per IP | Window |
+|---|---|---|
+| Send a sign-up / reset code | 5 | 15 min (plus 3 per phone per 15 min) |
+| Upload a booking payment screenshot | 10 | 1 hour |
+| League / Group Training registration | 10 | 1 hour |
+| Wrong password at login | 10 | 15 min (correct logins don't count) |
+
+A blocked IP sees "Too many requests from your network. Please try again in
+about N minutes." Staff actions aren't limited.
+
 ### Cancellation (since 2026-12-06)
 - **Bookings:** a confirmed booking can be cancelled online until Settings
   `cancelCutoff` minutes before the start (default **90** = 1 h 30 min). Inside

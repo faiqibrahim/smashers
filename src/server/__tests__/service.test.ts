@@ -799,6 +799,7 @@ describe("slideshow (Images group = slideshow, Settings slideshowSeconds)", () =
     let cfg = await t.svc.getConfig();
     expect(imagesIn(cfg.images, "slideshow").map((i) => i.id)).toEqual(["a", "b"]);
     expect(imagesIn(cfg.images, "slideshow").map((i) => i.url)).toEqual(["#book", undefined]);
+    expect(imagesIn(cfg.images, "club").map((i) => i.id)).toEqual(["c"]); // Smash moments
     expect(cfg.slideshowSeconds).toBe(8);
     await t.store.replaceAll(TABS.settings, [...settings, { key: "slideshowSeconds", value: "1" }]);
     cfg = await t.svc.getConfig();

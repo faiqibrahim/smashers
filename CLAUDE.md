@@ -98,8 +98,9 @@
   new — Offers & updates" under the hero: offer banners from Images
   `group` = slideshow scrolling non-stop like the marquee (`sm-marquee`),
   optional `url` tap target via `safeUrl`, Settings `slideshowSeconds` = seconds
-  per banner; hidden without rows). Club photos ("Smash moments") = a later,
-  separate section. How-to: docs/13 "Photos".
+  per banner; hidden without rows). `ClubGallery.tsx` ("06 / Gallery — Smash
+  moments", before Visit us: Images `group` = club, photo wall 1 big + 4,
+  "View all", full-screen lightbox). How-to: docs/13 "Photos".
 
 ## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
 - **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer

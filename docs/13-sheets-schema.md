@@ -180,6 +180,15 @@ bigger = slower). No rows = the section is hidden. Hover pauses it; "reduce
 motion" shows a still strip that scrolls sideways. Make banners **16:9**
 (e.g. 1600 × 900) so nothing is cut off.
 
+**Smash moments** ("06 / Gallery", before the "Visit us" section): the club's
+own photos. Images rows with `group` = `club`, in `order` (1 = first and
+biggest); `title` = caption (shown on hover and in the full-screen view). The
+wall shows 5 photos (one big + four small; fewer photos = an even row), "View
+all N photos" shows the rest; tapping a photo opens it full screen (‹ ›, swipe,
+arrow keys; Esc / ✕ closes). Remove = delete the row or `active` = FALSE. No
+club rows = the section is hidden. Any photo shape works (the wall crops to
+fit; the full-screen view shows the whole photo).
+
 Change a photo: paste a new link in the Images row. Hide it: `active` = FALSE
 or clear the event's `image`. A wrong/unshared link just shows the colour
 banner (no error). Technical: the browser loads `/api/images/<fileId>`

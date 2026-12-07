@@ -13,6 +13,7 @@ import { SiteNav } from "./SiteNav";
 import { Hero } from "./Hero";
 import { Marquee } from "./Marquee";
 import { ClubSlideshow } from "./ClubSlideshow";
+import { ClubGallery } from "./ClubGallery";
 import { imagesIn } from "@/lib/images";
 import { RatesSection } from "./RatesSection";
 import { CTABand } from "./CTABand";
@@ -97,6 +98,7 @@ function CustomerContent() {
           onRequestLogin={() => openAuth("login")}
         />
         <MembershipSection plans={config.plans} />
+        <ClubGallery images={imagesIn(config.images, "club")} />
         <CTABand />
         <VisitSection config={config} />
       </main>

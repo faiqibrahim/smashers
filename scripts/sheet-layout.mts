@@ -44,11 +44,11 @@ export const TABS: Record<string, Cell[][]> = {
     "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date", "fee", "status", "account"],
+     "tables", "start", "end", "days", "date", "fee", "status", "account", "image"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
-      e.fee || "", "", e.account ?? "",
+      e.fee || "", "", e.account ?? "", "",
     ]),
   ],
   Rates: [
@@ -109,6 +109,11 @@ export const TABS: Record<string, Cell[][]> = {
     ["id", "name", "price", "period", "desc", "discount", "eventDiscount", "active"],
     ["example-monthly", "Monthly Member (example)", 6000, "month",
      "Example only — edit or delete. Set active to TRUE to show it on the site.", 20, 10, "FALSE"],
+  ],
+  // Site photos (Google Drive folder shared with the app's Google account as Viewer).
+  // link = the Drive "Share → Copy link"; group = where it's used (events, slideshow, club, gallery…).
+  Images: [
+    ["id", "link", "group", "title", "order", "active", "note"],
   ],
   // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
   Deals: [

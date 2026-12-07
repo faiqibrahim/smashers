@@ -5,6 +5,7 @@
  * edit the sheet by hand (Sheets may also reformat what they type).
  */
 
+import { driveFileId, imageSrc, resolveImage, type SiteImage } from "@/lib/images";
 import type {
   ArenaEvent,
   Booking,
@@ -401,6 +402,8 @@ export interface ConfigTabs {
   maintenance: Row[];
   /** Membership plans: id · name · price · period · desc · discount · eventDiscount · active. */
   plans?: Row[];
+  /** Site photos: id · link · group · title · order · active · note (Drive links). */
+  images?: Row[];
 }
 
 const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff"]);
@@ -482,6 +485,25 @@ function tableFromRow(r: Row, index: number): TableInfo | null {
 }
 
 /** A Plans row → membership plan (inactive rows are kept but not offered). */
+/**
+ * An Images row → site image. Needs a Drive link (or file id); `id` defaults to
+ * the file id, `group` to "gallery"; `active` blank = on, FALSE = hidden.
+ */
+export function imageFromRow(r: Row): SiteImage | null {
+  const fileId = driveFileId(r.link ?? "");
+  if (!fileId) return null;
+  if ((r.active ?? "").trim() && !parseBool(r.active ?? "")) return null;
+  const id = ((r.id ?? "").trim() || fileId).toLowerCase().replace(/\s+/g, "-");
+  return {
+    id,
+    fileId,
+    src: imageSrc(fileId),
+    group: ((r.group ?? "").trim() || "gallery").toLowerCase(),
+    title: (r.title ?? "").trim(),
+    order: parseInt0(r.order ?? ""),
+  };
+}
+
 export function planFromRow(r: Row): Plan | null {
   const name = (r.name ?? "").trim();
   const id = ((r.id ?? "").trim() || name).toLowerCase().replace(/\s+/g, "-");
@@ -590,6 +612,8 @@ export function configFromTabs(t: ConfigTabs): Config {
     .map((x, i) => ({ ...x, number: i + 1 }));
   if (tables.length) raw.tableList = tables;
 
+  const images = (t.images ?? []).map(imageFromRow).filter((x): x is SiteImage => x !== null);
+  raw.images = images;
   raw.events = t.events
     .map((r): ArenaEvent | null => {
       // status = cancelled (or off / hidden) takes an event off the site and the grid.
@@ -616,6 +640,7 @@ export function configFromTabs(t: ConfigTabs): Config {
         dateISO: parseDate(r.date ?? ""),
         fee: Math.max(0, parseInt0(r.fee ?? "")),
         ...((r.account ?? "").trim() ? { account: r.account.trim() } : {}),
+        ...(resolveImage(r.image ?? "", images) ? { image: resolveImage(r.image ?? "", images) } : {}),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);
@@ -668,6 +693,7 @@ export function configToTabs(c: Config): ConfigTabs {
       fee: e.fee ? String(e.fee) : "",
       account: e.account ?? "",
       status: "",
+      image: e.image ? (driveFileId(e.image.replace(/^\/api\/images\//, "")) ?? "") : "",
     })),
     maintenance: c.maintenance.map((m) => ({
       id: m.id,
@@ -686,6 +712,14 @@ export function configToTabs(c: Config): ConfigTabs {
       discount: p.discount ? String(p.discount) : "",
       eventDiscount: p.eventDiscount ? String(p.eventDiscount) : "",
       active: p.active ? "TRUE" : "FALSE",
+    })),
+    images: c.images.map((i) => ({
+      id: i.id,
+      link: i.fileId,
+      group: i.group,
+      title: i.title,
+      order: i.order ? String(i.order) : "",
+      active: "TRUE",
     })),
   };
 }

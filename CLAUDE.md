@@ -83,6 +83,17 @@
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
 
+## Site photos (2026-12-08)
+- Owner keeps photos in the Google Drive folder "Smashers images" (shared with
+  the service account as **Viewer**; Drive API enabled on `smashers-arena`),
+  lists them in the sheet's **Images** tab (id · link · group · title · order ·
+  active · note) and points Events `image` at an Images id (or a Drive link).
+  Built once for events now and slideshows / club gallery later
+  (`imagesIn(cfg.images, "slideshow")`). Code: `lib/images.ts` (link parsing,
+  resolve), `server/drive.ts` (read-only client, images only, ≤ 20 MB),
+  `api/images/[id]` (serves only files the sheet lists; CDN-cached a day),
+  `EventCard.tsx` (`next/image` resizes). How-to: docs/13 "Photos".
+
 ## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
 - **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer
   screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /

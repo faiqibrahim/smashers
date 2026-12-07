@@ -350,7 +350,7 @@ export function createService({
   async function getConfig(): Promise<Config> {
     // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
     const optional = (tab: (typeof TABS)[keyof typeof TABS]) => store.read(tab).catch(() => []);
-    const [settings, rates, hours, tables, events, maintenance, plans] = await Promise.all([
+    const [settings, rates, hours, tables, events, maintenance, plans, images] = await Promise.all([
       store.read(TABS.settings),
       store.read(TABS.rates),
       optional(TABS.hours),
@@ -358,6 +358,7 @@ export function createService({
       store.read(TABS.events),
       store.read(TABS.maintenance),
       optional(TABS.plans),
+      optional(TABS.images),
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     return configFromTabs({
@@ -368,6 +369,7 @@ export function createService({
       events: rows(events),
       maintenance: rows(maintenance),
       plans: rows(plans),
+      images: rows(images),
     });
   }
 

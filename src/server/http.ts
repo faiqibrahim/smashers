@@ -8,6 +8,7 @@ import "server-only";
 import { after, NextResponse, type NextRequest } from "next/server";
 import type { Session } from "@/types";
 import { createSheetsClient, createSheetsStore } from "./store";
+import { createDriveClient, type DriveClient } from "./drive";
 import { createSheetsLedger } from "./ledger";
 import { createService, HttpError, type Caller, type Service } from "./service";
 import { createHmac } from "node:crypto";
@@ -57,6 +58,18 @@ export function getService(): Service {
     defer: (task) => after(task),
   });
   return service;
+}
+
+let drive: DriveClient | null = null;
+
+/** Read-only Drive access for site photos (same service account as the sheet). */
+export function getDrive(): DriveClient {
+  if (drive) return drive;
+  const clientEmail = env("GOOGLE_SERVICE_ACCOUNT_EMAIL");
+  const privateKey = env("GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY");
+  if (!clientEmail || !privateKey) throw new HttpError(503, "backend-not-configured", "Backend is not configured");
+  drive = createDriveClient({ clientEmail, privateKey });
+  return drive;
 }
 
 /** Real WhatsApp when Meta credentials are set; the dev outbox when DEV_OUTBOX=1; else none. */

@@ -20,6 +20,7 @@ export const TABS = {
   settings: "Settings",
   plans: "Plans",
   deals: "Deals",
+  images: "Images",
 } as const;
 export type TabName = (typeof TABS)[keyof typeof TABS];
 
@@ -49,7 +50,7 @@ export interface SheetsCredentials {
 /** Tabs that change rarely: cached briefly to stay under the Sheets read quota. */
 const CACHED_TABS = new Set<TabName>([
   TABS.events, TABS.rates, TABS.hours, TABS.tables, TABS.maintenance, TABS.settings,
-  TABS.plans, TABS.deals,
+  TABS.plans, TABS.deals, TABS.images,
 ]);
 const CACHE_MS = 30_000;
 

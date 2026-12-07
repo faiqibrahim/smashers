@@ -72,7 +72,7 @@ existing value); `migrate-sheet.mts` adds the new Registrations columns.
    - `WHATSAPP_ADMIN_NUMBERS` (staff numbers)
    - new `WHATSAPP_VERIFY_TOKEN`, `CRON_SECRET`, `STAFF_PASSCODE`
 3. **Meta webhook:** App → WhatsApp → Configuration → callback `https://smashers-arena.netlify.app/api/whatsapp/webhook` + the production verify token. Then staging stops receiving taps (one URL per app).
-4. **Production sheet:** run `node --env-file=.env.local scripts/migrate-sheet.mts` with `GOOGLE_SHEETS_ID=<prod id>`, dry run first, then `--write` (the owner's go-ahead). It adds the teammate's pending columns, the WhatsApp booking columns and the bank Settings keys. Then the owner fills in `bankName`, `bankAccountTitle`, `bankAccountNumber` in Settings.
+4. **Production sheet:** run `node --env-file=.env.local scripts/migrate-sheet.mts` with `GOOGLE_SHEETS_ID=<prod id>`, dry run first, then `--write` (the owner's go-ahead). It adds the teammate's pending columns, the WhatsApp booking columns, the bank Settings keys, the **Images** tab and the Events `image` column (site photos: the Drive folder "Smashers images" must be shared with the service account as Viewer — docs/13 "Photos"). Then the owner fills in `bankName`, `bankAccountTitle`, `bankAccountNumber` in Settings.
 5. Mark PR #22 ready → CI → merge → `https://smashers-arena.netlify.app/api/health?deep=1` all green → one real booking end to end.
 
 ## Where secrets live (never commit or paste them)

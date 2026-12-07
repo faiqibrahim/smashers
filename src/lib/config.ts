@@ -106,6 +106,7 @@ export const DEFAULT_CONFIG: Config = {
   maintenance: [],
   // No membership yet (client spec 2026-12-03); add rows to the Plans tab to offer one.
   plans: [],
+  images: [],
 };
 
 /** Structured clone via JSON (matches the design's `clone`). */
@@ -172,6 +173,7 @@ export function mergeConfig(raw: unknown): Config {
     };
   });
   if (!Array.isArray(merged.plans)) merged.plans = [];
+  if (!Array.isArray(merged.images)) merged.images = [];
   for (const k of ["googleRating", "googleReviews"] as const) {
     const v = merged[k];
     if (typeof v !== "number" || !Number.isFinite(v)) merged[k] = null;

@@ -78,7 +78,7 @@ const OLD_EVENT_PRICE: Record<string, string> = {
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
 ]);
-const NEW_TABS = ["Hours", "Tables", "Plans", "Deals"];
+const NEW_TABS = ["Hours", "Tables", "Plans", "Deals", "Images"];
 /** Revenue accounts in the books for the default events (accounting sync). */
 const EVENT_ACCOUNTS: Record<string, string> = { "ranking-league": "Leagues", "group-training": "Training Session" };
 

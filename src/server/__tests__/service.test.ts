@@ -740,3 +740,23 @@ describe("IP guard: too many requests from one connection → blocked for an hou
     expect(await t.svc.requestCode("03001110001", "signup", ip)).toMatchObject({ error: "rate-limited" });
   });
 });
+
+describe("Images tab → config (site photos)", () => {
+  it("lists active photos and resolves an event's image by Images id or Drive link", async () => {
+    const fid = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456";
+    const t = setup();
+    await t.store.replaceAll(TABS.images, [
+      { id: "League Banner", link: `https://drive.google.com/file/d/${fid}/view?usp=sharing`, group: "Events", title: "League", order: "1" },
+      { id: "hidden", link: "2".repeat(30), group: "club", active: "FALSE" },
+      { id: "broken", link: "not a link" },
+    ]);
+    const events = t.store.dump(TABS.events);
+    await t.store.replaceAll(TABS.events, events.map((e, i) => ({ ...e, image: i === 0 ? "league-banner" : `https://drive.google.com/open?id=${"3".repeat(30)}` })));
+    const cfg = await t.svc.getConfig();
+    expect(cfg.images).toEqual([
+      { id: "league-banner", fileId: fid, src: `/api/images/${fid}`, group: "events", title: "League", order: 1 },
+    ]);
+    expect(cfg.events[0].image).toBe(`/api/images/${fid}`);
+    expect(cfg.events[1].image).toBe(`/api/images/${"3".repeat(30)}`);
+  });
+});

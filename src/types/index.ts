@@ -1,3 +1,4 @@
+import type { SiteImage } from "@/lib/images";
 /**
  * Domain types for Smashers Arena.
  *
@@ -128,6 +129,8 @@ export interface ArenaEvent {
   fee: number;
   /** Revenue account in the books, e.g. "Leagues" / "Training Session" (blank = not posted). */
   account?: string;
+  /** Banner photo: `/api/images/<driveFileId>` (Events `image` = an Images id or a Drive link); absent = colour banner. */
+  image?: string;
 }
 
 /**
@@ -222,6 +225,8 @@ export interface Config {
   maintenance: Maintenance[];
   /** Membership plans (none = no membership offered). */
   plans: Plan[];
+  /** Site photos from the Images tab (active only; see `lib/images.ts`). */
+  images: SiteImage[];
 }
 
 export interface Booking {

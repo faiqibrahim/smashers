@@ -178,6 +178,8 @@ export interface EventCardVM {
   price: string;
   /** Accent colour for the banner gradient + invite tag. */
   color: string;
+  /** Banner photo URL (`/api/images/…`); absent = the colour banner. */
+  image?: string;
   /** "OPEN TO ALL" | "INVITE ONLY". */
   tag: string;
   /** true → tag rendered in acid green (public); false → orange (invite). */
@@ -251,6 +253,7 @@ export function buildEventsView(args: {
       time: e.time,
       price: eventPriceLabel(e),
       color: e.color,
+      ...(e.image ? { image: e.image } : {}),
       tag: pub ? "OPEN TO ALL" : "INVITE ONLY",
       tagPublic: pub,
       regNote: !pub

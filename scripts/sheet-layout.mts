@@ -31,19 +31,24 @@ export const TABS: Record<string, Cell[][]> = {
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
-     "deal", "voucher", "reversal"],
+     "deal", "voucher", "reversal",
+     // WhatsApp payment flow (docs/14-whatsapp-booking.md)
+     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
-    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil"]],
+    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
+    "updatedAt", "updatedWhat"]],
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
-    "baseTotal", "deal", "voucher", "reversal"]],
+    "baseTotal", "deal", "voucher", "reversal",
+    // Payment approval (docs/14-whatsapp-booking.md)
+    "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date", "fee", "status", "account"],
+     "tables", "start", "end", "days", "date", "fee", "status", "account", "image"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
-      e.fee || "", "", e.account ?? "",
+      e.fee || "", "", e.account ?? "", "",
     ]),
   ],
   Rates: [
@@ -78,6 +83,7 @@ export const TABS: Record<string, Cell[][]> = {
     ["footerBlurb", c.footerBlurb],
     ["closingBuffer", c.closingBuffer],
     ["cancelCutoff", c.cancelCutoff],
+    ["slideshowSeconds", c.slideshowSeconds],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],
@@ -90,6 +96,10 @@ export const TABS: Record<string, Cell[][]> = {
     ["fb", c.social.fb],
     ["yt", c.social.yt],
     ["wa", c.social.wa],
+    // Bank-transfer details shown when paying for a held booking (WhatsApp flow).
+    ["bankName", c.bankName],
+    ["bankAccountTitle", c.bankAccountTitle],
+    ["bankAccountNumber", c.bankAccountNumber],
     // Accounting sync (server-only keys; off until the owner switches it on at cut-over).
     ["accountingSync", "FALSE"],
     ["accountingFrom", ""],
@@ -100,6 +110,11 @@ export const TABS: Record<string, Cell[][]> = {
     ["id", "name", "price", "period", "desc", "discount", "eventDiscount", "active"],
     ["example-monthly", "Monthly Member (example)", 6000, "month",
      "Example only — edit or delete. Set active to TRUE to show it on the site.", 20, 10, "FALSE"],
+  ],
+  // Site photos (Google Drive folder shared with the app's Google account as Viewer).
+  // link = the Drive "Share → Copy link"; group = where it's used (events, slideshow, club, gallery…).
+  Images: [
+    ["id", "link", "group", "title", "order", "active", "url", "note"],
   ],
   // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
   Deals: [

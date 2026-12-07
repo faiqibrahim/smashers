@@ -15,7 +15,7 @@ export function RatesSection({ config }: { config: Config }) {
       <div className="mb-[54px] flex flex-wrap items-end justify-between gap-6">
         <div>
           <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-            01 / Rates
+            02 / Rates
           </div>
           <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
             Pick your session.

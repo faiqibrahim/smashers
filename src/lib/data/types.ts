@@ -9,6 +9,7 @@
  * contract already matches a networked backend.
  */
 
+import type { CodeStatus } from "@/lib/discounts";
 import type {
   Booking,
   Config,
@@ -52,35 +53,74 @@ export interface Quote {
   /** e.g. "WELCOME10 · 10% off" ("" = no discount). */
   label: string;
   /** What happened to the promo code: none typed / applied / not valid here / a better discount won. */
-  codeStatus: "none" | "applied" | "invalid" | "not-better";
+  codeStatus: CodeStatus;
 }
 
-/** Sign-up payload. */
+/** Sign-up form (production fields + the WhatsApp code that proves the number). */
 export interface NewUser {
   firstName: string;
   lastName: string;
   phone: string;
-  /** Required for new accounts (contact only — login stays phone + password). */
+  /** Required for new accounts (contact info; login is phone + password). */
   email: string;
   password: string;
-  /** "Keep me logged in": a 10-day login on this device; otherwise until the browser closes. */
-  remember?: boolean;
+  /** 6-digit code sent to the phone on WhatsApp. */
+  code: string;
 }
 
-export type AuthError = "not-found" | "bad-password" | "exists" | "bad-code";
+/** The logged-in customer's own details (Profile tab). The phone is the login and can't be changed here. */
+export interface Profile {
+  phone: string;
+  firstName: string;
+  lastName: string;
+  /** "" on older accounts. */
+  email: string;
+  /** ISO date the account was created ("" when unknown). */
+  memberSince: string;
+}
 
-/** Answer to a "forgot password" request — generic, so it never reveals whether a phone has an account. */
-export interface ResetRequestResult {
+/** Editable profile fields. */
+export interface ProfileUpdate {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+/** Result of a profile change. Field errors (blank name, bad email, short password) throw with a message. */
+export interface ProfileResult {
   ok: boolean;
-  message: string;
-  /** Demo mode only (no WhatsApp): the code, shown on screen. */
+  profile?: Profile;
+  /** The refreshed session (new name) after a profile update. */
+  session?: Session;
+  /** Change password: the current password is wrong. */
+  error?: "bad-password";
+}
+
+/** What a WhatsApp code is for: proving a new number, or resetting a password. */
+export type CodePurpose = "signup" | "reset";
+
+/** Result of the auth steps (login, send code, sign up, reset). */
+export interface LoginResult {
+  ok: boolean;
+  /** Logged in. */
+  session?: Session;
+  phone?: string;
+  error?:
+    | "invalid-phone"
+    | "rate-limited"
+    | "bad-code"
+    | "expired"
+    | "too-many-attempts"
+    /** Sign-up: this number already has an account. */
+    | "exists"
+    /** Forgot password: no account with this number. */
+    | "not-found"
+    /** Login: wrong number or password. */
+    | "bad-login"
+    /** Login: the account has no password yet (use Forgot password). */
+    | "no-password";
+  /** Dev/demo only: the code, shown on screen instead of sent. */
   devCode?: string;
-}
-
-export interface AuthResult {
-  ok: boolean;
-  session: Session | null;
-  error?: AuthError;
 }
 
 export interface SmashersRepository {
@@ -93,6 +133,8 @@ export interface SmashersRepository {
   createBooking(input: NewBooking): Promise<Booking>;
   /** Patch a booking (status change, edit, cancel). Throws if id is unknown. */
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
+  /** Upload the bank-transfer screenshot for a held booking → `awaiting`. */
+  submitPayment(id: string, file: Blob): Promise<Booking>;
 
   /** Price with any discount the logged-in customer gets (deals, promo code, membership). */
   quote(input: QuoteRequest): Promise<Quote>;
@@ -102,27 +144,42 @@ export interface SmashersRepository {
   getUser(phone: string): Promise<User | null>;
   /** Upsert by phone (register, walk-in, staff edit). */
   saveUser(user: User): Promise<User>;
-  /** Whether any customer record owns this phone (guests must log in instead). */
-  phoneRegistered(phone: string): Promise<boolean>;
 
   // ── Event registrations ──
   listRegistrations(): Promise<Registration[]>;
-  createRegistration(input: NewRegistration): Promise<Registration>;
+  /**
+   * Register for event days. A paid registration attaches the bank-transfer
+   * screenshot (`file`) and stays `awaiting` until staff approve.
+   */
+  createRegistration(input: NewRegistration, file?: Blob): Promise<Registration>;
   updateRegistration(
     id: string,
     patch: Partial<Registration>,
   ): Promise<Registration>;
 
-  // ── Customer auth + session ──
-  /** `remember` = stay logged in on this device (10 days) instead of until the browser closes. */
-  login(phone: string, password: string, remember?: boolean): Promise<AuthResult>;
-  register(input: NewUser): Promise<AuthResult>;
-  /** Send a 6-digit reset code by WhatsApp (if the phone has an account). */
-  requestPasswordReset(phone: string): Promise<ResetRequestResult>;
-  /** Check the code, set the new password and log in. */
-  resetPassword(phone: string, code: string, password: string, remember?: boolean): Promise<AuthResult>;
+  // ── Customer auth (phone + password; WhatsApp code only to sign up / reset) + session ──
+  /** `remember` = stay logged in on this device for 30 days (else until the browser closes). */
+  login(phone: string, password: string, remember?: boolean): Promise<LoginResult>;
+  /** Whether this phone already has an account (sign-up form validation). */
+  phoneRegistered(phone: string): Promise<boolean>;
+  /** Send a 6-digit WhatsApp code to sign up (number must be new) or reset (must exist). */
+  requestCode(phone: string, purpose: CodePurpose): Promise<LoginResult>;
+  /** Sign-up form + code → account created and logged in. */
+  register(input: NewUser, remember?: boolean): Promise<LoginResult>;
+  /** Forgot password step 2: check the code (unlocks step 3 for 15 minutes). */
+  verifyResetCode(phone: string, code: string): Promise<LoginResult>;
+  /** Forgot password step 3: the new password for the verified number → logged in. */
+  resetPassword(password: string, remember?: boolean): Promise<LoginResult>;
   getSession(): Promise<Session | null>;
   setSession(session: Session | null): Promise<void>;
+
+  // ── Profile (logged-in customer) ──
+  /** The caller's own details, or `null` when logged out. */
+  getProfile(): Promise<Profile | null>;
+  /** Change name / email (phone stays). Returns the refreshed profile + session. */
+  updateProfile(update: ProfileUpdate): Promise<ProfileResult>;
+  /** Change the password: current one first, then the new one (≥ 6 characters). */
+  changePassword(current: string, next: string): Promise<ProfileResult>;
 
   // ── Staff passcode gate ──
   verifyStaffPass(pass: string): Promise<boolean>;
@@ -144,6 +201,5 @@ export const STORAGE_KEYS = {
   users: "smashers_users",
   regs: "smashers_regs",
   session: "smashers_session",
-  resets: "smashers_resets",
   staffAuth: "smashers_staff_auth",
 } as const;

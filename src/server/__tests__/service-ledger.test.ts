@@ -3,6 +3,8 @@ import { createService, HttpError, type Caller } from "@/server/service";
 import { createMemoryStore, TABS } from "@/server/store";
 import { createMemoryLedger } from "@/server/ledger";
 import { configToTabs } from "@/server/codec";
+import { createMemoryKV } from "@/server/storage";
+import { createOutboxWhatsApp, readOutbox } from "@/server/whatsapp";
 import { DEFAULT_CONFIG } from "@/lib/config";
 import type { NewBooking } from "@/lib/data/types";
 import type { Session } from "@/types";
@@ -34,8 +36,17 @@ function setup(opts: { sync?: boolean; deals?: Record<string, string>[]; plans?:
   });
   const ledger = createMemoryLedger({ "Table 1": "Revenue", "Table 2": "Revenue", Leagues: "Revenue" });
   let t = NOW.getTime();
-  const svc = createService({ store, ledger, now: () => new Date(t), staffPasscode: "x" });
+  const svc = createService({ store, ledger, now: () => new Date(t), staffPasscode: "x", kv: createMemoryKV() });
   return { store, svc, ledger, advance: (ms: number) => (t += ms) };
+}
+
+const png = { data: new Uint8Array([137, 80, 78, 71]), contentType: "image/png" };
+
+/** A customer booking only becomes a sale once paid + approved (docs/14-whatsapp-booking.md). */
+async function paidBooking(svc: ReturnType<typeof setup>["svc"], input: NewBooking) {
+  const b = await svc.createBooking(asSara, input);
+  await svc.submitPayment(asSara, b.id, png);
+  return svc.decide(b.id, "confirm", "admin");
 }
 
 const booking = (over: Partial<NewBooking> = {}): NewBooking => ({
@@ -51,9 +62,13 @@ describe("accounting sync", () => {
     expect(store.dump(TABS.bookings)[0].voucher ?? "").toBe("");
   });
 
-  it("a booking posts an SJV, opens the customer's account and records the voucher", async () => {
+  it("a hold / payment awaiting approval posts nothing; approval posts the SJV and records the voucher", async () => {
     const { svc, ledger, store } = setup();
-    await svc.createBooking(asSara, booking());
+    const held = await svc.createBooking(asSara, booking());
+    expect(held.status).toBe("held");
+    await svc.submitPayment(asSara, held.id, png);
+    expect(ledger.entries).toHaveLength(0);
+    await svc.decide(held.id, "confirm", "admin");
     expect(ledger.accounts.get("Sara Ahmed")).toBe("Current Assets");
     expect(ledger.entries).toHaveLength(1);
     expect(ledger.entries[0]).toMatchObject({ type: "SJV", no: 1, dateISO: "2026-12-07" });
@@ -67,7 +82,7 @@ describe("accounting sync", () => {
 
   it("cancelling reverses it once (JV); staff-typed columns survive updates", async () => {
     const { svc, ledger, store } = setup();
-    const b = await svc.createBooking(asSara, booking());
+    const b = await paidBooking(svc, booking());
     // Staff add a note in an extra column — app updates must keep it.
     const row = store.dump(TABS.bookings)[0];
     await store.update(TABS.bookings, 2, { ...row, note: "regular" });
@@ -80,9 +95,34 @@ describe("accounting sync", () => {
     expect(ledger.entries).toHaveLength(2);
   });
 
+  it("a 15-minute auto-confirm (sweep) and a staff confirmation also post; denied / expired never do", async () => {
+    const { svc, ledger, advance } = setup();
+    const auto = await svc.createBooking(asSara, booking());
+    await svc.submitPayment(asSara, auto.id, png);
+    advance(15 * 60_000);
+    expect(await svc.sweep()).toEqual({ expired: 0, autoConfirmed: 1 });
+    expect(ledger.entries).toHaveLength(1);
+    const denied = await svc.createBooking(asSara, booking({ tables: [2] }));
+    await svc.submitPayment(asSara, denied.id, png);
+    await svc.decide(denied.id, "deny", "admin");
+    const lapsed = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1200, endMin: 1260 }));
+    advance(11 * 60_000);
+    expect(await svc.sweep()).toEqual({ expired: 1, autoConfirmed: 0 });
+    expect(ledger.entries).toHaveLength(1);
+    // Staff confirming a held booking by hand makes it a sale.
+    const byHand = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1320, endMin: 1380 }));
+    await svc.updateBooking(staff, byHand.id, { status: "confirmed" });
+    expect(ledger.entries).toHaveLength(2);
+    void lapsed;
+  });
+
   it("event registration posts one SJV per day to the event's account", async () => {
     const { svc, ledger, store } = setup();
-    await svc.createRegistration(asSara, { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] });
+    const reg = await svc.createRegistration(
+      asSara, { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] }, png,
+    );
+    expect(ledger.entries).toHaveLength(0); // pending approval: not a sale yet
+    await svc.decide(reg.id, "confirm", "admin");
     expect(ledger.entries.map((e) => [e.dateISO, e.lines[1].account, e.lines[1].credit])).toEqual([
       ["2026-12-05", "Leagues", 800],
       ["2026-12-06", "Leagues", 800],
@@ -93,9 +133,36 @@ describe("accounting sync", () => {
   it("sign-up opens a Chart of Accounts entry (suffixed when the name is taken)", async () => {
     const { svc, ledger, store } = setup();
     ledger.accounts.set("Bilal Raza", "Current Assets"); // someone else in the books
-    await svc.register({ phone: "03004445555", firstName: "Bilal", lastName: "Raza", email: "b@example.com", password: "pw" });
+    const kv = createMemoryKV();
+    const wa = createOutboxWhatsApp(kv);
+    const svc2 = createService({ store, ledger, now: () => NOW, kv, whatsapp: wa });
+    await svc2.requestCode("03004445555", "signup", "ip");
+    const code = /(\d{6})/.exec((await readOutbox(kv)).at(-1)!.text)![1];
+    await svc2.register({ firstName: "Bilal", lastName: "Raza", phone: "03004445555", email: "b@example.com", password: "secret1", code });
+    void svc;
     expect(ledger.accounts.has("Bilal Raza (5555)")).toBe(true);
     expect(store.dump(TABS.customers).find((c) => c.phone === "03004445555")?.account).toBe("Bilal Raza (5555)");
+  });
+
+  it("opening the books account never overwrites details the customer changed meanwhile", async () => {
+    const { store, ledger } = setup();
+    const kv = createMemoryKV();
+    const wa = createOutboxWhatsApp(kv, ["03111111111"]);
+    const svc2 = createService({ store, ledger, now: () => NOW, kv, whatsapp: wa });
+    const me: Caller = { customer: { role: "user", phone: "03004445555", firstName: "Bilal", lastName: "Raza" }, staff: false };
+    // While the (slow) ledger lookup runs, the customer edits their profile.
+    const names = ledger.accountNames.bind(ledger);
+    ledger.accountNames = async () => {
+      ledger.accountNames = names;
+      await svc2.updateProfile(me, { firstName: "Bilal", lastName: "Raza", email: "new@example.com" });
+      return names();
+    };
+    await svc2.requestCode("03004445555", "signup", "ip");
+    const code = /(\d{6})/.exec((await readOutbox(kv)).at(-1)!.text)![1];
+    await svc2.register({ firstName: "Bilal", lastName: "Raza", phone: "03004445555", email: "b@example.com", password: "secret1", code });
+    const row = store.dump(TABS.customers).find((c) => c.phone === "03004445555");
+    expect(row).toMatchObject({ email: "new@example.com", updatedWhat: "email" });
+    expect(row?.account).toMatch(/^Bilal Raza/);
   });
 
   it("a failed post never fails the booking; the staff catch-up posts it later", async () => {
@@ -104,7 +171,7 @@ describe("accounting sync", () => {
     ledger.post = async () => {
       throw new Error("Sheets down");
     };
-    const b = await svc.createBooking(asSara, booking());
+    const b = await paidBooking(svc, booking());
     expect(b.status).toBe("confirmed");
     expect(ledger.entries).toHaveLength(0);
     ledger.post = post;
@@ -130,7 +197,7 @@ describe("discounts on bookings and registrations", () => {
       kind: "booking", tables: [1], dateISO: "2026-12-07", startMin: 960, endMin: 1020, session: "singles", promoCode: "welcome10",
     });
     expect(q).toEqual({ base: 1000, discount: 200, total: 800, label: "Happy hour · 20% off", codeStatus: "not-better" });
-    const b = await svc.createBooking(asSara, booking({ startMin: 1080, endMin: 1140, promoCode: "WELCOME10" }));
+    const b = await paidBooking(svc, booking({ startMin: 1080, endMin: 1140, promoCode: "WELCOME10" }));
     expect(b).toMatchObject({ total: 900, baseTotal: 1000, deal: "WELCOME10 · 10% off" });
     expect(store.dump(TABS.bookings)[0]).toMatchObject({ total: "900", baseTotal: "1000", deal: "WELCOME10 · 10% off" });
     expect(ledger.entries[0].lines[0]).toEqual({ account: "Sara Ahmed", debit: 900 });
@@ -140,7 +207,9 @@ describe("discounts on bookings and registrations", () => {
     const { svc } = setup({ deals });
     const e = await svc.createBooking(asSara, booking({ promoCode: "OLD" })).catch((x) => x);
     expect(e).toBeInstanceOf(HttpError);
-    expect((e as HttpError).message).toMatch(/promo code isn't valid/);
+    expect((e as HttpError).message).toMatch(/Code OLD is no longer active/);
+    const unknown = await svc.createBooking(asSara, booking({ promoCode: "NOPE" })).catch((x) => x);
+    expect((unknown as HttpError).message).toMatch(/Code NOPE isn't a valid promo code/);
   });
 
   it("personal discount and membership plans from the sheet", async () => {
@@ -148,12 +217,27 @@ describe("discounts on bookings and registrations", () => {
     const { svc, store } = setup({ plans, sync: false });
     const cust = store.dump(TABS.customers)[0];
     await store.update(TABS.customers, 2, { ...cust, plan: "gold", planUntil: "31 Dec 2026" });
-    const reg = await svc.createRegistration(asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"] });
+    const reg = await svc.createRegistration(asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"] }, png);
     expect(reg).toMatchObject({ total: 2250, baseTotal: 2500, deal: "Gold member · 10% off" });
     await store.update(TABS.customers, 2, { ...store.dump(TABS.customers)[0], discount: "25%" });
     const b = await svc.createBooking(asSara, booking());
     expect(b).toMatchObject({ total: 750, deal: "Personal discount · 25% off" });
     expect((await svc.getConfig()).plans.map((p) => p.id)).toEqual(["gold"]);
+  });
+
+  it("promo codes are for bookings only: League / Training ignore them (even a bad one)", async () => {
+    const all = [{ id: "e", name: "Event code", code: "EVENT20", percent: "20", appliesTo: "all" }];
+    const { svc } = setup({ deals: all, sync: false });
+    const q = await svc.quote(asSara, { kind: "event", eventId: "group-training", dates: ["2026-12-05"], promoCode: "EVENT20" });
+    expect(q).toMatchObject({ base: 2500, discount: 0, total: 2500, codeStatus: "none" });
+    const reg = await svc.createRegistration(
+      asSara, { phone: "", name: "", eventName: "group-training", dates: ["2026-12-05"], promoCode: "NOPE" }, png,
+    );
+    expect(reg).toMatchObject({ total: 2500 });
+    expect(reg.deal ?? "").toBe("");
+    // The same code still works on a booking.
+    const b = await svc.quote(asSara, { kind: "booking", tables: [1], dateISO: "2026-12-03", startMin: 1080, endMin: 1140, session: "singles", promoCode: "EVENT20" });
+    expect(b).toMatchObject({ discount: 200, codeStatus: "applied" });
   });
 
   it("quotes need a login", async () => {

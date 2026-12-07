@@ -33,7 +33,7 @@ export function LiveSection({ config }: { config: Config }) {
     >
       <div className="mb-[34px]">
         <div className="mb-3.5 flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          02 / Live schedule
+          03 / Live schedule
           {board?.open && (
             <span className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full bg-[var(--acid)] motion-reduce:animate-none" />
           )}

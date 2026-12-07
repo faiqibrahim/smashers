@@ -12,6 +12,9 @@ import { NoiseOverlay } from "./NoiseOverlay";
 import { SiteNav } from "./SiteNav";
 import { Hero } from "./Hero";
 import { Marquee } from "./Marquee";
+import { ClubSlideshow } from "./ClubSlideshow";
+import { ClubGallery } from "./ClubGallery";
+import { imagesIn } from "@/lib/images";
 import { RatesSection } from "./RatesSection";
 import { CTABand } from "./CTABand";
 import { SiteFooter } from "./SiteFooter";
@@ -49,14 +52,14 @@ function CustomerContent() {
   const session = sessionData ?? null;
 
   // Modal state: the auth modal (with its initial tab) and the account modal.
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
   const { data: staffView = false } = useStaffAuth();
   const staffLogout = useStaffLogout();
 
-  const openAuth = useCallback((tab: "login" | "register" = "login") => {
+  const openAuth = useCallback((tab: "login" | "register" | "forgot" = "login") => {
     setAuthTab(tab);
     setAuthOpen(true);
   }, []);
@@ -80,6 +83,7 @@ function CustomerContent() {
       <main>
         <Hero config={config} />
         <Marquee />
+        <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} />
         <RatesSection config={config} />
         <LiveSection config={config} />
         <BookingSection
@@ -89,11 +93,12 @@ function CustomerContent() {
           onRequestLogin={() => openAuth("login")}
         />
         <EventsSection
-          events={config.events}
+          config={config}
           session={session}
           onRequestLogin={() => openAuth("login")}
         />
         <MembershipSection plans={config.plans} />
+        <ClubGallery images={imagesIn(config.images, "club")} />
         <CTABand />
         <VisitSection config={config} />
       </main>
@@ -114,6 +119,10 @@ function CustomerContent() {
         tableList={config.tableList}
         sessions={config.pricing.sessions}
         cancelCutoff={config.cancelCutoff}
+        onForgotPassword={() => {
+          setAccountOpen(false);
+          openAuth("forgot");
+        }}
       />
     </>
   );

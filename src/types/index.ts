@@ -1,3 +1,4 @@
+import type { SiteImage } from "@/lib/images";
 /**
  * Domain types for Smashers Arena.
  *
@@ -21,8 +22,29 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** A date in `YYYY-MM-DD` form. */
 export type DateISO = string;
 
-export type BookingStatus = "confirmed" | "cancelled" | "no-show";
-export type RegistrationStatus = "confirmed" | "cancelled";
+/**
+ * Booking lifecycle (docs/14-whatsapp-booking.md):
+ * `held` (10-min hold, awaiting payment screenshot) → `awaiting` (staff to
+ * approve on WhatsApp; auto-confirms after 15 min) → `confirmed` | `denied`.
+ * Unpaid holds become `expired`. `cancelled` / `no-show` as before.
+ */
+export type BookingStatus =
+  | "held"
+  | "awaiting"
+  | "confirmed"
+  | "denied"
+  | "expired"
+  | "cancelled"
+  | "no-show";
+/** Who approved a payment: staff via WhatsApp, the 15-min auto-confirm, or staff directly. */
+export type Decider = "admin" | "auto" | "staff";
+/**
+ * Event registration (League / Group Training): `awaiting` (payment screenshot
+ * sent; stays pending until staff Confirm/Deny on WhatsApp — no hold, no
+ * auto-confirm) → `confirmed` | `denied`; `cancelled` by the customer (≥ 24 h
+ * before the event) or staff. Free events are confirmed straight away.
+ */
+export type RegistrationStatus = "awaiting" | "confirmed" | "denied" | "cancelled";
 /** Who performed a destructive action (e.g. a cancellation). */
 export type Actor = "admin" | "user";
 
@@ -107,6 +129,8 @@ export interface ArenaEvent {
   fee: number;
   /** Revenue account in the books, e.g. "Leagues" / "Training Session" (blank = not posted). */
   account?: string;
+  /** Banner photo: `/api/images/<driveFileId>` (Events `image` = an Images id or a Drive link); absent = colour banner. */
+  image?: string;
 }
 
 /**
@@ -172,8 +196,10 @@ export interface Config {
   hours: HoursRule[];
   /** Minutes before closing by which the last booking must end. */
   closingBuffer: number;
-  /** Customers can cancel online until this many minutes before the start (default 60). */
+  /** Customers can cancel online until this many minutes before the start (default 90). */
   cancelCutoff: number;
+  /** Club slideshow: seconds per photo (default 5). */
+  slideshowSeconds: number;
   contactPhone: string;
   /** Blank = hidden. */
   contactEmail: string;
@@ -190,12 +216,19 @@ export interface Config {
   /** Where "Google reviews" links to; blank = `mapsUrl`. */
   reviewsUrl: string;
   social: Social;
+  /** Bank-transfer details shown when a customer pays for a held slot (blank = not set up). */
+  bankName: string;
+  bankAccountTitle: string;
+  /** Account number or IBAN. */
+  bankAccountNumber: string;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
   events: ArenaEvent[];
   maintenance: Maintenance[];
   /** Membership plans (none = no membership offered). */
   plans: Plan[];
+  /** Site photos from the Images tab (active only; see `lib/images.ts`). */
+  images: SiteImage[];
 }
 
 export interface Booking {
@@ -228,6 +261,16 @@ export interface Booking {
   source?: string;
   /** `YYYY-MM-DD` the booking was created. */
   createdAt?: DateISO;
+  /** `held` only: ISO timestamp when the unpaid hold lapses. */
+  holdExpiresAt?: string;
+  /** ISO timestamp the payment screenshot was uploaded (`awaiting` from then). */
+  submittedAt?: string;
+  /** Who decided the payment (WhatsApp tap / 15-min auto / staff). */
+  decidedBy?: Decider;
+  /** ISO timestamp of that decision. */
+  decidedAt?: string;
+  /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
+  screenshot?: string;
 }
 
 export interface User {
@@ -235,7 +278,7 @@ export interface User {
   lastName: string;
   /** Unique key / identity. */
   phone: string;
-  /** Plaintext in the design only; `null` for walk-ins. */
+  /** Demo mode only (plaintext in localStorage); always `null` from the API — hashes never leave the server. */
   password: string | null;
   /** Contact email (required at sign-up; older accounts may have none). */
   email?: string;
@@ -263,6 +306,15 @@ export interface Registration {
   baseTotal?: number;
   /** The discount / deal applied (blank = none). */
   deal?: string;
+  /** ISO timestamp the payment screenshot was uploaded. */
+  submittedAt?: string;
+  /** Who decided the payment (WhatsApp tap / staff). */
+  decidedBy?: Decider;
+  decidedAt?: string;
+  /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
+  screenshot?: string;
+  /** Present when `status === 'cancelled'`. */
+  cancelledBy?: Actor;
 }
 
 /** The logged-in customer. Role is always `user`; `null` when logged out. */

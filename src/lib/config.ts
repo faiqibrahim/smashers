@@ -40,7 +40,8 @@ export const DEFAULT_CONFIG: Config = {
     note: "",
   })),
   closingBuffer: 0,
-  cancelCutoff: 60,
+  cancelCutoff: 90, // 1 h 30 min (client, 2026-12-06)
+  slideshowSeconds: 5,
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -50,6 +51,10 @@ export const DEFAULT_CONFIG: Config = {
   googleRating: null,
   googleReviews: null,
   reviewsUrl: "",
+  // Bank-transfer details for paying a held booking (owner fills these in the Settings tab).
+  bankName: "",
+  bankAccountTitle: "",
+  bankAccountNumber: "",
   social: {
     ig: "https://www.instagram.com/smashers_tt",
     fb: "https://www.facebook.com/share/1KAQNugALJ/",
@@ -102,6 +107,7 @@ export const DEFAULT_CONFIG: Config = {
   maintenance: [],
   // No membership yet (client spec 2026-12-03); add rows to the Plans tab to offer one.
   plans: [],
+  images: [],
 };
 
 /** Structured clone via JSON (matches the design's `clone`). */
@@ -143,6 +149,14 @@ export function mergeConfig(raw: unknown): Config {
   if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
     merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
   }
+  if (
+    typeof merged.slideshowSeconds !== "number" ||
+    !Number.isFinite(merged.slideshowSeconds) ||
+    merged.slideshowSeconds < 2 ||
+    merged.slideshowSeconds > 60
+  ) {
+    merged.slideshowSeconds = DEFAULT_CONFIG.slideshowSeconds;
+  }
   if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
     merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;
   }
@@ -168,6 +182,7 @@ export function mergeConfig(raw: unknown): Config {
     };
   });
   if (!Array.isArray(merged.plans)) merged.plans = [];
+  if (!Array.isArray(merged.images)) merged.images = [];
   for (const k of ["googleRating", "googleReviews"] as const) {
     const v = merged[k];
     if (typeof v !== "number" || !Number.isFinite(v)) merged[k] = null;

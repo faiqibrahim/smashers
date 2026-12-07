@@ -53,17 +53,18 @@ malformed rows rather than fail.
 
 | Tab | Columns | Notes |
 |---|---|---|
-| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source · deal · voucher · reversal | `status`: `confirmed` / `cancelled` / `no-show`. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `start` can be **any minute** (`6:06 PM`); the length is whole 30-minute steps (≥ 30 min). `session` = a Rates `id`; `players` only on older rows. Every online booking belongs to a logged-in customer (no guest bookings since 2026-12-04). `total` is after any discount; `baseTotal` + `deal` (e.g. `WELCOME10 · 10% off`) are set when a discount applied. `voucher` / `reversal` = the SJV / JV numbers the accounting sync posted (written by the app — leave alone). Extra columns staff add are kept when the app updates a row. |
-| **Customers** | phone · firstName · lastName · email · passwordHash · walkIn · createdAt · source · resetHash · resetExpires · resetAttempts · resetSent · account · discount · plan · planUntil | `phone` unique when set. `email` is required at sign-up (contact only; older accounts may have none and still log in). `passwordHash` is a server-side scrypt hash (never plaintext); blank = no account (walk-in / imported). `source` e.g. `accounts-import`. `reset*` = the forgot-password state (hash of the pending code, its expiry, wrong guesses, recent send times) — written by the app, leave alone. `account` = their account name in the Chart of Accounts (set by the accounting sync; staff may correct it). `discount` = a standing personal discount in % (e.g. `10`). `plan` = a Plans `id`, `planUntil` = last day of the membership (blank = open-ended). See matching rules below. |
-| **Registrations** | id · createdAt · eventId · phone · name · status · dates · total · baseTotal · deal · voucher · reversal | Linked to events by **id**, not title. `dates` = the event days registered for (comma list, `2026-12-05,2026-12-06`; blank on older rows = all days); `total` = Rs due (event `fee` × days less any discount, computed by the server); `baseTotal` / `deal` when discounted. `voucher` / `reversal` = SJV / JV numbers (one per day, comma list). |
-| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date · fee · status · account | `tables` are held on the grid between `start`–`end`; `date` (a one-off) overrides `days` (weekly). `fee` = Rs **per participant per day**; customers pick days when registering and pay fee × days. `price` is display text — leave it blank to show the fee ("Rs 2,500 / day"). `capacity` (0 = no cap) counts **per day**. `status` = `cancelled` hides the event (site, grid, registration) without deleting the row; deleting the row also works. `day`/`month`/`time` are display-only. `account` = the revenue account in the books (`Leagues`, `Training Session`); blank = registrations aren't posted to the books. |
+| **Bookings** | id · createdAt · date · start · end · tables · phone · firstName · lastName · session · players · durLabel · baseTotal · total · status · cancelledBy · source · deal · voucher · reversal · holdExpiresAt · submittedAt · decidedBy · decidedAt · screenshot | `status`: `held` / `awaiting` / `confirmed` / `denied` / `expired` / `cancelled` / `no-show` (WhatsApp payment lifecycle, [14-whatsapp-booking.md](./14-whatsapp-booking.md)): a customer booking starts `held` (10 min to pay), becomes `awaiting` once the bank-transfer screenshot is uploaded, then `confirmed` / `denied` by a staff WhatsApp tap (`decidedBy` `admin`), or `confirmed` automatically after 15 min (`auto`); staff walk-ins are `confirmed` (`staff`). The timestamps are ISO (UTC); `screenshot` is a signed staff link to the payment image. Append-only; cancel = update `status`. `date` is the day the session **opened** (a 1:00–2:00 AM booking on Friday night has Friday's date). `start` can be **any minute** (`6:06 PM`); the length is whole 30-minute steps (≥ 30 min). `session` = a Rates `id`; `players` only on older rows. Every online booking belongs to a logged-in customer (no guest bookings since 2026-12-04). `total` is after any discount; `baseTotal` + `deal` (e.g. `WELCOME10 · 10% off`) are set when a discount applied. `voucher` / `reversal` = the SJV / JV numbers the accounting sync posted (written by the app — leave alone). Extra columns staff add are kept when the app updates a row. |
+| **Customers** | phone · firstName · lastName · email · passwordHash · walkIn · createdAt · source · resetHash · resetExpires · resetAttempts · resetSent · account · discount · plan · planUntil · updatedAt · updatedWhat | `phone` unique when set. `phone` is a **WhatsApp number** and the login (phone + password since 2026-12-06; WhatsApp codes only at sign-up / forgot password). `email` is required at sign-up (contact only; customers can edit it and their name in the account Profile tab). `passwordHash` = scrypt hash (never the password). `updatedAt` = when the customer last changed their details or password (Pakistan time, e.g. `6 Dec 2026, 4:35 PM`) and `updatedWhat` = what changed (`name`, `email`, `name, email`, `password`, `password reset`, `signed up`) — written by the app, for the owner's reference. `walkIn` = TRUE for staff-created records that haven't signed up yet. `reset*` columns are legacy (unused) — leave or clear them. `source` e.g. `accounts-import`. `account` = their account name in the Chart of Accounts (set by the accounting sync; staff may correct it). `discount` = a standing personal discount in % (e.g. `10`). `plan` = a Plans `id`, `planUntil` = last day of the membership (blank = open-ended). See matching rules below. |
+| **Registrations** | id · createdAt · eventId · phone · name · status · dates · total · baseTotal · deal · voucher · reversal · submittedAt · decidedBy · decidedAt · screenshot · cancelledBy | Linked to events by **id**, not title. `status` = `awaiting` (payment screenshot sent, pending staff Confirm/Deny on WhatsApp) · `confirmed` · `denied` · `cancelled` (2026-12-06); `screenshot` = staff link to the payment image. `dates` = the event days registered for (comma list, `2026-12-05,2026-12-06`; blank on older rows = all days); `total` = Rs due (event `fee` × days less any discount, computed by the server); `baseTotal` / `deal` when discounted. `voucher` / `reversal` = SJV / JV numbers (one per day, comma list). |
+| **Events** | id · title · desc · day · month · time · price · color · public · capacity · tables · start · end · days · date · fee · status · account · image | `tables` are held on the grid between `start`–`end`; `date` (a one-off) overrides `days` (weekly). `fee` = Rs **per participant per day**; customers pick days when registering and pay fee × days. `price` is display text — leave it blank to show the fee ("Rs 2,500 / day"). `capacity` (0 = no cap) counts **per day**. `status` = `cancelled` hides the event (site, grid, registration) without deleting the row; deleting the row also works. `day`/`month`/`time` are display-only. `account` = the revenue account in the books (`Leagues`, `Training Session`); blank = registrations aren't posted to the books. `image` = the banner photo: the photo's **file name** in the Drive folder (e.g. `league.jpg`, or just `league`), a Google Drive link, or an **Images** `id`; blank = the colour banner. |
 | **Rates** | id · label · price | Session types customers pick (Singles / Doubles / Mix). `price` = Rs **per table per hour**; 30 minutes costs half. Row order = display order; the first row is the default. Old peak-rate rows (with `from`/`to`) are ignored. |
 | **Hours** | day · open · close · note | One row per weekday (`Mon`…`Sun`) for the normal hours, plus optional rows with a **date** in `day` (e.g. `20 Dec 2026`) that override that one day. `close` earlier than `open` = next morning (`3:00 PM` → `4:00 AM`). Write `Closed` in `open` to close a day. Bookings must end `closingBuffer` minutes before `close` (default **0** = the last booking may end exactly at closing). Missing tab → defaults (Mon–Thu 3 PM–1 AM, Fri–Sun 3 PM–4 AM). |
 | **Tables** | table · name · size · account | One row per table, in order (table 1, 2, …). `size` is display text, e.g. `15 ft × 28 ft`. The number of rows is the table count — add a row to add a table, delete one to remove it. `account` = its revenue account in the books (`Table 1`, …; blank = `Table <n>`). |
 | **Plans** | id · name · price · period · desc · discount · eventDiscount · active | **Membership plans** (none active today). `discount` / `eventDiscount` = % off bookings / event days for members. `active` = TRUE shows the plan in a "Membership" section on the site; with no active plan the section is hidden. Members are set per customer (Customers `plan` / `planUntil`); joining is at the arena. |
 | **Deals** | id · name · code · percent · amount · appliesTo · sessions · events · days · start · end · from · to · phones · plans · active · note | **Deals, promo codes, per-person offers** (server-only, never sent to the browser). See "Deals & discounts" below. |
+| **Images** | id · link · group · title · order · active · note · url | **Site photos** from the Google Drive folder "Smashers images" (shared with the service account as Viewer). `link` = the photo's file name in the folder (`league.jpg`) or Drive "Share → Copy link" (or the file id). `id` = a short name other tabs use (blank = the file id). `group` = where it's used (`events`, later `slideshow`, `club`, `gallery`…; blank = `gallery`). `order` = position in its group. `active` FALSE hides it; blank = shown. `url` = optional tap target for offer banners (`#book`, `wa.me/…`, `https://…`). See "Photos" below. |
 | **Maintenance** | id · tables · date · start · end · note | **Manual table closures.** `tables`: blank or `all` = every table, else `1` or `1,2`. `date`: blank = every day. `start`/`end`: blank = the whole day, else a time range (12-hour; end before start = next morning). `note` shows on the grid tooltip and the live board. Older sheets' single `table` column is still read. A row needs an `id` (any text). |
-| **Settings** | key · value | See "Settings keys" below. |
+| **Settings** | key · value | See "Settings keys" below. **Bank transfer (WhatsApp booking flow):** `bankName`, `bankAccountTitle`, `bankAccountNumber` — shown to customers when they pay for a held slot (blank = "contact us"). |
 
 ### Settings keys
 
@@ -72,7 +73,8 @@ malformed rows rather than fail.
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
 | heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
-| cancelCutoff | 60 | Customers can cancel online until this many minutes before the start (staff can cancel any time in the sheet) |
+| slideshowSeconds | 5 | Offers strip: seconds each banner takes to pass (2–60; bigger = slower) |
+| cancelCutoff | 90 | Customers can cancel online until this many minutes before the start (1 h 30 min, client 2026-12-06; staff can cancel any time in the sheet) |
 | contactPhone | +92 370 7350426 | Shown as a `tel:` link |
 | contactEmail | (blank) | Blank = hidden |
 | address | 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. | Links to `mapsUrl` |
@@ -130,6 +132,72 @@ Discounts are worked out by the server at booking / registration time. They
 the discount (`baseTotal`, `deal`) and the books get the net amount with the
 discount named in the narration. Two example deals ship switched off.
 
+**Promo codes are live from the sheet:** add or edit a row with a `code` and
+customers can use it straight away ("Have a promo code?" in the **booking**
+window — League / Group Training registrations have no promo field since
+2026-12-06, and the server ignores codes for them; automatic deals, personal
+and member discounts still apply to events) — no code change or redeploy. When a typed code doesn't
+apply, the customer sees why: *not a valid promo code* (no such code), *no
+longer active* (`active=FALSE`), *has expired* (past its `to` date), or *isn't
+valid for this booking* (its day / time / session / event / customer / `from`
+date doesn't fit). "← Back" closes the field and drops the code.
+
+**Student discount (shown on the booking window):** "25% off Monday–Thursday,
+4–7 PM with a valid student ID". The ID is checked at the club, so it isn't
+automatic online; staff can give students who show their card a promo code
+(e.g. `STUDENT25`: `percent=25 · days=Mon,Tue,Wed,Thu · start=4:00 PM ·
+end=7:00 PM · appliesTo=bookings`), or adjust the booking in the sheet.
+
+### Photos (owner how-to)
+Photos live in the Google Drive folder **"Smashers images"** (on the Smashers
+Google account), shared once with
+`smashers-sheets@smashers-arena.iam.gserviceaccount.com` as **Viewer**.
+Sub-folders are fine. The folder stays private: visitors only see the photo on
+the site, never the Drive link.
+
+1. Drag the photo into the folder (any size — the site shrinks it for phones).
+   Give it a clear name, e.g. `league.jpg` (Drive → right-click → Rename).
+2. **Quickest (events):** Events tab → that event's `image` = the file name
+   (`league.jpg`, or just `league`; any case) — or paste its Drive link
+   (right-click → **Share → Copy link**). It shows within about a minute.
+3. **Images tab** (for one photo used in several places, and later slideshows /
+   club photos): a row with `id` (short name, e.g. `league-banner`), `link`
+   (file name or Drive link), `group` (`events`, `slideshow`, `club`…), a
+   `title` (caption / alt text); then an event's `image` can be that id.
+
+Two photos with the same name: the most recently changed one is used — keep
+names unique.
+
+**Offers & updates strip** ("01 / What's new", under the hero): offer /
+announcement banners that flow right-to-left non-stop, like the orange band.
+Images rows with `group` = `slideshow`, in `order` (1, 2, 3 …); `title` = the
+text read to blind visitors / Google (not shown); `url` (optional) = where a
+tap goes — `#book` (booking), `#events`, `wa.me/92…` (WhatsApp) or an
+`https://…` link. Add a banner = add a row; change it = new file name / link in
+`link`; remove = delete the row or `active` = FALSE. Settings
+`slideshowSeconds` = how many seconds each banner takes to pass (default 5;
+bigger = slower). No rows = the section is hidden. Hover pauses it; "reduce
+motion" shows a still strip that scrolls sideways. Make banners **16:9**
+(e.g. 1600 × 900) so nothing is cut off.
+
+**Smash moments** ("06 / Gallery", before the "Visit us" section): the club's
+own photos. Images rows with `group` = `club`, in `order` (1 = first and
+biggest); `title` = caption (shown on hover and in the full-screen view). The
+wall shows 5 photos (one big + four small; fewer photos = an even row), "View
+all N photos" shows the rest; tapping a photo opens it full screen (‹ ›, swipe,
+arrow keys; Esc / ✕ closes). Remove = delete the row or `active` = FALSE. No
+club rows = the section is hidden. Any photo shape works (the wall crops to
+fit; the full-screen view shows the whole photo).
+
+Change a photo: paste a new link in the Images row. Hide it: `active` = FALSE
+or clear the event's `image`. A wrong/unshared link just shows the colour
+banner (no error). Technical: the browser loads `/api/images/<fileId>`
+(`src/app/api/images/[id]/route.ts`, `src/server/drive.ts`, read-only
+`drive.readonly` scope, Drive API enabled on GCP project `smashers-arena`);
+only files listed in Images / Events are served; cached a day on Netlify's CDN,
+so a replaced photo **with the same file** can take up to a day — use a new
+file/link to change it at once.
+
 ### Memberships (future-ready)
 Add a Plans row (`id=gold · name=Gold · price=6000 · period=month ·
 discount=15 · eventDiscount=10 · active=TRUE`) to show it on the site. Put a
@@ -163,14 +231,14 @@ placeholder; closingBuffer 30 → 0); add `--write` to apply. Safe to re-run. It
 or the accounting tabs. Production only with the owner's go-ahead.
 
 ### Customer identity & matching (decided 2026-12-02)
-- Identity is the phone. **"Has an account" = has a `passwordHash`.** Booking
-  online requires an account (since 2026-12-04); walk-ins / imported customers
-  sign up to book (their row is upgraded in place).
+- Identity is the **WhatsApp number**, proven by a one-time code (docs/14).
+  Booking online requires an account; walk-ins / imported customers verify
+  their number and give name + email to book (their row is upgraded in place).
 - **Imported customers** (from the accounting workbook) have a name but **no
   phone**. They are matched by **exact name** (`firstName lastName`, same
   spelling and case; extra spaces ignored):
   - a sign-up with no record for that phone and an exact name match claims
-    the row (upgraded in place with phone + email + hash).
+    the row (upgraded in place with phone + email).
 - **No exact match, or 2+ imported rows with the same name → they stay
   separate** (never guess). Staff can merge by hand in the sheet.
 

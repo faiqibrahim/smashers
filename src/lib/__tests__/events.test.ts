@@ -147,14 +147,30 @@ describe("buildAccountView", () => {
     expect(v.stats).toEqual({ sessions: 2, hours: 2.5, spent: 2400 });
   });
 
-  it("online cancellation closes 1 hour before the start", () => {
-    const soon = booking({ id: "soon", dateISO: today, startMin: 1110, endMin: 1170 }); // 6:30 PM
-    const later = booking({ id: "later", dateISO: today, startMin: 1200, endMin: 1260 }); // 8:00 PM
+  it("upcoming and registrations list the most recently made first (pending ones included)", () => {
+    const t0 = Date.UTC(2026, 5, 20, 10, 0);
+    const bookings = [
+      booking({ id: `b${t0}-aaa`, dateISO: "2026-07-01" }), // made first, plays later
+      booking({ id: `b${t0 + 3_600_000}-bbb`, dateISO: "2026-06-29", status: "held" }), // made last
+      booking({ id: `b${t0 + 60_000}-ccc`, dateISO: "2026-06-30", status: "awaiting" }),
+    ];
+    const regs = [
+      reg({ id: `r${t0}`, phone: SESSION.phone }),
+      reg({ id: `r${t0 + 120_000}`, phone: SESSION.phone, status: "awaiting" }),
+    ];
+    const v = buildAccountView({ bookings, registrations: regs, events: EVENTS, session: SESSION, today, nowMin: 1080 });
+    expect(v.upcoming.map((r) => r.id)).toEqual([`b${t0 + 3_600_000}-bbb`, `b${t0 + 60_000}-ccc`, `b${t0}-aaa`]);
+    expect(v.regs.map((r) => r.id)).toEqual([`r${t0 + 120_000}`, `r${t0}`]);
+  });
+
+  it("online cancellation closes 1 h 30 min before the start (the button then explains why)", () => {
+    const soon = booking({ id: "soon", dateISO: today, startMin: 1140, endMin: 1200 }); // 7:00 PM, 60 min away
+    const later = booking({ id: "later", dateISO: today, startMin: 1170, endMin: 1230 }); // 7:30 PM, exactly 90 min
     const v = buildAccountView({ bookings: [soon, later], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080 });
     const byId = Object.fromEntries(v.upcoming.map((r) => [r.id, r]));
-    expect(byId.soon).toMatchObject({ canCancel: false });
-    expect(byId.soon.cancelNote).toMatch(/closes 1 hour before/);
-    expect(byId.later).toMatchObject({ canCancel: true, cancelNote: "" });
+    expect(byId.soon).toMatchObject({ canCancel: false, cancelBlocked: true });
+    expect(byId.soon.cancelNote).toMatch(/closes 1 hr 30 min before/);
+    expect(byId.later).toMatchObject({ canCancel: true, cancelBlocked: false, cancelNote: "" });
     const v2 = buildAccountView({ bookings: [soon], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080, cancelCutoff: 15 });
     expect(v2.upcoming[0].canCancel).toBe(true);
   });

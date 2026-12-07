@@ -1,11 +1,22 @@
 # CLAUDE.md — guidance for agents working in this repo
 
 ## Start here (new session / new teammate)
-- **⏸ In progress (paused 2026-12-02): WhatsApp booking flow** on branch
-  `feature/whatsapp-booking` (**draft PR #8**, deployed to the `staging` branch →
-  https://staging--smashers-arena.netlify.app). Waiting on Meta business
-  verification. **Resume by checking out that branch and reading
-  `docs/STATUS.md` there**: decisions, owner to-dos, resume checklist.
+- **Current status + resume checklist: [`docs/STATUS.md`](./docs/STATUS.md)** — read first.
+- **Auth + payment (client change list 2026-12-06, supersedes the 2026-12-05
+  WhatsApp-code-only login):** login = **phone + password**; a **WhatsApp
+  one-time code** only verifies the number at **sign-up** (production form +
+  confirm password; a registered number can't sign up again) and for **forgot
+  password**. Bookings: `held` (10 min) → upload
+  bank-transfer screenshot → `awaiting` → staff tap **Confirm/Deny** on their
+  personal WhatsApps (`WHATSAPP_ADMIN_NUMBERS`, first tap wins) → `confirmed` /
+  `denied`; no answer in 15 min → auto-confirm. League / Group Training
+  registrations: screenshot → `awaiting` (no hold, **no auto-confirm**) → staff
+  Confirm/Deny. Customers cancel confirmed bookings ≥ 1 h 30 min before
+  (Settings `cancelCutoff` 90) and registrations ≥ 24 h before, with a WhatsApp
+  notice. Sender = main number
+  **03707350426 via coexistence**. Spec: [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md).
+  Teammates own UI/experience; **auth and payment code follow docs/14** —
+  no "pay at the arena" for bookings or paid registrations.
 - **Live:** https://smashers-arena.netlify.app — health: `/api/health` →
   `{"backend":"sheets","ok":true}`. Human onboarding (access, setup, workflow) is
   in [`README.md`](./README.md); this file is the agent-facing detail.
@@ -26,12 +37,12 @@
   history in **Upcoming / History** tabs (date, time, table, session, duration,
   amount, discount, status; completed = ended by the arena clock; stats);
   official IG/FB/YT/WA brand icons in the footer (Simple Icons, CC0); the rates
-  blurb "Prices are per table…" removed; **"Keep me logged in"** (opt-in) on
-  log in / sign up / reset = 10-day httpOnly cookie, otherwise a browser-session
-  cookie (≤ 1 day); passwords are never stored client-side — the browser's
-  password manager can save them (`autocomplete=username/current-password` +
-  Credential Management API; the phone is remembered on the device). Customers cancel online until 1 h before start
-  (Settings `cancelCutoff`).
+  blurb "Prices are per table…" removed; **"Keep me logged in"** (default ON
+  since the WhatsApp login — every login is a paid code) = 30-day httpOnly
+  cookie, otherwise a browser-session cookie (≤ 1 day); the phone is
+  remembered on the device. Customers cancel a **confirmed** booking online
+  until 1 h before start (Settings `cancelCutoff`); an unpaid **held** booking
+  can be dropped any time; one **awaiting** approval only via staff.
 - **Client update (2026-12-05, branch `feature/owner-flex-accounting`):**
   accounting sync (above; off by default); booking chart draws coloured bars
   for the full booking with the booker's name + time for everyone (client
@@ -49,8 +60,7 @@
   keyless Google Maps embed (`mapsEmbedQuery`) + directions / reviews buttons;
   Google rating = owner-entered Settings `googleRating`/`googleReviews` (blank
   hides it — no fake stats). **Accounts mandatory** for booking (email required
-  at sign-up); **forgot password** by 6-digit WhatsApp code
-  (`src/server/whatsapp.ts`; dev outbox at `/api/dev/outbox`). Manual table
+  at sign-up; login by WhatsApp code since 2026-12-05). Manual table
   closures by time range (Maintenance tab: tables/date/start/end). Events have
   a per-day `fee` + `status` (cancelled); registration is **by day** (fee ×
   days, `dates`/`total` in Registrations). Bookings start at **any minute**
@@ -63,16 +73,83 @@
   `npm run check:sheet` verifies sheet access.
 - **Open items / known follow-ups:** run `scripts/migrate-sheet.mts --write`
   on the **production** sheet (owner's go-ahead) when the 2026-12-04 update
-  ships (dev sheet already migrated); password-reset codes are only
-  delivered in dev (outbox) — real WhatsApp delivery arrives with the separate
-  WhatsApp PR #8 (pending; plugs into `whatsAppFromEnv()` in
-  `src/server/whatsapp.ts`), until then prod says "contact us on WhatsApp"; owner to enter the real
+  ships (dev sheet already migrated) — it also adds the WhatsApp booking
+  columns + bank Settings keys; WhatsApp go-live checklist in `docs/STATUS.md`
+  (Meta token/phone-number id/app secret, staff numbers, templates); owner to enter the real
   Google rating + review count (Settings `googleRating`/`googleReviews`);
   accounting cut-over (the accountant switches to the App DB; old workbook →
   archive); Sheets latency ~1 s per call (bookings take 3–5 s); mobile
   header/hero layout nits from the 2026-12-02 review (`docs/11-observations.md`).
 - **Safety rules:** never run tests/scripts against the **production** sheet
   (use dev); never commit/print secrets; ship via PR only (main is protected).
+
+## Site photos (2026-12-08)
+- Owner keeps photos in the Google Drive folder "Smashers images" (shared with
+  the service account as **Viewer**; Drive API enabled on `smashers-arena`),
+  lists them in the sheet's **Images** tab (id · link · group · title · order ·
+  active · note) and points Events `image` at a photo's **file name**, a Drive link, or an
+  Images id (names resolved via `DriveClient.listImages`, cached 1 min, only
+  when a cell looks like a name).
+  Built once for events now and slideshows / club gallery later
+  (`imagesIn(cfg.images, "slideshow")`). Code: `lib/images.ts` (link parsing,
+  resolve), `server/drive.ts` (read-only client, images only, ≤ 20 MB),
+  `api/images/[id]` (serves only files the sheet lists; CDN-cached a day),
+  `EventCard.tsx` (`next/image` resizes), `ClubSlideshow.tsx` ("01 / What's
+  new — Offers & updates" under the hero: offer banners from Images
+  `group` = slideshow scrolling non-stop like the marquee (`sm-marquee`),
+  optional `url` tap target via `safeUrl`, Settings `slideshowSeconds` = seconds
+  per banner; hidden without rows). `ClubGallery.tsx` ("06 / Gallery — Smash
+  moments", before Visit us: Images `group` = club, photo wall 1 big + 4,
+  "View all", full-screen lightbox). How-to: docs/13 "Photos".
+
+## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
+- **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer
+  screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /
+  `denied`; 15 min without an answer → auto-confirm. Timers are pure
+  (`src/lib/bookingStatus.ts`), applied lazily on every read, and persisted by
+  a minute sweep (`netlify/functions/sweep.mts` → `/api/cron/sweep`; scheduled
+  functions run on **production only**).
+- **Server:** `src/server/service.ts` (`login`, `phoneRegistered`,
+  `requestCode(phone, "signup"|"reset")`, `verifyCode`, `register`,
+  `resetPassword`; `createBooking` → hold, `submitPayment`, `decide` (booking
+  `b…` or registration `r…`), `sweep`, `getScreenshot`,
+  `createRegistration(…, file)` → `awaiting`; accounting posts only on confirm via
+  `postConfirmed` / `postRegistrationOnce`), `src/server/whatsapp.ts` (Meta Cloud API sender, dev
+  outbox, webhook signature + button parsing), `src/server/storage.ts`
+  (Netlify Blobs / `.data/` locally; one store per sheet), `src/server/http.ts`
+  (env wiring, cookies incl. the 15-min password-reset cookie, signed screenshot links).
+- **Routes:** `api/auth/{login,code,signup,verify,reset,session,password}`, `api/users/exists`,
+  `api/users/me` (GET/PATCH own profile; PATCH re-issues the session cookie with the new name, same expiry),
+  `api/bookings/[id]/{payment,screenshot}`, `api/whatsapp/webhook`,
+  `api/cron/sweep`, `api/dev/outbox[/tap]` (local only), `api/health?deep=1`
+  (times sheet, storage incl. a missing-key read, and reach to Meta).
+- **UI:** `components/customer/modals/AuthModal.tsx` (Log in / Sign up /
+  Forgot password tabs), `BookingModal.tsx` (quote/promo with ← Back + student
+  note → hold → countdown + `BankTransfer` + upload → awaiting → outcome),
+  `RegisterModal.tsx` (days → `BankTransfer` + screenshot → pending),
+  `AccountModal.tsx` (upload payment for held rows; Cancel + policy popups for
+  bookings and registrations; **Profile** tab = `ProfilePanel.tsx`: edit name +
+  email, phone read-only, change password with the current one), grid shows other people's holds as "On hold" +
+  countdown (`lib/grid.ts`, `BookingGrid.tsx`) and opens at the current time.
+  Screenshots are shrunk in the browser (`lib/image.ts`) and staff reviews are
+  sent after the response (Netlify time limit).
+- **Gotchas:**
+  - Netlify Blobs: reading a **missing** key hangs on Netlify's Next runtime —
+    `storage.ts` checks existence with `list` first. Keep that.
+  - Templates are sent **by name with positional variables**
+    (`docs/whatsapp-templates.md`); changing a template's text in Meta is fine,
+    changing its variable order / buttons breaks the code. Names live in
+    `TEMPLATES` (`whatsapp.ts`). Since 2026-12-06 no message shows a reference
+    number: `payment_review`, `booking_confirmed` (+ cancellation note) and
+    `booking_denied` must be **edited** in Meta (one variable fewer; main
+    doesn't send them, so that's safe), and `booking_cancelled`,
+    `registration_review` / `_confirmed` / `_denied` / `_cancelled` created +
+    approved on WhatsApp account 676829571845822 (`login_code` unchanged).
+  - Only taps from `WHATSAPP_ADMIN_NUMBERS` count; staff numbers are personal
+    data — keep them in Netlify env, **never in the repo**.
+  - Local dev = simulated WhatsApp (`DEV_OUTBOX=1`, codes on screen,
+    `POST /api/dev/outbox/tap`); real messages only on staging/production
+    (every message is billed, ~$0.015 each in Pakistan).
 
 ## What this project is
 Smashers Arena: the public **customer site** for a table-tennis arena in Lahore
@@ -110,8 +187,10 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   (user-requested 2026-12-05, `src/server/accounting.ts` + `ledger.ts`):
   append-only SJV / JV rows and new Chart of Accounts rows, never editing or
   deleting existing entries, and **off** unless Settings `accountingSync`=TRUE
-  + `accountingFrom` (owner flips it at cut-over). Payments (BRV/CRV) are not
-  posted yet (WhatsApp PR #8). The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
+  + `accountingFrom` (owner flips it at cut-over). A booking is a **sale only
+  once confirmed** (WhatsApp approval, 15-min auto-confirm, or staff) — holds
+  and payments awaiting approval are never posted. Payment receipts (BRV/CRV)
+  are not posted yet. The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
   (it would discard entries made in the App DB).
 - **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
   forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for
@@ -143,8 +222,9 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   in `docs/13-sheets-schema.md` (exact-name linking of imported customers;
   everything in Asia/Karachi time).
 - Server-side rules: re-check slot availability before appending a booking;
-  passwords stored hashed; session = signed httpOnly cookie; staff passcode in
-  env, never in the sheet or client bundle.
+  no passwords (WhatsApp code login, codes hashed + rate-limited); session =
+  signed httpOnly cookie; staff passcode in env, never in the sheet or client
+  bundle.
 - Customer import from the accounting workbook (read-only, Viewer access):
   `scripts/import-customers.mts` — dry run by default, idempotent; see the
   schema doc. Production was seeded with 881 customers on 2026-12-02.

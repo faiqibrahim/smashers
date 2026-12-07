@@ -78,7 +78,7 @@ const OLD_EVENT_PRICE: Record<string, string> = {
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
 ]);
-const NEW_TABS = ["Hours", "Tables", "Plans", "Deals"];
+const NEW_TABS = ["Hours", "Tables", "Plans", "Deals", "Images"];
 /** Revenue accounts in the books for the default events (accounting sync). */
 const EVENT_ACCOUNTS: Record<string, string> = { "ranking-league": "Leagues", "group-training": "Training Session" };
 
@@ -181,7 +181,7 @@ async function main() {
   }
 
   // 2. Missing header columns on existing app tabs
-  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables"]) {
+  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables", "Images"]) {
     if (!existing.has(tab)) continue;
     const head = (await readTab(tab))[0] ?? [];
     const missing = (TABS[tab][0] as string[]).filter((h) => !head.includes(h));

@@ -3,17 +3,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRepository, type NewBooking } from "@/lib/data";
 import type { Booking } from "@/types";
+import { compressImage } from "@/lib/image";
 import { queryKeys } from "./queryKeys";
 
 /**
  * All bookings (any status). Availability is global, so the grid and the live
- * schedule read this; it refreshes every minute while the page is visible.
+ * schedule read this; it refreshes every minute while the page is visible
+ * (`pollMs` faster, e.g. while a payment awaits approval).
  */
-export function useBookings() {
+export function useBookings(opts: { pollMs?: number } = {}) {
   return useQuery({
     queryKey: queryKeys.bookings,
     queryFn: () => getRepository().listBookings(),
-    refetchInterval: 60_000,
+    refetchInterval: opts.pollMs ?? 60_000,
   });
 }
 
@@ -33,5 +35,16 @@ export function useUpdateBooking() {
       getRepository().updateBooking(id, patch),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: queryKeys.bookings }),
+  });
+}
+
+/** Upload the bank-transfer screenshot for a held booking. */
+export function useSubmitPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    // Shrink big phone screenshots first (upload limits, slow mobile data).
+    mutationFn: async ({ id, file }: { id: string; file: File }) =>
+      getRepository().submitPayment(id, await compressImage(file)),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.bookings }),
   });
 }

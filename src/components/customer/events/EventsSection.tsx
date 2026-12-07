@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ArenaEvent, Session } from "@/types";
+import type { Config, Session } from "@/types";
 import { useRegistrations } from "@/lib/hooks";
 import { useToday } from "@/lib/hooks/useToday";
 import { useToast } from "@/components/ui";
@@ -15,14 +15,16 @@ import { EventCard } from "./EventCard";
  * logged-out attempt routes to the auth modal, then continues after login.
  */
 export function EventsSection({
-  events,
+  config,
   session,
   onRequestLogin,
 }: {
-  events: ArenaEvent[];
+  /** Events + the bank-transfer details for paid registrations. */
+  config: Config;
   session: Session | null;
   onRequestLogin: () => void;
 }) {
+  const events = config.events;
   const { toast } = useToast();
   const { data: regsData } = useRegistrations();
   const registrations = useMemo(() => regsData ?? [], [regsData]);
@@ -59,7 +61,7 @@ export function EventsSection({
         <div className="mb-[50px] flex flex-wrap items-end justify-between gap-5">
           <div>
             <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-              04 / What&apos;s on
+              05 / What&apos;s on
             </div>
             <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
               Leagues &amp;
@@ -86,6 +88,7 @@ export function EventsSection({
         session={session}
         registrations={registrations}
         today={today}
+        config={config}
       />
     </section>
   );

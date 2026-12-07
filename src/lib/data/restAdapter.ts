@@ -7,13 +7,15 @@
 
 import type { Booking, Config, Registration, Session, User } from "@/types";
 import type {
-  AuthResult,
+  LoginResult,
   NewBooking,
   NewRegistration,
   NewUser,
+  Profile,
+  ProfileResult,
+  ProfileUpdate,
   Quote,
   QuoteRequest,
-  ResetRequestResult,
   SmashersRepository,
 } from "./types";
 
@@ -22,15 +24,27 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The parsed response body, when there was one. */
+    public body?: unknown,
   ) {
     super(message);
   }
 }
 
+/** When the host (not our API) answers — e.g. an upload too large or a timeout — say what happened. */
+function fallbackMessage(status: number): string {
+  if (status === 413) return "That file is too large. Please upload a smaller screenshot (under 4 MB).";
+  if (status === 502 || status === 504) {
+    return "The server took too long to answer. Check My bookings before trying again — it may have gone through.";
+  }
+  return "Something went wrong. Please try again.";
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: init.body ? { "content-type": "application/json" } : undefined,
+    // FormData (screenshot upload) sets its own multipart content-type.
+    headers: typeof init.body === "string" ? { "content-type": "application/json" } : undefined,
     credentials: "same-origin",
     cache: "no-store",
   });
@@ -38,13 +52,19 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     | (T & { error?: string; message?: string })
     | null;
   if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      data?.error ?? "error",
-      data?.message ?? "Something went wrong. Please try again.",
-    );
+    throw new ApiError(res.status, data?.error ?? "error", data?.message ?? fallbackMessage(res.status), data);
   }
   return data as T;
+}
+
+/** Login steps return their result body even on 400/429 (bad code, rate limit) so the UI can be precise. */
+async function loginCall(path: string, data: unknown): Promise<LoginResult> {
+  try {
+    return await call<LoginResult>(path, send("POST", data));
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 400 || e.status === 429) && e.body) return e.body as LoginResult;
+    throw e;
+  }
 }
 
 const send = (method: string, data?: unknown): RequestInit => ({
@@ -61,6 +81,11 @@ export function createRestAdapter(): SmashersRepository {
     createBooking: (input: NewBooking) => call<Booking>("/bookings", send("POST", input)),
     updateBooking: (id, patch) =>
       call<Booking>(`/bookings/${encodeURIComponent(id)}`, send("PATCH", patch)),
+    async submitPayment(id, file) {
+      const form = new FormData();
+      form.append("file", file);
+      return call<Booking>(`/bookings/${encodeURIComponent(id)}/payment`, { method: "POST", body: form });
+    },
 
     quote: (input: QuoteRequest) => call<Quote>("/quote", send("POST", input)),
 
@@ -70,29 +95,32 @@ export function createRestAdapter(): SmashersRepository {
       return users.find((u) => u.phone === phone) ?? null;
     },
     saveUser: (user) => call<User>("/users", send("PUT", user)),
-    async phoneRegistered(phone) {
-      const { exists } = await call<{ exists: boolean }>(
-        `/users/exists?phone=${encodeURIComponent(phone)}`,
-      );
-      return exists;
-    },
 
     listRegistrations: () => call<Registration[]>("/registrations"),
-    createRegistration: (input: NewRegistration) =>
-      call<Registration>("/registrations", send("POST", input)),
+    async createRegistration(input: NewRegistration, file?: Blob) {
+      if (!file) return call<Registration>("/registrations", send("POST", input));
+      const form = new FormData();
+      form.append("data", JSON.stringify(input));
+      form.append("file", file);
+      return call<Registration>("/registrations", { method: "POST", body: form });
+    },
     updateRegistration: (id, patch) =>
       call<Registration>(`/registrations/${encodeURIComponent(id)}`, send("PATCH", patch)),
 
-    login: (phone, password, remember = false) =>
-      call<AuthResult>("/auth/login", send("POST", { phone, password, remember })),
-    register: (input: NewUser) => call<AuthResult>("/auth/register", send("POST", input)),
-    requestPasswordReset: (phone) =>
-      call<ResetRequestResult>("/auth/reset/request", send("POST", { phone })),
-    resetPassword: (phone, code, password, remember = false) =>
-      call<AuthResult>("/auth/reset/confirm", send("POST", { phone, code, password, remember })),
+    login: (phone, password, remember = true) => loginCall("/auth/login", { phone, password, remember }),
+    async phoneRegistered(phone) {
+      return (await call<{ exists: boolean }>(`/users/exists?phone=${encodeURIComponent(phone)}`)).exists;
+    },
+    requestCode: (phone, purpose) => loginCall("/auth/code", { phone, purpose }),
+    register: (input: NewUser, remember = true) => loginCall("/auth/signup", { ...input, remember }),
+    verifyResetCode: (phone, code) => loginCall("/auth/verify", { phone, code }),
+    resetPassword: (password, remember = true) => loginCall("/auth/reset", { password, remember }),
     getSession: () => call<Session | null>("/auth/session"),
+    getProfile: () => call<Profile | null>("/users/me"),
+    updateProfile: (update: ProfileUpdate) => call<ProfileResult>("/users/me", send("PATCH", update)),
+    changePassword: (current, next) => call<ProfileResult>("/auth/password", send("POST", { current, next })),
     async setSession(session) {
-      // Sessions are minted server-side by login/register; only logout is client-driven.
+      // Sessions are minted server-side (login / sign-up / reset); only logout is client-driven.
       if (session) throw new Error("setSession(session) is not supported by the API adapter");
       await call("/auth/session", send("DELETE"));
     },

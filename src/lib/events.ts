@@ -98,8 +98,11 @@ export function eventPriceLabel(e: ArenaEvent): string {
 }
 
 /** Live (not cancelled) registrations for an event. */
+/** Registrations that take a place: pending approval or confirmed (not cancelled / denied). */
+export const regTakesPlace = (r: Registration) => r.status === "confirmed" || r.status === "awaiting";
+
 function liveRegs(registrations: Registration[], eventId: string): Registration[] {
-  return registrations.filter((r) => r.eventName === eventId && r.status !== "cancelled");
+  return registrations.filter((r) => r.eventName === eventId && regTakesPlace(r));
 }
 
 /** Does a registration cover `date`? Older undated registrations count for every day. */
@@ -175,6 +178,8 @@ export interface EventCardVM {
   price: string;
   /** Accent colour for the banner gradient + invite tag. */
   color: string;
+  /** Banner photo URL (`/api/images/…`); absent = the colour banner. */
+  image?: string;
   /** "OPEN TO ALL" | "INVITE ONLY". */
   tag: string;
   /** true → tag rendered in acid green (public); false → orange (invite). */
@@ -204,7 +209,7 @@ export function buildEventsView(args: {
 
   const counts = new Map<string, number>();
   for (const r of registrations) {
-    if (r.status === "cancelled") continue;
+    if (!regTakesPlace(r)) continue;
     counts.set(r.eventName, (counts.get(r.eventName) ?? 0) + 1);
   }
 
@@ -225,7 +230,7 @@ export function buildEventsView(args: {
       registered =
         !!phone &&
         registrations.some(
-          (r) => r.phone === phone && r.eventName === e.id && r.status !== "cancelled",
+          (r) => r.phone === phone && r.eventName === e.id && regTakesPlace(r),
         );
       full = cap > 0 && joined >= cap && !registered;
     }
@@ -248,6 +253,7 @@ export function buildEventsView(args: {
       time: e.time,
       price: eventPriceLabel(e),
       color: e.color,
+      ...(e.image ? { image: e.image } : {}),
       tag: pub ? "OPEN TO ALL" : "INVITE ONLY",
       tagPublic: pub,
       regNote: !pub
@@ -262,6 +268,19 @@ export function buildEventsView(args: {
       canRegister: state === "register",
     };
   });
+}
+
+/**
+ * When a registration's event begins: its first registered day at the event's
+ * start time (null for older, undated registrations or an unknown event).
+ */
+export function registrationStart(
+  r: Registration,
+  cfg: { events: ArenaEvent[] },
+): { dateISO: string; startMin: number } | null {
+  const event = cfg.events.find((e) => e.id === r.eventName);
+  const first = [...(r.dates ?? [])].sort()[0];
+  return event && first ? { dateISO: first, startMin: event.startMin } : null;
 }
 
 /** 60 → "1 hour", 90 → "1 hr 30 min", 30 → "30 minutes", 120 → "2 hours". */
@@ -295,11 +314,15 @@ export interface AccountBookingRow {
   deal: string;
   /** "Confirmed" · "Completed" · "Cancelled" · "Cancelled by staff" · "No-show". */
   statusLabel: string;
+  /** Raw status (held / awaiting drive the "pay" action + amber label). */
+  status: Booking["status"];
   /** true = confirmed / completed (acid), false = cancelled / no-show (red). */
   ok: boolean;
   cancelled: boolean;
-  /** Confirmed and more than the cut-off (1 hour) before the start → the customer may cancel. */
+  /** An unpaid hold, or confirmed and more than the cut-off (1 h 30 min) before the start → the customer may cancel. */
   canCancel: boolean;
+  /** Confirmed but inside the cut-off: the Cancel button explains why it's too late. */
+  cancelBlocked: boolean;
   /** Why an upcoming booking can't be cancelled online any more ("" otherwise). */
   cancelNote: string;
 }
@@ -311,6 +334,13 @@ export interface AccountRegRow {
   dates: string;
   /** "Rs 5,000" (blank when unknown). */
   total: string;
+  status: Registration["status"];
+  /** "Registered" · "Pending approval" · "Payment not verified". */
+  statusLabel: string;
+  /** More than 24 hours before the event → the customer may cancel. */
+  canCancel: boolean;
+  /** Within 24 hours of the event: the Cancel button explains why it's too late. */
+  cancelBlocked: boolean;
 }
 
 export interface AccountView {
@@ -332,6 +362,17 @@ function dayNumber(iso: string): number {
 /** Minutes since epoch-day 0 at arena time (a 1 AM end belongs to the next morning). */
 const absMin = (dateISO: string, min: number) => dayNumber(dateISO) * 1440 + min;
 
+/** Customers can't cancel a registration within 24 hours of the event. */
+export const REG_CANCEL_MINUTES = 24 * 60;
+
+/** Labels for the WhatsApp payment flow's statuses (docs/14-whatsapp-booking.md). */
+const PENDING_LABEL: Partial<Record<Booking["status"], string>> = {
+  held: "Held — upload payment",
+  awaiting: "Awaiting approval",
+  denied: "Payment not verified",
+  expired: "Hold expired",
+};
+
 function bookingRow(
   b: Booking,
   over: boolean,
@@ -343,10 +384,13 @@ function bookingRow(
 ): AccountBookingRow {
   const lateToCancel = b.status === "confirmed" && !over && until < cutoff;
   const cancelled = b.status === "cancelled";
+  const pending = PENDING_LABEL[b.status];
   const session = sessions.find((s) => s.id === b.session)?.label ?? "";
   const extra = session || (b.players ? `${b.players} ${b.players === 1 ? "player" : "players"}` : "");
   const statusLabel = cancelled
     ? `Cancelled${b.cancelledBy === "admin" ? " by staff" : ""}`
+    : pending
+      ? pending
     : b.status === "no-show"
       ? "No-show"
       : over
@@ -363,9 +407,13 @@ function bookingRow(
     total: money(b.total),
     deal: b.deal ?? "",
     statusLabel,
+    status: b.status,
     ok: b.status === "confirmed",
     cancelled,
-    canCancel: b.status === "confirmed" && !over && !lateToCancel,
+    // An unpaid hold can be dropped any time; a paid one awaiting approval goes
+    // through staff (refunds are manual); confirmed ones respect the cut-off.
+    canCancel: !over && (b.status === "held" || (b.status === "confirmed" && !lateToCancel)),
+    cancelBlocked: lateToCancel,
     cancelNote: lateToCancel
       ? `Online cancellation closes ${cutoffLabel(cutoff)} before the start — call or WhatsApp us.`
       : "",
@@ -378,6 +426,18 @@ function bookingRow(
  * plus their event registrations (titles resolved from config by id). `now` is
  * the arena clock; without it, "today" counts as upcoming all day.
  */
+/**
+ * When a booking / registration was made, for "newest first" lists: the ids
+ * carry the creation time (`b1796…-x7k2`, `r1796…`); older / seeded rows fall
+ * back to their `createdAt` day.
+ */
+export function madeAt(x: { id: string; createdAt?: string }): number {
+  const ms = /^[a-z](\d{12,})/.exec(x.id)?.[1];
+  if (ms) return Number(ms);
+  const day = x.createdAt ? Date.parse(x.createdAt + "T00:00:00Z") : NaN;
+  return Number.isNaN(day) ? 0 : day;
+}
+
 export function buildAccountView(args: {
   bookings: Booking[];
   registrations: Registration[];
@@ -386,7 +446,7 @@ export function buildAccountView(args: {
   today: string;
   /** Minutes past midnight now (arena time); default = start of `today`. */
   nowMin?: number;
-  /** Customers may cancel until this many minutes before the start (default 60). */
+  /** Customers may cancel until this many minutes before the start (default 90). */
   cancelCutoff?: number;
   tableList?: TableInfo[];
   sessions?: SessionType[];
@@ -401,12 +461,15 @@ export function buildAccountView(args: {
   const ended = (b: Booking) => absMin(b.dateISO, b.endMin) <= now;
   const start = (b: Booking) => absMin(b.dateISO, b.startMin);
   const mine = bookings.filter((b) => b.phone === session.phone);
-  const isUpcoming = (b: Booking) => b.status === "confirmed" && !ended(b);
+  // Held (unpaid), awaiting approval and confirmed bookings are all still "upcoming".
+  const isUpcoming = (b: Booking) =>
+    (b.status === "confirmed" || b.status === "held" || b.status === "awaiting") && !ended(b);
 
+  // Newest booking first (client, 2026-12-07); ties (same moment) by start time.
   const upcoming = mine
     .filter(isUpcoming)
-    .sort((a, b) => start(a) - start(b))
-    .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 60));
+    .sort((a, b) => madeAt(b) - madeAt(a) || start(a) - start(b))
+    .map((b) => bookingRow(b, false, tableList, sessions, start(b) - now, args.cancelCutoff ?? 90));
   const history = mine.filter((b) => !isUpcoming(b)).sort((a, b) => start(b) - start(a));
   const past = history.map((b) => bookingRow(b, ended(b), tableList, sessions));
 
@@ -418,14 +481,27 @@ export function buildAccountView(args: {
   };
 
   const titleOf = (id: string) => events.find((e) => e.id === id)?.title ?? id;
+  // Pending, confirmed and denied registrations (cancelled ones drop off).
   const regs = registrations
     .filter((r) => r.phone === session.phone && r.status !== "cancelled")
-    .map((r) => ({
-      id: r.id,
-      name: titleOf(r.eventName),
-      dates: (r.dates ?? []).map(isoLabel).join(" · "),
-      total: r.total != null && r.dates?.length ? money(r.total) : "",
-    }));
+    .sort((a, b) => madeAt(b) - madeAt(a)) // newest first
+    .map((r) => {
+      const begins = registrationStart(r, { events });
+      const at = begins ? absMin(begins.dateISO, begins.startMin) : null;
+      const ended = at != null && at <= now;
+      const late = at != null && at - now < REG_CANCEL_MINUTES;
+      const live = r.status === "confirmed" || r.status === "awaiting";
+      return {
+        id: r.id,
+        name: titleOf(r.eventName),
+        dates: (r.dates ?? []).map(isoLabel).join(" · "),
+        total: r.total != null && r.dates?.length ? money(r.total) : "",
+        status: r.status,
+        statusLabel: r.status === "awaiting" ? "Pending approval" : r.status === "denied" ? "Payment not verified" : "Registered",
+        canCancel: live && !ended && !late,
+        cancelBlocked: live && !ended && late,
+      };
+    });
 
   return { upcoming, past, regs, stats };
 }

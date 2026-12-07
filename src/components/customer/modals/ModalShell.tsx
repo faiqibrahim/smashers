@@ -65,7 +65,7 @@ export function ModalShell({
         data-testid={testId}
         className={cn(
           "relative max-h-[88vh] w-full overflow-auto rounded-[20px] border border-white/[0.12]",
-          "bg-[linear-gradient(180deg,#17171c,#101013)] p-[30px] text-[var(--text)]",
+          "bg-[linear-gradient(180deg,#17171c,#101013)] p-[22px] sm:p-[30px] text-[var(--text)]",
           "shadow-[0_30px_80px_rgba(0,0,0,0.6)] outline-none animate-[sm-rise_0.2s_ease-out]",
           maxWidth,
         )}

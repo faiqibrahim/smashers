@@ -16,6 +16,7 @@ import type {
 } from "@/types";
 import { mergeConfig } from "@/lib/config";
 import { todayISO } from "@/lib/date";
+import { APPROVAL_MINUTES, effectiveBooking, holdExpiry } from "@/lib/bookingStatus";
 import { buildSeed } from "./seed";
 import { eventOccurrences, registrationTotal } from "@/lib/events";
 import { computeTotal } from "@/lib/pricing";
@@ -23,13 +24,16 @@ import { SLOT_MINUTES } from "@/lib/time";
 import { defaultStorage } from "./memoryStorage";
 import {
   STORAGE_KEYS as K,
-  type AuthResult,
+  type CodePurpose,
+  type LoginResult,
   type NewBooking,
   type NewRegistration,
   type NewUser,
+  type Profile,
+  type ProfileResult,
+  type ProfileUpdate,
   type Quote,
   type QuoteRequest,
-  type ResetRequestResult,
   type SmashersRepository,
   type StorageLike,
 } from "./types";
@@ -50,6 +54,18 @@ export function createLocalAdapter(
 ): SmashersRepository {
   const storage = opts.storage ?? defaultStorage();
   const now = opts.now ?? (() => new Date());
+  // Demo login state (in memory: a code is only valid until the page reloads).
+  let pendingCode: { phone: string; code: string; purpose: CodePurpose } | null = null;
+  let resetPhone: string | null = null;
+
+  /** Check (and consume) the demo code; the error, or null when it's right. */
+  function takeCode(phone: string, code: string, purpose: CodePurpose): LoginResult["error"] | null {
+    if (!pendingCode || pendingCode.phone !== phone || pendingCode.purpose !== purpose) return "expired";
+    if (code.replace(/\D/g, "") !== pendingCode.code) return "bad-code";
+    pendingCode = null;
+    return null;
+  }
+  const toSession = (u: User): Session => ({ role: "user", phone: u.phone, firstName: u.firstName, lastName: u.lastName });
 
   function read<T>(key: string, fallback: T): T {
     try {
@@ -103,7 +119,8 @@ export function createLocalAdapter(
 
     // ── Bookings ──
     async listBookings(): Promise<Booking[]> {
-      return readBookings();
+      const t = now();
+      return readBookings().map((b) => effectiveBooking(b, t));
     },
     async createBooking(input: NewBooking): Promise<Booking> {
       // Same rule as the API: every booking needs a logged-in account (or staff).
@@ -118,11 +135,30 @@ export function createLocalAdapter(
         ...(owner ? { phone: owner.phone, firstName: owner.firstName, lastName: owner.lastName } : {}),
         id: input.id ?? `b${now().getTime()}-${randomSuffix()}`,
         createdAt: input.createdAt ?? todayISO(now()),
+        // Same lifecycle as the API: customers hold (10 min to pay); staff confirm directly.
+        status: owner ? "held" : (input.status ?? "confirmed"),
+        ...(owner ? { holdExpiresAt: holdExpiry(now()) } : {}),
       };
       const all = readBookings();
       all.push(booking);
       write(K.bookings, all);
       return booking;
+    },
+    async submitPayment(id: string, file: Blob): Promise<Booking> {
+      const all = readBookings();
+      const i = all.findIndex((b) => b.id === id);
+      if (i < 0) throw new Error(`Booking not found: ${id}`);
+      const current = effectiveBooking(all[i], now());
+      if (current.status === "expired") throw new Error("Your 10-minute hold expired — please pick the slot again.");
+      if (current.status !== "held") throw new Error("This booking isn't waiting for payment.");
+      if (!file.type.startsWith("image/")) throw new Error("Please upload a screenshot image.");
+      // Demo: no staff on WhatsApp, so backdate the submission so the 15-minute
+      // auto-confirm lands ~20 seconds from now.
+      const submittedAt = new Date(now().getTime() - APPROVAL_MINUTES * 60_000 + 20_000).toISOString();
+      const updated: Booking = { ...all[i], status: "awaiting", holdExpiresAt: undefined, submittedAt, screenshot: "uploaded" };
+      all[i] = updated;
+      write(K.bookings, all);
+      return updated;
     },
     async updateBooking(id: string, patch: Partial<Booking>): Promise<Booking> {
       const all = readBookings();
@@ -164,15 +200,17 @@ export function createLocalAdapter(
       return user;
     },
 
-    async phoneRegistered(phone: string): Promise<boolean> {
-      return readUsers().some((u) => u.phone === phone && u.password != null);
-    },
-
     // ── Event registrations ──
     async listRegistrations(): Promise<Registration[]> {
-      return readRegs();
+      // Demo: no staff on WhatsApp, so a paid registration is "approved" ~20 s after submitting.
+      const t = now().getTime();
+      return readRegs().map((r) =>
+        r.status === "awaiting" && r.submittedAt && Date.parse(r.submittedAt) + 20_000 <= t
+          ? { ...r, status: "confirmed" as const, decidedBy: "admin" as const }
+          : r,
+      );
     },
-    async createRegistration(input: NewRegistration): Promise<Registration> {
+    async createRegistration(input: NewRegistration, file?: Blob): Promise<Registration> {
       if (!read<Session | null>(K.session, null) && !read<boolean>(K.staffAuth, false)) {
         throw new Error("Log in to register for events");
       }
@@ -183,13 +221,17 @@ export function createLocalAdapter(
       if (!dates.length) throw new Error("Choose at least one day.");
       const { promoCode: _promo, ...regFields } = input;
       void _promo;
+      const total = event ? registrationTotal(event, dates.length) : 0;
+      const paid = total > 0 && !read<boolean>(K.staffAuth, false);
+      if (paid && !file) throw new Error("Please attach your payment screenshot.");
       const reg: Registration = {
         ...regFields,
         dates,
-        total: event ? registrationTotal(event, dates.length) : 0,
+        total,
         id: `r${now().getTime()}-${randomSuffix()}`,
         createdAt: todayISO(now()),
-        status: input.status ?? "confirmed",
+        status: paid ? "awaiting" : (input.status ?? "confirmed"),
+        ...(paid ? { submittedAt: now().toISOString(), screenshot: "uploaded" } : {}),
       };
       const all = readRegs();
       all.push(reg);
@@ -209,85 +251,104 @@ export function createLocalAdapter(
       return updated;
     },
 
-    // ── Customer auth + session ──
-    async login(phone: string, password: string): Promise<AuthResult> {
-      const user = readUsers().find((u) => u.phone === phone);
-      if (!user) return { ok: false, session: null, error: "not-found" };
-      if (user.password == null || user.password !== password) {
-        return { ok: false, session: null, error: "bad-password" };
-      }
-      const session: Session = {
-        role: "user",
-        phone: user.phone,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      };
+    // ── Customer auth (demo): plaintext passwords in localStorage (demo only —
+    // the API hashes them server-side); WhatsApp codes come back as `devCode`. ──
+    async login(phone: string, password: string): Promise<LoginResult> {
+      const p = phone.replace(/\D/g, "");
+      const user = readUsers().find((u) => u.phone === p);
+      if (user && !user.walkIn && !user.password) return { ok: false, error: "no-password" };
+      if (!user?.password || user.password !== password) return { ok: false, error: "bad-login" };
+      const session = toSession(user);
       write(K.session, session);
-      return { ok: true, session };
+      return { ok: true, phone: p, session };
     },
-    async register(input: NewUser): Promise<AuthResult> {
-      const all = readUsers();
-      const existing = all.find((u) => u.phone === input.phone);
-      // A real member already owns this phone → conflict. A walk-in (no
-      // password) gets upgraded to a member in place.
-      if (existing && existing.password != null) {
-        return { ok: false, session: null, error: "exists" };
-      }
+    async phoneRegistered(phone: string): Promise<boolean> {
+      const p = phone.replace(/\D/g, "");
+      return readUsers().some((u) => u.phone === p && !u.walkIn);
+    },
+    async requestCode(phone: string, purpose: CodePurpose): Promise<LoginResult> {
+      const p = phone.replace(/\D/g, "");
+      if (!/^03\d{9}$/.test(p)) return { ok: false, error: "invalid-phone" };
+      const registered = readUsers().some((u) => u.phone === p && !u.walkIn);
+      if (purpose === "signup" && registered) return { ok: false, phone: p, error: "exists" };
+      if (purpose === "reset" && !registered) return { ok: false, phone: p, error: "not-found" };
+      pendingCode = { phone: p, code: String(Math.floor(100000 + Math.random() * 900000)), purpose };
+      return { ok: true, phone: p, devCode: pendingCode.code };
+    },
+    async register(input: NewUser): Promise<LoginResult> {
+      const p = input.phone.replace(/\D/g, "");
+      if (readUsers().some((u) => u.phone === p && !u.walkIn)) return { ok: false, phone: p, error: "exists" };
+      const err = takeCode(p, input.code, "signup");
+      if (err) return { ok: false, phone: p, error: err };
       const user: User = {
-        firstName: input.firstName,
-        lastName: input.lastName,
-        phone: input.phone,
-        email: input.email,
+        firstName: input.firstName.trim(),
+        lastName: input.lastName.trim(),
+        email: input.email.trim(),
+        phone: p,
         password: input.password,
       };
-      if (existing) {
-        const i = all.indexOf(existing);
-        all[i] = user;
-      } else {
-        all.push(user);
-      }
-      write(K.users, all);
-      const session: Session = {
-        role: "user",
-        phone: user.phone,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      };
-      write(K.session, session);
-      return { ok: true, session };
-    },
-    // Demo mode has no WhatsApp: the code is returned so the UI can show it.
-    async requestPasswordReset(phone: string): Promise<ResetRequestResult> {
-      const message = "If this number has an account, we've sent a 6-digit code to it on WhatsApp.";
-      const user = readUsers().find((u) => u.phone === phone && u.password != null);
-      if (!user) return { ok: true, message };
-      const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
-      const resets = read<Record<string, { code: string; exp: number; attempts: number }>>(K.resets, {});
-      resets[phone] = { code, exp: now().getTime() + 10 * 60_000, attempts: 0 };
-      write(K.resets, resets);
-      return { ok: true, message, devCode: code };
-    },
-    async resetPassword(phone: string, code: string, password: string): Promise<AuthResult> {
-      const resets = read<Record<string, { code: string; exp: number; attempts: number }>>(K.resets, {});
-      const r = resets[phone];
-      const fail: AuthResult = { ok: false, session: null, error: "bad-code" };
-      if (!r || r.exp < now().getTime() || r.attempts >= 5) return fail;
-      if (r.code !== code.trim()) {
-        r.attempts += 1;
-        write(K.resets, resets);
-        return fail;
-      }
-      delete resets[phone];
-      write(K.resets, resets);
       const all = readUsers();
-      const i = all.findIndex((u) => u.phone === phone);
-      if (i < 0) return fail;
+      const i = all.findIndex((u) => u.phone === p);
+      if (i < 0) all.push(user);
+      else all[i] = { ...all[i], ...user, walkIn: false };
+      write(K.users, all);
+      const session = toSession(user);
+      write(K.session, session);
+      return { ok: true, phone: p, session };
+    },
+    async verifyResetCode(phone: string, code: string): Promise<LoginResult> {
+      const p = phone.replace(/\D/g, "");
+      const err = takeCode(p, code, "reset");
+      if (err) return { ok: false, phone: p, error: err };
+      resetPhone = p;
+      return { ok: true, phone: p };
+    },
+    async resetPassword(password: string): Promise<LoginResult> {
+      if (!resetPhone) return { ok: false, error: "expired" };
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === resetPhone);
+      if (i < 0) return { ok: false, error: "not-found" };
       all[i] = { ...all[i], password };
       write(K.users, all);
-      const u = all[i];
-      const session: Session = { role: "user", phone: u.phone, firstName: u.firstName, lastName: u.lastName };
+      resetPhone = null;
+      const session = toSession(all[i]);
       write(K.session, session);
-      return { ok: true, session };
+      return { ok: true, phone: all[i].phone, session };
+    },
+
+    // ── Profile (demo) ──
+    async getProfile(): Promise<Profile | null> {
+      const s = read<Session | null>(K.session, null);
+      const u = s && readUsers().find((x) => x.phone === s.phone);
+      return u ? { phone: u.phone, firstName: u.firstName, lastName: u.lastName, email: u.email ?? "", memberSince: "" } : null;
+    },
+    async updateProfile(update: ProfileUpdate): Promise<ProfileResult> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      const firstName = update.firstName.trim();
+      const lastName = update.lastName.trim();
+      const email = update.email.trim().toLowerCase();
+      if (!firstName || !lastName) throw new Error("Please enter your first and last name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error("Please enter a valid email address.");
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === s.phone);
+      if (i < 0) throw new Error("Account not found.");
+      all[i] = { ...all[i], firstName, lastName, email };
+      write(K.users, all);
+      const session = toSession(all[i]);
+      write(K.session, session);
+      return { ok: true, session, profile: { phone: s.phone, firstName, lastName, email, memberSince: "" } };
+    },
+    async changePassword(current: string, next: string): Promise<ProfileResult> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      if (next.length < 6) throw new Error("Choose a password of at least 6 characters.");
+      const all = readUsers();
+      const i = all.findIndex((u) => u.phone === s.phone);
+      if (i < 0 || !all[i].password || all[i].password !== current) return { ok: false, error: "bad-password" };
+      all[i] = { ...all[i], password: next };
+      write(K.users, all);
+      return { ok: true };
     },
 
     async getSession(): Promise<Session | null> {

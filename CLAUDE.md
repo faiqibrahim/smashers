@@ -87,7 +87,9 @@
 - Owner keeps photos in the Google Drive folder "Smashers images" (shared with
   the service account as **Viewer**; Drive API enabled on `smashers-arena`),
   lists them in the sheet's **Images** tab (id · link · group · title · order ·
-  active · note) and points Events `image` at an Images id (or a Drive link).
+  active · note) and points Events `image` at a photo's **file name**, a Drive link, or an
+  Images id (names resolved via `DriveClient.listImages`, cached 1 min, only
+  when a cell looks like a name).
   Built once for events now and slideshows / club gallery later
   (`imagesIn(cfg.images, "slideshow")`). Code: `lib/images.ts` (link parsing,
   resolve), `server/drive.ts` (read-only client, images only, ≤ 20 MB),

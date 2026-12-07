@@ -5,6 +5,7 @@
  * stay thin and the rules are unit-testable.
  */
 
+import { buildDriveNames, isDriveFileId, mayBeFileName } from "@/lib/images";
 import type { Booking, Config, Decider, Registration, Session, User } from "@/types";
 import { createHash, randomInt } from "node:crypto";
 import type {
@@ -276,6 +277,8 @@ export interface ServiceOptions {
    * inline (tests). Accounting failures are logged, never shown to customers.
    */
   defer?: (task: () => Promise<void>) => void;
+  /** Photo files shared with the app's Google account (lets sheet cells name a photo, e.g. `league.jpg`). */
+  photos?: { listImages(): Promise<{ id: string; name: string }[]> };
 }
 
 export function createService({
@@ -288,6 +291,7 @@ export function createService({
   screenshotLink,
   ledger,
   defer,
+  photos,
 }: ServiceOptions) {
   const needKV = () => {
     if (!kv) throw new HttpError(503, "backend-not-configured", "Storage is not configured");
@@ -361,6 +365,12 @@ export function createService({
       optional(TABS.images),
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
+    // Only ask Drive for file names when a cell looks like one (links / ids need no lookup).
+    const cells = [...events.map((x) => x.row.image), ...images.map((x) => x.row.link)];
+    const driveNames =
+      photos && cells.some((v) => mayBeFileName(v ?? "") && !isDriveFileId((v ?? "").trim()))
+        ? buildDriveNames(await photos.listImages().catch(() => []))
+        : undefined;
     return configFromTabs({
       settings: rows(settings),
       rates: rows(rates),
@@ -370,6 +380,7 @@ export function createService({
       maintenance: rows(maintenance),
       plans: rows(plans),
       images: rows(images),
+      driveNames,
     });
   }
 

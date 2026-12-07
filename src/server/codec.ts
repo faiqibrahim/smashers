@@ -5,7 +5,7 @@
  * edit the sheet by hand (Sheets may also reformat what they type).
  */
 
-import { driveFileId, imageSrc, resolveImage, type SiteImage } from "@/lib/images";
+import { driveFileId, imageSrc, lookupFileId, resolveImage, type DriveNames, type SiteImage } from "@/lib/images";
 import type {
   ArenaEvent,
   Booking,
@@ -402,8 +402,10 @@ export interface ConfigTabs {
   maintenance: Row[];
   /** Membership plans: id · name · price · period · desc · discount · eventDiscount · active. */
   plans?: Row[];
-  /** Site photos: id · link · group · title · order · active · note (Drive links). */
+  /** Site photos: id · link · group · title · order · active · note (Drive links or file names). */
   images?: Row[];
+  /** File names in the shared Drive folder → file id (lets cells hold `league.jpg`). */
+  driveNames?: DriveNames;
 }
 
 const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff"]);
@@ -486,11 +488,12 @@ function tableFromRow(r: Row, index: number): TableInfo | null {
 
 /** A Plans row → membership plan (inactive rows are kept but not offered). */
 /**
- * An Images row → site image. Needs a Drive link (or file id); `id` defaults to
+ * An Images row → site image. Needs a Drive link, a file name from the shared
+ * folder (`names`) or a file id; `id` defaults to
  * the file id, `group` to "gallery"; `active` blank = on, FALSE = hidden.
  */
-export function imageFromRow(r: Row): SiteImage | null {
-  const fileId = driveFileId(r.link ?? "");
+export function imageFromRow(r: Row, names?: DriveNames): SiteImage | null {
+  const fileId = lookupFileId(r.link ?? "", names);
   if (!fileId) return null;
   if ((r.active ?? "").trim() && !parseBool(r.active ?? "")) return null;
   const id = ((r.id ?? "").trim() || fileId).toLowerCase().replace(/\s+/g, "-");
@@ -612,7 +615,7 @@ export function configFromTabs(t: ConfigTabs): Config {
     .map((x, i) => ({ ...x, number: i + 1 }));
   if (tables.length) raw.tableList = tables;
 
-  const images = (t.images ?? []).map(imageFromRow).filter((x): x is SiteImage => x !== null);
+  const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
   raw.images = images;
   raw.events = t.events
     .map((r): ArenaEvent | null => {
@@ -640,7 +643,9 @@ export function configFromTabs(t: ConfigTabs): Config {
         dateISO: parseDate(r.date ?? ""),
         fee: Math.max(0, parseInt0(r.fee ?? "")),
         ...((r.account ?? "").trim() ? { account: r.account.trim() } : {}),
-        ...(resolveImage(r.image ?? "", images) ? { image: resolveImage(r.image ?? "", images) } : {}),
+        ...(resolveImage(r.image ?? "", images, t.driveNames)
+          ? { image: resolveImage(r.image ?? "", images, t.driveNames) }
+          : {}),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);

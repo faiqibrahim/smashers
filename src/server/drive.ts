@@ -21,18 +21,22 @@ export interface DriveImage {
 export interface DriveClient {
   /** The image's bytes, or `null` if it doesn't exist / isn't shared / isn't an image / is too large. */
   getImage(fileId: string): Promise<DriveImage | null>;
+  /** Every photo shared with the app's account (id + file name), newest first; cached a minute. */
+  listImages(): Promise<{ id: string; name: string }[]>;
 }
 
 /** Larger files are refused (phone photos are 2–8 MB; the browser gets a resized copy). */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MEMORY_TTL_MS = 10 * 60_000;
 const MEMORY_MAX = 40;
+const LIST_TTL_MS = 60_000;
 
 export function createDriveClient(creds: DriveCredentials, fetchImpl: typeof fetch = fetch): DriveClient {
   const key = creds.privateKey.replace(/\\n/g, "\n");
   let token: { value: string; exp: number } | null = null;
   // Warm-instance cache so a page full of photos doesn't hit Drive for each one.
   const memory = new Map<string, { at: number; image: DriveImage | null }>();
+  let listed: { at: number; files: { id: string; name: string }[] } | null = null;
 
   async function accessToken(): Promise<string> {
     const nowS = Math.floor(Date.now() / 1000);
@@ -83,6 +87,25 @@ export function createDriveClient(creds: DriveCredentials, fetchImpl: typeof fet
   }
 
   return {
+    async listImages() {
+      if (listed && Date.now() - listed.at < LIST_TTL_MS) return listed.files;
+      const files: { id: string; name: string }[] = [];
+      let pageToken = "";
+      do {
+        const q = encodeURIComponent("trashed = false and mimeType contains 'image/'");
+        const res = await fetchImpl(
+          `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name)&orderBy=modifiedTime desc` +
+            `&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${pageToken}` : ""}`,
+          { headers: { authorization: `Bearer ${await accessToken()}` }, cache: "no-store", signal: AbortSignal.timeout(15_000) },
+        );
+        if (!res.ok) throw new Error(`Drive list ${res.status}`);
+        const page = (await res.json()) as { nextPageToken?: string; files?: { id: string; name: string }[] };
+        files.push(...(page.files ?? []));
+        pageToken = page.nextPageToken ?? "";
+      } while (pageToken && files.length < 5000);
+      listed = { at: Date.now(), files };
+      return files;
+    },
     async getImage(fileId) {
       const hit = memory.get(fileId);
       if (hit && Date.now() - hit.at < MEMORY_TTL_MS) return hit.image;

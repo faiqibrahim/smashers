@@ -26,7 +26,13 @@ const asSara: Caller = { customer: sara, staff: false };
 const STAFF_PHONES = ["03330000000", "03440000000"];
 const png = { data: new Uint8Array([137, 80, 78, 71]), contentType: "image/png" };
 
-function setup(opts: { customers?: Record<string, string>[]; whatsapp?: boolean } = {}) {
+function setup(
+  opts: {
+    customers?: Record<string, string>[];
+    whatsapp?: boolean;
+    photos?: { listImages(): Promise<{ id: string; name: string }[]> };
+  } = {},
+) {
   const tabs = configToTabs(DEFAULT_CONFIG);
   const store = createMemoryStore({
     [TABS.settings]: tabs.settings,
@@ -46,6 +52,7 @@ function setup(opts: { customers?: Record<string, string>[]; whatsapp?: boolean 
     kv,
     whatsapp: opts.whatsapp === false ? undefined : createOutboxWhatsApp(kv, STAFF_PHONES),
     secret: "test",
+    photos: opts.photos,
   });
   const advance = (minutes: number) => (clock.t += minutes * 60_000);
   const outbox = () => readOutbox(kv);
@@ -758,5 +765,22 @@ describe("Images tab → config (site photos)", () => {
     ]);
     expect(cfg.events[0].image).toBe(`/api/images/${fid}`);
     expect(cfg.events[1].image).toBe(`/api/images/${"3".repeat(30)}`);
+  });
+});
+
+describe("photo file names in the sheet", () => {
+  it("an event's image can be the photo's file name; Drive is only asked when needed", async () => {
+    const fid = "1WjmSnEYT2Sqll6N1aVm5ns4Cfj_glTK5";
+    let asked = 0;
+    const photos = { listImages: async () => (asked++, [{ id: fid, name: "abc.jpg" }]) };
+    const t = setup({ photos });
+    const events = t.store.dump(TABS.events);
+    await t.store.replaceAll(TABS.events, events.map((e, i) => ({ ...e, image: i === 0 ? "ABC.jpg" : "" })));
+    const cfg = await t.svc.getConfig();
+    expect(cfg.events[0].image).toBe(`/api/images/${fid}`);
+    expect(asked).toBe(1);
+    await t.store.replaceAll(TABS.events, events.map((e) => ({ ...e, image: "" })));
+    await t.svc.getConfig();
+    expect(asked).toBe(1); // nothing looks like a name → no Drive call
   });
 });

@@ -45,6 +45,43 @@ export function driveFileId(link: string): string | null {
   return null;
 }
 
+/**
+ * Photo file names in the shared Drive folder → file id, so the owner can type
+ * `league.jpg` (or just `league`) instead of pasting a link. Keys are lower-case;
+ * the first file wins a clash (pass files newest first).
+ */
+export type DriveNames = Map<string, string>;
+
+export function buildDriveNames(files: { id: string; name: string }[]): DriveNames {
+  const names: DriveNames = new Map();
+  for (const f of files) {
+    const full = f.name.trim().toLowerCase();
+    if (!full) continue;
+    const base = full.replace(/\.[a-z0-9]{2,5}$/, "");
+    for (const k of base && base !== full ? [full, base] : [full]) if (!names.has(k)) names.set(k, f.id);
+  }
+  return names;
+}
+
+/** Could this cell be a file name (rather than a link)? Links contain "/". */
+export function mayBeFileName(v: string): boolean {
+  const t = (v ?? "").trim();
+  return !!t && !t.includes("/");
+}
+
+/**
+ * The Drive file id an owner's cell points at: a link, a file name from the
+ * shared folder (with or without extension, any case), or a bare file id.
+ */
+export function lookupFileId(ref: string, names?: DriveNames): string | null {
+  const v = (ref ?? "").trim();
+  if (!v) return null;
+  if (!mayBeFileName(v)) return driveFileId(v);
+  const named = names?.get(v.toLowerCase());
+  if (named) return named;
+  return isDriveFileId(v) ? v : null;
+}
+
 /** The URL the site loads a Drive file from. */
 export function imageSrc(fileId: string): string {
   return `/api/images/${fileId}`;
@@ -52,14 +89,15 @@ export function imageSrc(fileId: string): string {
 
 /**
  * What an `image` cell refers to → its `src`, or "" when nothing usable: the id
- * of an (active) Images row, or a Drive link / file id pasted directly.
+ * of an (active) Images row, a Drive link, a photo's file name in the shared
+ * folder, or a bare file id.
  */
-export function resolveImage(ref: string, images: SiteImage[]): string {
+export function resolveImage(ref: string, images: SiteImage[], names?: DriveNames): string {
   const v = (ref ?? "").trim();
   if (!v) return "";
   const named = images.find((i) => i.id.toLowerCase() === v.toLowerCase());
   if (named) return named.src;
-  const fileId = driveFileId(v);
+  const fileId = lookupFileId(v, names);
   return fileId ? imageSrc(fileId) : "";
 }
 

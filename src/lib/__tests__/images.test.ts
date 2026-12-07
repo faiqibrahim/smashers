@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { driveFileId, imagesIn, imageSrc, resolveImage, type SiteImage } from "@/lib/images";
+import { buildDriveNames, driveFileId, imagesIn, imageSrc, lookupFileId, resolveImage, type SiteImage } from "@/lib/images";
 
 const ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456";
 
@@ -34,5 +34,24 @@ describe("resolveImage / imagesIn", () => {
   });
   it("a group's photos in order", () => {
     expect(imagesIn(images, "Slideshow").map((i) => i.id)).toEqual(["slide-1", "slide-2"]);
+  });
+});
+
+describe("photo file names (typed instead of a link)", () => {
+  const A = "a".repeat(30), B = "b".repeat(30);
+  // Newest first: the newer "League.JPG" wins over an older file with the same name.
+  const names = buildDriveNames([{ id: A, name: "League.JPG" }, { id: B, name: "league.jpg" }, { id: B, name: "club front.png" }]);
+  it("full name or without extension, any case", () => {
+    expect(lookupFileId("league.jpg", names)).toBe(A);
+    expect(lookupFileId("LEAGUE", names)).toBe(A);
+    expect(lookupFileId(" Club Front.png ", names)).toBe(B);
+    expect(lookupFileId("club front", names)).toBe(B);
+  });
+  it("links and ids still work; unknown names → null", () => {
+    expect(lookupFileId(`https://drive.google.com/file/d/${ID}/view`, names)).toBe(ID);
+    expect(lookupFileId(ID, names)).toBe(ID);
+    expect(lookupFileId("missing.jpg", names)).toBeNull();
+    expect(lookupFileId("league.jpg")).toBeNull();
+    expect(resolveImage("league.jpg", [], names)).toBe(`/api/images/${A}`);
   });
 });

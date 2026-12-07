@@ -56,6 +56,8 @@ export function getService(): Service {
     ledger: createSheetsLedger(client),
     // Post to the books after the response so bookings don't wait on it.
     defer: (task) => after(task),
+    // Lets sheet cells name a photo by its file name in the shared Drive folder.
+    photos: getDrive(),
   });
   return service;
 }

@@ -14,6 +14,9 @@ function fakeGoogle(files: Record<string, { mimeType: string; size?: number; tra
     if (url.startsWith("https://oauth2.googleapis.com/token")) {
       return Response.json({ access_token: "t", expires_in: 3600 });
     }
+    if (/\/files\?/.test(url)) {
+      return Response.json({ files: Object.keys(files).map((id) => ({ id, name: `${id}.jpg` })) });
+    }
     const id = /files\/([^?]+)/.exec(url)![1];
     const f = files[id];
     if (!f || f === 404) return new Response("nope", { status: 404 });
@@ -40,5 +43,14 @@ describe("Drive client (site photos)", () => {
     expect(g.calls.length).toBe(before); // served from memory
     // Read-only scope.
     expect(g.calls.filter((u) => u.includes("alt=media"))).toHaveLength(1);
+  });
+
+  it("lists shared photos (for file-name lookup) and caches the list", async () => {
+    const g = fakeGoogle({ photo: { mimeType: "image/jpeg" } });
+    const drive = createDriveClient({ clientEmail: "robot@example.com", privateKey: pem }, g.impl);
+    expect(await drive.listImages()).toEqual([{ id: "photo", name: "photo.jpg" }]);
+    await drive.listImages();
+    expect(g.calls.filter((u) => /\/files\?/.test(u))).toHaveLength(1);
+    expect(g.calls.find((u) => /\/files\?/.test(u))).toContain(encodeURIComponent("mimeType contains 'image/'"));
   });
 });

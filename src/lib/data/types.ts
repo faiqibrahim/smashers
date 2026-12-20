@@ -123,6 +123,13 @@ export interface LoginResult {
   devCode?: string;
 }
 
+/** A customer's change to a confirmed booking: new date, start and tables. */
+export interface BookingChange {
+  dateISO: string;
+  startMin: number;
+  tables: number[];
+}
+
 export interface SmashersRepository {
   // ── Config (the staff-managed CMS) ──
   getConfig(): Promise<Config>;
@@ -135,6 +142,8 @@ export interface SmashersRepository {
   updateBooking(id: string, patch: Partial<Booking>): Promise<Booking>;
   /** Upload the bank-transfer screenshot for a held booking → `awaiting`. */
   submitPayment(id: string, file: Blob): Promise<Booking>;
+  /** Move the customer's own confirmed booking (same length, session + number of tables). */
+  changeBooking(id: string, change: BookingChange): Promise<Booking>;
 
   /** Price with any discount the logged-in customer gets (deals, promo code, membership). */
   quote(input: QuoteRequest): Promise<Quote>;

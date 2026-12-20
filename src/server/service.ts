@@ -9,7 +9,7 @@ import { buildDriveNames, isDriveFileId, mayBeFileName } from "@/lib/images";
 import type { Booking, Config, Decider, Registration, Session, User } from "@/types";
 import { createHash, randomInt } from "node:crypto";
 import type {
-  CodePurpose, LoginResult, NewBooking, NewRegistration, NewUser, Profile, ProfileResult, ProfileUpdate, Quote, QuoteRequest,
+  BookingChange, CodePurpose, LoginResult, NewBooking, NewRegistration, NewUser, Profile, ProfileResult, ProfileUpdate, Quote, QuoteRequest,
 } from "@/lib/data/types";
 import { effectiveBooking, holdExpiry } from "@/lib/bookingStatus";
 import { activePlan, bestDiscount, codeMessage, codeRejected, type Deal, type Discount } from "@/lib/discounts";
@@ -24,7 +24,7 @@ import {
   spotsLeft,
 } from "@/lib/events";
 import { computeTotal, sessionFor } from "@/lib/pricing";
-import { dayWindow } from "@/lib/hours";
+import { businessNow, dayWindow } from "@/lib/hours";
 import { unavailabilityReason } from "@/lib/occupancy";
 import { clockLabel, SLOT_MINUTES } from "@/lib/time";
 import { addDaysISO, arenaClock, minutesUntil, todayISO, weekdayOf } from "@/lib/date";
@@ -58,6 +58,7 @@ import { TABS, type TableStore } from "./store";
 import { hashPassword, safeEqual, verifyPassword } from "./crypto";
 import type { KV } from "./storage";
 import type { BookingMessage, Decision, RegistrationMessage, WhatsApp } from "./whatsapp";
+import { eventKind, longDate, timeRange } from "./whatsapp";
 
 /** WhatsApp codes for sign-up and password reset (docs/14-whatsapp-booking.md). */
 export const CODE_TTL_MS = 10 * 60_000;
@@ -79,6 +80,8 @@ export const IP_LIMITS = {
   registration: { max: 10, windowMs: 60 * 60_000 },
   /** Wrong passwords at login (brute force). */
   login: { max: 10, windowMs: 15 * 60_000 },
+  /** Customers moving a booking (each sends a WhatsApp notice). */
+  change: { max: 10, windowMs: 60 * 60_000 },
 } as const;
 export type IpAction = keyof typeof IP_LIMITS;
 export const IP_BLOCK_MS = 60 * 60_000;
@@ -366,7 +369,8 @@ export function createService({
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     // Only ask Drive for file names when a cell looks like one (links / ids need no lookup).
-    const cells = [...events.map((x) => x.row.image), ...images.map((x) => x.row.link)];
+    const qrRow = settings.find((x) => /^(bankqr|qr|qrcode|bankqrcode)$/i.test((x.row.key ?? "").trim()));
+    const cells = [...events.map((x) => x.row.image), ...images.map((x) => x.row.link), qrRow?.row.value];
     const driveNames =
       photos && cells.some((v) => mayBeFileName(v ?? "") && !isDriveFileId((v ?? "").trim()))
         ? buildDriveNames(await photos.listImages().catch(() => []))
@@ -403,6 +407,27 @@ export function createService({
   }
 
   type BookingHit = Awaited<ReturnType<typeof readBookings>>[number];
+
+  /**
+   * Two customers can pass the availability check in the same second (the
+   * sheet has no locks). So after writing, re-read: if a booking in an
+   * EARLIER row now takes any of our tables at that time, the earlier row won
+   * and ours must give way. Every writer applies the same rule, so exactly one
+   * of two clashing bookings survives.
+   */
+  async function lostRace(cfg: Config, b: Booking): Promise<boolean> {
+    const rows = await readBookings();
+    const mine = rows.find((x) => x.value.id === b.id);
+    if (!mine) return false;
+    const earlier = rows.filter((x) => x.rowNumber < mine.rowNumber).map((x) => x.value);
+    const dow = weekdayOf(b.dateISO);
+    return b.tables.some(
+      (table) =>
+        unavailabilityReason({ config: cfg, bookings: earlier, table, dateISO: b.dateISO, dow, startMin: b.startMin, endMin: b.endMin, now: now(), ignoreBookingId: b.id }) === "booking",
+    );
+  }
+  const raceLost = () =>
+    new HttpError(409, "slot-taken", "Sorry — someone booked that slot a moment before you. Please pick another slot.");
 
   /** Update a booking row, keeping columns the app doesn't own (voucher, reversal…). */
   async function writeBooking(hit: Pick<BookingHit, "rowNumber" | "raw">, b: Booking) {
@@ -484,7 +509,11 @@ export function createService({
       phone: r.phone,
       name: r.name,
       event: event?.title ?? r.eventName,
+      kind: eventKind(r.eventName, event?.title),
       when: [days, time].filter(Boolean).join(" · ") || "See the events page",
+      dates: (r.dates ?? []).map(longDate).join(" & ") || "See the events page",
+      time: event ? timeRange(event.startMin, event.endMin) : "",
+      start: event ? clockLabel(event.startMin) : "",
       total: r.total ?? 0,
     };
   }
@@ -727,9 +756,14 @@ export function createService({
       const session = sessionFor(cfg, str(input.session, 40));
       if (!session) throw bad("Please choose a session type.");
 
-      const today = arenaToday(now());
+      // Business day: after midnight until last night's closing it is still last night.
+      const today = businessNow(cfg, arenaClock(now())).dateISO;
       if (!caller.staff && (dateISO < today || dateISO > addDaysISO(today, 13))) {
         throw bad("That date can't be booked online.");
+      }
+      // A start time that has already passed (5 min grace for clock drift).
+      if (!caller.staff && minutesUntil(dateISO, startMin, arenaClock(now())) < -5) {
+        throw bad("That time has already passed. Please pick a later slot.");
       }
 
       // Identity: customers book as themselves; staff book for anyone.
@@ -799,6 +833,12 @@ export function createService({
         if (source) booking.source = source;
       }
       await store.append(TABS.bookings, bookingToRow(booking));
+      if (!caller.staff && (await lostRace(cfg, booking))) {
+        // Give way: release our row (never paid — it was only just held).
+        const hit = (await readBookings()).find((x) => x.value.id === booking.id);
+        if (hit) await store.update(TABS.bookings, hit.rowNumber, { ...hit.raw, ...bookingToRow({ ...booking, status: "expired" }) });
+        throw raceLost();
+      }
       // Only a confirmed booking is a sale: holds post when they're approved.
       if (booking.status === "confirmed") await postConfirmed(booking, {});
       return booking;
@@ -874,6 +914,66 @@ export function createService({
         }
       }
       return { expired, autoConfirmed };
+    },
+
+    /**
+     * A customer moves their own **confirmed** booking to another date / time /
+     * tables (docs/14 "Changing a booking"): up to `cancelCutoff` minutes
+     * before the current start, keeping the same length, session and number of
+     * tables, so the price never changes and nothing new is paid.
+     */
+    async changeBooking(caller: Caller, id: string, input: BookingChange, ip?: string): Promise<Booking> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in.");
+      const hit = (await readBookings()).find((x) => x.value.id === id);
+      if (!hit || hit.value.phone !== caller.customer.phone) throw new HttpError(404, "not-found", "Booking not found");
+      const old = hit.value;
+      if (old.status !== "confirmed") throw forbidden("Only a confirmed booking can be changed online.");
+      const cfg = await getConfig();
+      const cutoff = cfg.cancelCutoff;
+      if (minutesUntil(old.dateISO, old.startMin, arenaClock(now())) < cutoff) {
+        throw forbidden(`Bookings can be changed online up to ${cutoffLabel(cutoff)} before the start. Please call or WhatsApp us.`);
+      }
+
+      const dateISO = str(input?.dateISO, 10);
+      const startMin = input?.startMin;
+      const tables = Array.isArray(input?.tables) ? [...new Set(input.tables)].sort((a, b) => a - b) : [];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO) || !isInt(startMin)) throw bad("Please pick a date and a start time.");
+      const endMin = startMin + (old.endMin - old.startMin);
+      if (tables.length !== old.tables.length || !tables.every((t) => cfg.tableList.some((x) => x.number === t))) {
+        throw bad(`Please pick ${old.tables.length === 1 ? "one table" : `${old.tables.length} tables`}.`);
+      }
+      if (dateISO === old.dateISO && startMin === old.startMin && tables.join() === [...old.tables].sort((a, b) => a - b).join()) {
+        throw bad("That's the same date, time and table as now.");
+      }
+      const window = dayWindow(cfg, dateISO, weekdayOf(dateISO));
+      if (!window) throw bad("The club is closed on that day.");
+      if (startMin < window.openMin || endMin > window.lastEndMin) throw bad("That time is outside booking hours. Please pick another slot.");
+      const today = businessNow(cfg, arenaClock(now())).dateISO;
+      if (dateISO < today || dateISO > addDaysISO(today, 13)) throw bad("That date can't be booked online.");
+      if (minutesUntil(dateISO, startMin, arenaClock(now())) < 0) throw bad("That time has already passed. Please pick a later slot.");
+
+      const blocked = await ipGuard("change", ip);
+      if (blocked) throw tooManyFromIp(blocked);
+
+      const others = (await readBookings()).map((x) => x.value);
+      const dow = weekdayOf(dateISO);
+      const clash = tables.filter(
+        (table) => unavailabilityReason({ config: cfg, bookings: others, table, dateISO, dow, startMin, endMin, now: now(), ignoreBookingId: id }) !== null,
+      );
+      if (clash.length) {
+        throw new HttpError(409, "slot-taken", `Sorry — table ${clash.map((t) => bookingTitle([t], cfg.tableList)).join(", ")} isn't free then. Please pick another time.`);
+      }
+
+      const from = `${isoLabel(old.dateISO)}, ${clockLabel(old.startMin)} – ${clockLabel(old.endMin)} · ${bookingTitle(old.tables, cfg.tableList)}`;
+      const updated: Booking = { ...old, dateISO, startMin, endMin, tables, changedAt: now().toISOString(), changedFrom: from };
+      await writeBooking(hit, updated);
+      if (await lostRace(cfg, updated)) {
+        await writeBooking(hit, old); // put it back where it was
+        throw raceLost();
+      }
+      const wa = whatsapp;
+      if (wa) await afterResponse(() => notify(async () => wa.sendBookingChanged(await forMessage(updated)), `change ${id}`));
+      return forOwner(updated);
     },
 
     async updateBooking(caller: Caller, id: string, patch: Partial<Booking>): Promise<Booking> {

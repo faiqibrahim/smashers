@@ -78,6 +78,7 @@ under `block/ip/…`):
 | Upload a booking payment screenshot | 10 | 1 hour |
 | League / Group Training registration | 10 | 1 hour |
 | Wrong password at login | 10 | 15 min (correct logins don't count) |
+| Change a booking (sends `booking_changed`) | 10 | 1 hour |
 
 A blocked IP sees "Too many requests from your network. Please try again in
 about N minutes." Staff actions aren't limited.
@@ -92,6 +93,25 @@ about N minutes." Staff actions aren't limited.
 - **Registrations:** pending or confirmed registrations can be cancelled until
   **24 h** before the first registered day's start; the customer gets
   `registration_cancelled`.
+
+### Changing a booking (since 2026-12-21)
+My bookings → **Change** on a **confirmed** upcoming booking, until the same
+`cancelCutoff` (1 h 30 min) before its current start. The customer picks a new
+day (next 14 days), a half-hour start time and table(s). The booking keeps its
+**length, session type and number of tables**, so the price and the payment
+stay exactly the same (`changeBooking` in `service.ts`; choices from
+`lib/changeBooking.ts`; UI `ChangeBookingDialog.tsx`). The row is updated in
+place with `changedAt` + `changedFrom` (what it was before) and the customer
+gets `booking_changed`. A longer/shorter booking or another session type =
+cancel and book again. Held / awaiting bookings can't be changed.
+
+### Two people booking the same slot at once (since 2026-12-21)
+The sheet has no locks, so two customers can pass the "is it free?" check in
+the same second. After writing, the server reads the Bookings tab again; if an
+**earlier row** now takes the same table at that time, the later booking gives
+way (its row is marked `expired`, the customer sees "someone booked that slot a
+moment before you"). A change that loses the same race is put back where it
+was. This happens before anyone pays (`lostRace` in `service.ts`).
 
 ### League / Group Training registrations (since 2026-12-06)
 Pick days → transfer the total → attach the screenshot → submit → `awaiting`

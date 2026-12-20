@@ -7,9 +7,9 @@ import { unavailabilityReason } from "@/lib/occupancy";
 import { clockLabel, SLOT_MINUTES } from "@/lib/time";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView, tableName } from "@/lib/grid";
-import { dayWindow } from "@/lib/hours";
+import { businessNow, dayWindow } from "@/lib/hours";
 import { addDaysISO, arenaClock, fromISODate, minutesUntil, weekdayOf } from "@/lib/date";
-import { useToday } from "@/lib/hooks/useToday";
+import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { DayPicker } from "./DayPicker";
 import { EventsTodayStrip } from "./EventsTodayStrip";
 import { TimeControls } from "./TimeControls";
@@ -93,7 +93,10 @@ export function BookingSection({
   // `null` during SSR/hydration (the page is prerendered at build time); the
   // real date arrives right after. Until then a fixed placeholder date keeps the
   // grid computable while the day numbers render blank.
-  const today = useToday();
+  // The club's business day: until last night's closing (1 AM / 4 AM) it is
+  // still last night, so 12:30 AM can book the 12:30 – 1 AM slot.
+  const clock = useArenaClock();
+  const today = clock ? businessNow(config, clock).dateISO : null;
   const days = useMemo(() => {
     const base = today ?? PLACEHOLDER_DATE;
     return Array.from({ length: 7 }, (_, i) => {
@@ -130,7 +133,10 @@ export function BookingSection({
   const [startedAtNow, setStartedAtNow] = useState(false);
   if (!startedAtNow && today) {
     setStartedAtNow(true);
-    if (sinceOpenNow != null) draft.setStartMin(windowFor(0).openMin + Math.ceil(sinceOpenNow / SLOT_MINUTES) * SLOT_MINUTES);
+    if (sinceOpenNow != null) {
+      const w = windowFor(0);
+      draft.setStartMin(w.openMin + Math.ceil(sinceOpenNow / SLOT_MINUTES) * SLOT_MINUTES, w);
+    }
   }
   // Today: the grid scrolls to the current time; other days to the chosen start.
   const focusSlot = sinceOpenNow != null ? Math.floor(sinceOpenNow / SLOT_MINUTES) : Math.floor(draft.startOffset / SLOT_MINUTES);

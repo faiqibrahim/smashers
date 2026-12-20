@@ -254,6 +254,8 @@ export function bookingFromRow(r: Row): Booking | null {
   const by = (r.decidedBy ?? "").trim().toLowerCase();
   if ((DECIDERS as readonly string[]).includes(by)) b.decidedBy = by as Booking["decidedBy"];
   if (r.screenshot?.trim()) b.screenshot = r.screenshot.trim();
+  if (r.changedAt?.trim()) b.changedAt = r.changedAt.trim();
+  if (r.changedFrom?.trim()) b.changedFrom = r.changedFrom.trim();
   return b;
 }
 
@@ -282,6 +284,8 @@ export function bookingToRow(b: Booking): Row {
     decidedBy: b.decidedBy ?? "",
     decidedAt: b.decidedAt ?? "",
     screenshot: b.screenshot ?? "",
+    changedAt: b.changedAt ?? "",
+    changedFrom: b.changedFrom ?? "",
   };
 }
 
@@ -415,8 +419,13 @@ const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
 const TEXT_SETTINGS = new Set([
   "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
   "mapsUrl", "mapsEmbedQuery", "reviewsUrl",
-  "bankName", "bankAccountTitle", "bankAccountNumber",
+  "bankName", "bankAccountTitle", "bankAccountNumber", "bankIban",
 ]);
+/** Other spellings owners use for a setting's key (e.g. a mistyped IBAN row). */
+const SETTING_ALIASES: Record<string, string> = {
+  iban: "bankIban", bankaccountiban: "bankIban", bankaccountiiban: "bankIban", bankiban: "bankIban",
+  bankqr: "bankQr", qr: "bankQr", qrcode: "bankQr", bankqrcode: "bankQr",
+};
 /** Settings where a blank value means "hide it" rather than "use the default". */
 const BLANK_MEANS_HIDE = new Set(["contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa"]);
 
@@ -578,8 +587,10 @@ export function dealFromRow(r: Row): Deal | null {
 export function configFromTabs(t: ConfigTabs): Config {
   const raw: Record<string, unknown> = {};
   const social: Record<string, unknown> = {};
+  let bankQrRef = "";
   for (const row of t.settings) {
-    const key = (row.key ?? "").trim();
+    const rawKey = (row.key ?? "").trim();
+    const key = SETTING_ALIASES[rawKey.toLowerCase()] ?? rawKey;
     const value = row.value ?? "";
     if (!key) continue;
     if (value.trim() === "" || value.trim() === "#") {
@@ -597,7 +608,8 @@ export function configFromTabs(t: ConfigTabs): Config {
       const n = parseInt0(value, NaN);
       if (Number.isFinite(n)) raw[key] = n;
     } else if (SOCIAL_SETTINGS.has(key)) social[key] = value.trim();
-    else if (TEXT_SETTINGS.has(key)) raw[key] = value;
+    else if (TEXT_SETTINGS.has(key)) raw[key] = value.trim();
+    else if (key === "bankQr") bankQrRef = value.trim();
   }
 
   raw.pricing = {
@@ -618,6 +630,8 @@ export function configFromTabs(t: ConfigTabs): Config {
 
   const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
   raw.images = images;
+  // The payment QR: a Drive file name / link / Images id, like an event's image.
+  raw.bankQr = resolveImage(bankQrRef, images, t.driveNames);
   raw.events = t.events
     .map((r): ArenaEvent | null => {
       // status = cancelled (or off / hidden) takes an event off the site and the grid.

@@ -1,6 +1,6 @@
 export { queryKeys } from "./queryKeys";
 export { useConfig, useSaveConfig } from "./useConfig";
-export { useBookings, useCreateBooking, useUpdateBooking, useSubmitPayment } from "./useBookings";
+export { useBookings, useChangeBooking, useCreateBooking, useUpdateBooking, useSubmitPayment } from "./useBookings";
 export { useUsers, useSaveUser } from "./useUsers";
 export {
   useRegistrations,

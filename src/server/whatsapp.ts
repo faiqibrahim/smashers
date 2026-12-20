@@ -9,28 +9,62 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Booking } from "@/types";
 import { bookingTitle, isoLabel } from "@/lib/events";
 import { clockLabel } from "@/lib/time";
+import { fromISODate } from "@/lib/date";
 import type { KV } from "./storage";
 
 /** A booking as it goes into a message, with the club's table names resolved. */
 export type BookingMessage = Booking & { tablesLabel?: string };
 
-/** An event registration (League / Group Training) as it goes into a message. */
+/** Which approved template family an event's messages use (by its id / title). */
+export type EventKind = "league" | "training" | "tournament" | "other";
+
+/** An event registration (League / Group Training / Cup) as it goes into a message. */
 export interface RegistrationMessage {
   id: string;
   phone: string;
   name: string;
   /** Event title, e.g. "Ranking League". */
   event: string;
+  kind: EventKind;
   /** Days + time, e.g. "Sat 12 Dec, Sun 13 Dec · 5:00 PM – 7:00 PM". */
   when: string;
+  /** Days in full, e.g. "Saturday, December 12, 2026 & Sunday, December 13, 2026". */
+  dates: string;
+  /** "5:00 PM to 7:00 PM" (blank when the event is unknown). */
+  time: string;
+  /** Start / reporting time, "5:00 PM". */
+  start: string;
   total: number;
 }
+
+/** "league" for a Ranking League, "training" for Group Training, "tournament" for a Cup. */
+export function eventKind(id: string, title = ""): EventKind {
+  const s = `${id} ${title}`.toLowerCase();
+  if (s.includes("league")) return "league";
+  if (s.includes("training")) return "training";
+  if (/\b(cup|tournament)\b/.test(s)) return "tournament";
+  return "other";
+}
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Friday" */
+export const dayName = (iso: string) => DAY_NAMES[fromISODate(iso).getDay()];
+/** "December 4, 2026" */
+export function monthDate(iso: string): string {
+  const d = fromISODate(iso);
+  return `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+/** "Friday, December 4, 2026" */
+export const longDate = (iso: string) => `${dayName(iso)}, ${monthDate(iso)}`;
+/** "6:00 PM to 7:00 PM" */
+export const timeRange = (startMin: number, endMin: number) => `${clockLabel(startMin)} to ${clockLabel(endMin)}`;
 
 type Screenshot = { data: Uint8Array; contentType: string };
 
 /** The cancellation policy line in the customer's booking confirmation. */
 export const BOOKING_CANCEL_NOTE = "Bookings can only be cancelled at least 1 hour and 30 minutes before the scheduled time.";
-export const REGISTRATION_CANCEL_NOTE = "Registrations cannot be cancelled within 24 hours of the event.";
 
 export interface WhatsApp {
   readonly mode: "cloud" | "outbox";
@@ -42,6 +76,8 @@ export interface WhatsApp {
   sendDenied(b: BookingMessage): Promise<void>;
   /** The customer cancelled a confirmed booking (refund within 3 days). */
   sendBookingCancelled(b: BookingMessage): Promise<void>;
+  /** The customer moved a confirmed booking (`b.changedFrom` = the old date / time / table). */
+  sendBookingChanged(b: BookingMessage): Promise<void>;
   /** To every staff approver: a registration's screenshot + Confirm/Deny. */
   sendRegistrationReview(r: RegistrationMessage, screenshot: Screenshot): Promise<void>;
   sendRegistrationConfirmed(r: RegistrationMessage): Promise<void>;
@@ -77,6 +113,10 @@ export function bookingSummary(b: BookingMessage) {
     name: `${b.firstName} ${b.lastName}`.trim(),
     tables: b.tablesLabel || bookingTitle(b.tables),
     when: `${isoLabel(b.dateISO)}, ${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,
+    day: dayName(b.dateISO),
+    date: monthDate(b.dateISO),
+    longDate: longDate(b.dateISO),
+    time: timeRange(b.startMin, b.endMin),
     amount: `Rs ${b.total.toLocaleString("en-US")}`,
   };
 }
@@ -95,21 +135,48 @@ export interface CloudConfig {
 const GRAPH = "https://graph.facebook.com/v21.0";
 
 /**
- * Template names in WhatsApp Manager (docs/whatsapp-templates.md). No message
- * shows a reference number (2026-12-06); the Confirm/Deny buttons still carry
- * the id in their hidden payload.
+ * Template names in WhatsApp Manager, as approved there (docs/whatsapp-templates.md).
+ * The club wrote its own texts (2026-12); the variables each one expects, in
+ * order, are listed next to it — changing a template's variables in Meta
+ * breaks the matching send below. No message shows a reference number; the
+ * Confirm/Deny buttons carry the id in their hidden payload.
  */
 export const TEMPLATES = {
-  loginCode: "login_code",
-  paymentReview: "payment_review",
-  bookingConfirmed: "booking_confirmed",
-  bookingDenied: "booking_denied",
-  bookingCancelled: "booking_cancelled",
-  registrationReview: "registration_review",
-  registrationConfirmed: "registration_confirmed",
-  registrationDenied: "registration_denied",
-  registrationCancelled: "registration_cancelled",
+  loginCode: "login_code", // code
+  paymentReview: "payment_review", // [image] name, phone, table, day, date, time, amount + Confirm/Deny
+  bookingConfirmed: "booking_confirmed", // table, "Fri 4 Dec, 6:00 PM – 7:00 PM"
+  bookingDenied: "booking_denied", // name, long date, time
+  bookingCancelled: "booking_cancelled", // name, table, long date, time
+  bookingChanged: "booking_changed", // name, previous (date · time · table), table, long date, time
+  registrationReview: "registration_review", // [image] name, phone, event, dates, time, amount + Confirm/Deny
+  registrationDenied: "registration_denied", // name, event, dates
+  leagueConfirmed: "league_confirmed", // name, dates, reporting time
+  leagueCancelled: "league_cancellation", // name, dates
+  trainingConfirmed: "group_training_confirmed", // name, dates, time
+  trainingCancelled: "group_training_cancelled", // name, dates, time
+  tournamentConfirmed: "smashers_tournament_confirmed", // name, dates
+  registrationConfirmed: "registration_confirmed", // any other event: name, event, dates, time
+  registrationCancelled: "registration_cancelled", // other events + Cup: name, event, dates
 } as const;
+
+/** The confirmation template + variables for a registration (by event kind). */
+export function registrationConfirmedTemplate(r: RegistrationMessage): [string, string[]] {
+  switch (r.kind) {
+    case "league": return [TEMPLATES.leagueConfirmed, [r.name, r.dates, r.start || "See the events page"]];
+    case "training": return [TEMPLATES.trainingConfirmed, [r.name, r.dates, r.time || "See the events page"]];
+    case "tournament": return [TEMPLATES.tournamentConfirmed, [r.name, r.dates]];
+    default: return [TEMPLATES.registrationConfirmed, [r.name, r.event, r.dates, r.time || "See the events page"]];
+  }
+}
+
+/** The cancellation template + variables for a registration (by event kind). */
+export function registrationCancelledTemplate(r: RegistrationMessage): [string, string[]] {
+  switch (r.kind) {
+    case "league": return [TEMPLATES.leagueCancelled, [r.name, r.dates]];
+    case "training": return [TEMPLATES.trainingCancelled, [r.name, r.dates, r.time || "See the events page"]];
+    default: return [TEMPLATES.registrationCancelled, [r.name, r.event, r.dates]];
+  }
+}
 
 export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
   const lang = { code: cfg.lang ?? "en" };
@@ -128,7 +195,7 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
 
   const text = (...xs: string[]) => xs.map((t) => ({ type: "text", text: t }));
   /** A body-only template with positional variables. */
-  const body = (name: string, ...vars: string[]) => ({
+  const body = (name: string, vars: string[]) => ({
     name,
     language: lang,
     components: [{ type: "body", parameters: text(...vars) }],
@@ -175,31 +242,35 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
     },
     async sendPaymentReview(b, shot) {
       const s = bookingSummary(b);
-      await review(TEMPLATES.paymentReview, await uploadMedia(shot), [s.name, b.phone, s.tables, s.when, s.amount], b.id);
+      await review(TEMPLATES.paymentReview, await uploadMedia(shot), [s.name, b.phone, s.tables, s.day, s.date, s.time, s.amount], b.id);
     },
     async sendConfirmed(b) {
       const s = bookingSummary(b);
-      await send(b.phone, body(TEMPLATES.bookingConfirmed, s.tables, s.when));
+      await send(b.phone, body(TEMPLATES.bookingConfirmed, [s.tables, s.when]));
     },
     async sendDenied(b) {
       const s = bookingSummary(b);
-      await send(b.phone, body(TEMPLATES.bookingDenied, s.tables, s.when));
+      await send(b.phone, body(TEMPLATES.bookingDenied, [s.name, s.longDate, s.time]));
     },
     async sendBookingCancelled(b) {
       const s = bookingSummary(b);
-      await send(b.phone, body(TEMPLATES.bookingCancelled, s.tables, s.when));
+      await send(b.phone, body(TEMPLATES.bookingCancelled, [s.name, s.tables, s.longDate, s.time]));
+    },
+    async sendBookingChanged(b) {
+      const s = bookingSummary(b);
+      await send(b.phone, body(TEMPLATES.bookingChanged, [s.name, b.changedFrom || "-", s.tables, s.longDate, s.time]));
     },
     async sendRegistrationReview(r, shot) {
-      await review(TEMPLATES.registrationReview, await uploadMedia(shot), [r.name, r.phone, r.event, r.when, money(r.total)], r.id);
+      await review(TEMPLATES.registrationReview, await uploadMedia(shot), [r.name, r.phone, r.event, r.dates, r.time || "See the events page", money(r.total)], r.id);
     },
     async sendRegistrationConfirmed(r) {
-      await send(r.phone, body(TEMPLATES.registrationConfirmed, r.event, r.when));
+      await send(r.phone, body(...registrationConfirmedTemplate(r)));
     },
     async sendRegistrationDenied(r) {
-      await send(r.phone, body(TEMPLATES.registrationDenied, r.event, r.when));
+      await send(r.phone, body(TEMPLATES.registrationDenied, [r.name, r.event, r.dates]));
     },
     async sendRegistrationCancelled(r) {
-      await send(r.phone, body(TEMPLATES.registrationCancelled, r.event, r.when));
+      await send(r.phone, body(...registrationCancelledTemplate(r)));
     },
   };
 }
@@ -217,6 +288,7 @@ export interface OutboxMessage {
     | "booking_confirmed"
     | "booking_denied"
     | "booking_cancelled"
+    | "booking_changed"
     | "registration_review"
     | "registration_confirmed"
     | "registration_denied"
@@ -244,7 +316,7 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
         await push({
           to,
           kind: "payment_review",
-          text: `[screenshot] New booking payment to check\nCustomer: ${s.name}\nWhatsApp: ${b.phone}\nTable: ${s.tables}\nWhen: ${s.when}\nAmount: ${s.amount}`,
+          text: `[screenshot] New booking payment to check\nCustomer: ${s.name}\nWhatsApp: ${b.phone}\nTable: ${s.tables}\nDay: ${s.day}\nDate: ${s.date}\nTime: ${s.time}\nAmount: ${s.amount}`,
           buttons: [buttonPayload("confirm", b.id), buttonPayload("deny", b.id)],
         });
       }
@@ -259,14 +331,22 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
     },
     async sendDenied(b) {
       const s = bookingSummary(b);
-      await push({ to: b.phone, kind: "booking_denied", text: `We couldn't verify the payment for your Smashers booking (${s.tables}, ${s.when}), so the slot has been released. Our team will contact you about the refund.` });
+      await push({ to: b.phone, kind: "booking_denied", text: `We were unable to verify the payment for your Smashers booking.\nName: ${s.name}\nDate: ${s.longDate}\nTime: ${s.time}\n\nYour booking has been cancelled and the slot released.` });
     },
     async sendBookingCancelled(b) {
       const s = bookingSummary(b);
       await push({
         to: b.phone,
         kind: "booking_cancelled",
-        text: `Your Smashers booking has been cancelled.\nTable: ${s.tables}\nWhen: ${s.when}\n\nYour refund will be processed within up to 3 days.`,
+        text: `Your booking at Smashers has been cancelled.\nName: ${s.name}\nTable: ${s.tables}\nDay & Date: ${s.longDate}\nTime: ${s.time}\n\nKindly share your bank account details to process the refund (0–3 working days).`,
+      });
+    },
+    async sendBookingChanged(b) {
+      const s = bookingSummary(b);
+      await push({
+        to: b.phone,
+        kind: "booking_changed",
+        text: `Your Smashers booking has been changed.\nName: ${s.name}\nPrevious: ${b.changedFrom ?? "-"}\nNew table: ${s.tables}\nNew Day & Date: ${s.longDate}\nNew time: ${s.time}`,
       });
     },
     async sendRegistrationReview(r) {
@@ -274,7 +354,7 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
         await push({
           to,
           kind: "registration_review",
-          text: `[screenshot] New event registration to check\nCustomer: ${r.name}\nWhatsApp: ${r.phone}\nEvent: ${r.event}\nWhen: ${r.when}\nAmount: ${money(r.total)}`,
+          text: `[screenshot] New event registration to check\nCustomer: ${r.name}\nWhatsApp: ${r.phone}\nEvent: ${r.event}\nDay & Date: ${r.dates}\nTime: ${r.time}\nAmount: ${money(r.total)}`,
           buttons: [buttonPayload("confirm", r.id), buttonPayload("deny", r.id)],
         });
       }
@@ -283,21 +363,21 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
       await push({
         to: r.phone,
         kind: "registration_confirmed",
-        text: `Your Smashers registration is confirmed! ✅\nEvent: ${r.event}\nWhen: ${r.when}\n\nNote: ${REGISTRATION_CANCEL_NOTE}\n\nSee you at the club!`,
+        text: `(${registrationConfirmedTemplate(r)[0]}) Your ${r.event} registration is confirmed! ✅\n${registrationConfirmedTemplate(r)[1].join("\n")}`,
       });
     },
     async sendRegistrationDenied(r) {
       await push({
         to: r.phone,
         kind: "registration_denied",
-        text: `We couldn't verify the payment for your ${r.event} registration (${r.when}). Our team will contact you about the refund.`,
+        text: `We were unable to verify the payment for your ${r.event} registration.\nName: ${r.name}\nDay & Date: ${r.dates}`,
       });
     },
     async sendRegistrationCancelled(r) {
       await push({
         to: r.phone,
         kind: "registration_cancelled",
-        text: `Your Smashers registration has been cancelled.\nEvent: ${r.event}\nWhen: ${r.when}\n\nAny payment will be refunded within up to 3 days.`,
+        text: `(${registrationCancelledTemplate(r)[0]}) Your ${r.event} registration has been cancelled.\n${registrationCancelledTemplate(r)[1].join("\n")}`,
       });
     },
   };

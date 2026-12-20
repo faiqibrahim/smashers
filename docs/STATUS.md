@@ -9,7 +9,7 @@ _Last updated: 2026-12-05. Update this file when you pause work._
 | Production | https://smashers-arena.netlify.app (`main`). It still runs the **previous** auth (phone + password, instant bookings) until PR #22 merges. |
 | **WhatsApp auth + booking payment** | **PR #22** (`feature/whatsapp-v2`, draft). Built on the current `main`. **Verified on staging with real phones.** Held for go-live on purpose: the owner wants to move it to production together with the teammate's PR work. |
 | Staging | `staging` branch → https://staging--smashers-arena.netlify.app. Dev sheet + **real WhatsApp**; all env is set (scoped to `branch:staging`). `/api/health?deep=1` is all green. |
-| Meta | Business approved. 03707350426 is on the Cloud API **by coexistence** (still in the Business app). System-user token (never expires). The Smashers app is subscribed to the WhatsApp account. **All 4 templates APPROVED.** |
+| Meta | Business approved. 03707350426 is on the Cloud API **by coexistence** (still in the Business app). System-user token (never expires). The Smashers app is subscribed to the WhatsApp account. **Templates (2026-12-20):** the club wrote its own (incl. League / Group Training / Cup ones) and the code now matches them; 4 generic `registration_*` ones were created via the API. List + variable order: `docs/whatsapp-templates.md`. |
 
 ## Verified 2026-12-05 (staging, real numbers)
 - A login code was delivered to a real phone in about 2.4 s; sign-up works.
@@ -60,10 +60,10 @@ Done in code (tests, typecheck, lint, build green; demo-mode Playwright run at
 13. Promo codes were already managed in the Deals tab; now with specific errors
    (unknown / inactive / expired / not valid for this booking).
 
-**Before go-live, additionally:** create templates 5–9 and edit
-`booking_confirmed` (`docs/whatsapp-templates.md`); the production sheet's
+**Before go-live, additionally:** check all templates in
+`docs/whatsapp-templates.md` show APPROVED in WhatsApp Manager; the production sheet's
 Settings `cancelCutoff` must be **90** (the migrate script doesn't change an
-existing value); `migrate-sheet.mts` adds the new Registrations columns.
+existing value); `migrate-sheet.mts` adds the new Registrations columns, Bookings `changedAt`/`changedFrom`, Settings `bankIban`/`bankQr` and the Images tab. Move the IBAN into `bankIban` (or keep a row named `iban`).
 
 ## Go-live checklist (production)
 1. The owner says go. Merge or rebase the teammate's work first, and get CI green.

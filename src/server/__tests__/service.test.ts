@@ -147,6 +147,67 @@ describe("bookings", () => {
     await rejects(svc.createBooking(asSara, booking({ startMin: 1080, endMin: 1080 })), 400);
   });
 
+  it("customers move their own confirmed booking: same length + session + table count, up to the cutoff", async () => {
+    const t = setup();
+    const mine = await t.svc.createBooking(staff, booking({ phone: sara.phone, firstName: "Sara", lastName: "Ahmed" })); // Thu 6–7 PM, confirmed
+    await t.svc.createBooking(staff, booking({ phone: ali.phone, firstName: "Ali", lastName: "Khan", startMin: 1200, endMin: 1260, tables: [2] })); // Ali: 8–9 PM table 2
+
+    // Not someone else's; not into a taken slot; same number of tables; a real change.
+    await rejects(t.svc.changeBooking(asAli, mine.id, { dateISO: "2026-12-03", startMin: 1140, tables: [1] }), 404);
+    await rejects(t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-03", startMin: 1200, tables: [2] }), 409, "slot-taken");
+    await rejects(t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-03", startMin: 1200, tables: [1, 2] }), 400);
+    await rejects(t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-03", startMin: 1080, tables: [1] }), 400);
+    await rejects(t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-03", startMin: 1470, tables: [1] }), 400); // would end 1:30 AM
+
+    const moved = await t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-04", startMin: 1200, tables: [2] });
+    expect(moved).toMatchObject({ dateISO: "2026-12-04", startMin: 1200, endMin: 1260, tables: [2], total: mine.total, status: "confirmed" });
+    expect(moved.changedFrom).toMatch(/Thu 3 Dec, 6:00 PM – 7:00 PM/);
+    const row = t.store.dump(TABS.bookings).find((r) => r.id === mine.id)!;
+    expect(row).toMatchObject({ date: "2026-12-04", start: "8:00 PM", end: "9:00 PM", tables: "2" });
+    const msg = (await t.outbox()).at(-1)!;
+    expect(msg).toMatchObject({ to: sara.phone, kind: "booking_changed" });
+    expect(msg.text).toMatch(/Previous: Thu 3 Dec, 6:00 PM – 7:00 PM/);
+
+    // The old slot is free again; inside the 1 h 30 min cutoff it can't be changed.
+    await t.svc.createBooking(asAli, booking({ startMin: 1080, endMin: 1140 }));
+    t.advance((48 + 6) * 60 + 31); // Fri 4 Dec 6:31 PM — 1 h 29 min before 8 PM
+    await rejects(t.svc.changeBooking(asSara, mine.id, { dateISO: "2026-12-04", startMin: 1260, tables: [2] }), 403);
+  });
+
+  it("only confirmed bookings can be changed (a hold is just dropped and re-booked)", async () => {
+    const held = await svc.createBooking(asSara, booking());
+    await rejects(svc.changeBooking(asSara, held.id, { dateISO: "2026-12-03", startMin: 1200, tables: [1] }), 403);
+  });
+
+  it("two customers booking the same slot in the same moment: the first row wins, the other is told it's taken", async () => {
+    const results = await Promise.allSettled([svc.createBooking(asAli, booking()), svc.createBooking(asSara, booking())]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const lost = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(ok).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect((lost[0].reason as HttpError).code).toBe("slot-taken");
+    // The loser's row is released; only the winner holds the table.
+    const rows = store.dump(TABS.bookings);
+    expect(rows.map((r) => r.status).sort()).toEqual(["expired", "held"]);
+    // Different tables at the same time both go through.
+    const both = await Promise.allSettled([
+      svc.createBooking(asAli, booking({ startMin: 1200, endMin: 1260, tables: [1] })),
+      svc.createBooking(asSara, booking({ startMin: 1200, endMin: 1260, tables: [2] })),
+    ]);
+    expect(both.every((r) => r.status === "fulfilled")).toBe(true);
+  });
+
+  it("after midnight it is still last night until closing: 12:30 AM can book 12:30 – 1 AM", async () => {
+    const t = setup();
+    t.advance(12 * 60 + 30); // Thu 3 Dec, 00:30 in Lahore — Wednesday night's business day
+    const late = await t.svc.createBooking(asSara, booking({ dateISO: "2026-12-02", startMin: 1470, endMin: 1500 }));
+    expect(late.status).toBe("held");
+    // Earlier that night is already over; after 1 AM, last night is closed for booking.
+    await rejects(t.svc.createBooking(asSara, booking({ dateISO: "2026-12-02", startMin: 1380, endMin: 1410, tables: [2] })), 400);
+    t.advance(60); // 01:30
+    await rejects(t.svc.createBooking(asAli, booking({ dateISO: "2026-12-02", startMin: 1470, endMin: 1500, tables: [2] })), 400);
+  });
+
   it("enforces daily hours: from 3 PM, the last booking may end at closing", async () => {
     await rejects(svc.createBooking(asSara, booking({ startMin: 840, endMin: 900 })), 400); // 2–3 PM
     const thuLast = await svc.createBooking(asSara, booking({ startMin: 1440, endMin: 1500 })); // Thu → ends 1 AM
@@ -549,7 +610,7 @@ describe("League / Group Training: payment → staff approval (no hold)", () => 
     const msg = last(await t.outbox());
     expect(msg).toMatchObject({ to: ali.phone, kind: "registration_confirmed" });
     expect(msg.text).toMatch(/Group Training/);
-    expect(msg.text).toMatch(/cannot be cancelled within 24 hours/);
+    expect(msg.text).toMatch(/^\(group_training_confirmed\)/);
     expect((await t.svc.decide(r.id, "deny", "admin")).status).toBe("confirmed");
   });
 
@@ -594,7 +655,7 @@ describe("booking cancellation + WhatsApp", () => {
     await t.svc.updateBooking(asAli, b.id, { status: "cancelled" });
     const msg = last(await t.outbox());
     expect(msg).toMatchObject({ to: ali.phone, kind: "booking_cancelled" });
-    expect(msg.text).toMatch(/refund will be processed within up to 3 days/);
+    expect(msg.text).toMatch(/bank account details to process the refund/);
   });
 
   it("dropping an unpaid hold sends nothing", async () => {

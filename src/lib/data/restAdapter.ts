@@ -87,6 +87,9 @@ export function createRestAdapter(): SmashersRepository {
       return call<Booking>(`/bookings/${encodeURIComponent(id)}/payment`, { method: "POST", body: form });
     },
 
+    changeBooking: (id, change) =>
+      call<Booking>(`/bookings/${encodeURIComponent(id)}/change`, send("POST", change)),
+
     quote: (input: QuoteRequest) => call<Quote>("/quote", send("POST", input)),
 
     listUsers: () => call<User[]>("/users"),

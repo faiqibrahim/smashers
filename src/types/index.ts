@@ -221,6 +221,10 @@ export interface Config {
   bankAccountTitle: string;
   /** Account number or IBAN. */
   bankAccountNumber: string;
+  /** IBAN (Settings `bankIban`; blank = not shown). */
+  bankIban: string;
+  /** Payment QR picture: an image URL (`/api/images/<id>`) from Settings `bankQr`; blank = none. */
+  bankQr: string;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
   events: ArenaEvent[];
@@ -271,6 +275,10 @@ export interface Booking {
   decidedAt?: string;
   /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
   screenshot?: string;
+  /** ISO timestamp of the customer's last change of date / time / tables. */
+  changedAt?: string;
+  /** What it was before that change, e.g. "Fri 4 Dec, 6:00 PM – 7:00 PM · DC203". */
+  changedFrom?: string;
 }
 
 export interface User {

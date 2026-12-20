@@ -102,6 +102,19 @@
   moments", before Visit us: Images `group` = club, photo wall 1 big + 4,
   "View all", full-screen lightbox). How-to: docs/13 "Photos".
 
+## Client list 2026-12-21
+- **Change a booking** (Account → Change, confirmed only, until `cancelCutoff`):
+  same length + session + number of tables → same price; `changeBooking`
+  (service), `lib/changeBooking.ts`, `ChangeBookingDialog.tsx`, Bookings
+  `changedAt`/`changedFrom`, template `booking_changed`.
+- **Same-second double booking:** after writing, the earlier sheet row wins
+  (`lostRace`); keep it on every path that writes a slot.
+- **Business day:** before last night's closing (1 AM / 4 AM) "today" is still
+  last night (`businessNow`) — booking calendar and server date check; the
+  server also refuses start times already past.
+- **Bank box:** Settings `bankIban` + `bankQr` (Drive file name/link), Copy
+  buttons; WhatsApp templates follow the club's own texts (docs/whatsapp-templates.md).
+
 ## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
 - **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer
   screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /

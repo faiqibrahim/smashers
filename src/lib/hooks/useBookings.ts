@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRepository, type NewBooking } from "@/lib/data";
+import { getRepository, type BookingChange, type NewBooking } from "@/lib/data";
 import type { Booking } from "@/types";
 import { compressImage } from "@/lib/image";
 import { queryKeys } from "./queryKeys";
@@ -35,6 +35,15 @@ export function useUpdateBooking() {
       getRepository().updateBooking(id, patch),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: queryKeys.bookings }),
+  });
+}
+
+/** Move the customer's own confirmed booking (same length / session / table count). */
+export function useChangeBooking() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: BookingChange }) => getRepository().changeBooking(id, change),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.bookings }),
   });
 }
 

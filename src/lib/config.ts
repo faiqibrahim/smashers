@@ -55,6 +55,8 @@ export const DEFAULT_CONFIG: Config = {
   bankName: "",
   bankAccountTitle: "",
   bankAccountNumber: "",
+  bankIban: "",
+  bankQr: "",
   social: {
     ig: "https://www.instagram.com/smashers_tt",
     fb: "https://www.facebook.com/share/1KAQNugALJ/",

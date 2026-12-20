@@ -51,6 +51,8 @@ export function BookingModal({
   const createBooking = useCreateBooking();
   const submitPayment = useSubmitPayment();
   const [heldId, setHeldId] = useState<string | null>(null);
+  /** Who made the hold + for which slot (key), so a new slot / another login starts fresh. */
+  const [heldFor, setHeldFor] = useState<{ phone: string; key: string } | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [promo, setPromo] = useState("");
   const [err, setErr] = useState("");
@@ -62,17 +64,27 @@ export function BookingModal({
   const status = booking?.status;
   const now = useSyncExternalStore(subscribeSecond, nowSec, serverSec);
 
-  // Start fresh on the closed→open edge, unless a booking is mid-flow.
+  // Start fresh on the closed→open edge, unless the SAME customer reopens the
+  // SAME slot mid-flow (held / awaiting). Another slot or another login never
+  // sees an earlier booking's "payment received" state; that booking carries
+  // on and is listed under My bookings.
   const [wasOpen, setWasOpen] = useState(open);
+  const resume =
+    !!heldFor && !!pending && heldFor.phone === session?.phone && heldFor.key === slotKey(pending) &&
+    !!status && !["confirmed", "denied", "expired", "cancelled"].includes(status);
+  const reset = () => {
+    setHeldId(null);
+    setHeldFor(null);
+    setFile(null);
+    setPromo("");
+    setErr("");
+  };
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open && (!status || ["confirmed", "denied", "expired", "cancelled"].includes(status))) {
-      setHeldId(null);
-      setFile(null);
-      setPromo("");
-      setErr("");
-    }
+    if (open && !resume) reset();
   }
+  // Logged out / switched account while open → never show their booking.
+  if (heldFor && heldFor.phone !== session?.phone) reset();
 
   // The server's price for this customer (deals / promo code / membership).
   const quote = useQuote(
@@ -126,6 +138,7 @@ export function BookingModal({
         promoCode: codeOk ? promo : "",
       });
       setHeldId(b.id);
+      setHeldFor({ phone: session.phone, key: slotKey(pending) });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn't hold the slot. Please try again.");
     }
@@ -321,4 +334,12 @@ function Primary({
       {pending ? "Please wait…" : children}
     </button>
   );
+}
+
+/**
+ * Identifies a picked slot by date + time + session. Not by tables: once held,
+ * our own table shows as taken, so the re-picked selection no longer lists it.
+ */
+function slotKey(p: BookingPending): string {
+  return [p.dateISO, p.startMin, p.endMin, p.session].join("|");
 }

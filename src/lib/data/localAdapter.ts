@@ -24,6 +24,7 @@ import { SLOT_MINUTES } from "@/lib/time";
 import { defaultStorage } from "./memoryStorage";
 import {
   STORAGE_KEYS as K,
+  type BookingChange,
   type CodePurpose,
   type LoginResult,
   type NewBooking,
@@ -156,6 +157,24 @@ export function createLocalAdapter(
       // auto-confirm lands ~20 seconds from now.
       const submittedAt = new Date(now().getTime() - APPROVAL_MINUTES * 60_000 + 20_000).toISOString();
       const updated: Booking = { ...all[i], status: "awaiting", holdExpiresAt: undefined, submittedAt, screenshot: "uploaded" };
+      all[i] = updated;
+      write(K.bookings, all);
+      return updated;
+    },
+    // Demo: move it without the server's checks (the edit panel only offers free slots).
+    async changeBooking(id: string, change: BookingChange): Promise<Booking> {
+      const all = readBookings();
+      const i = all.findIndex((b) => b.id === id);
+      if (i < 0) throw new Error(`Booking not found: ${id}`);
+      const b = all[i];
+      const updated: Booking = {
+        ...b,
+        dateISO: change.dateISO,
+        startMin: change.startMin,
+        endMin: change.startMin + (b.endMin - b.startMin),
+        tables: [...change.tables].sort((x, y) => x - y),
+        changedAt: now().toISOString(),
+      };
       all[i] = updated;
       write(K.bookings, all);
       return updated;

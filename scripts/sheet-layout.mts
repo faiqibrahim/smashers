@@ -33,7 +33,9 @@ export const TABS: Record<string, Cell[][]> = {
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
      "deal", "voucher", "reversal",
      // WhatsApp payment flow (docs/14-whatsapp-booking.md)
-     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot"],
+     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot",
+     // Customer edits (date / time / tables, same length + session): when, and what it was before.
+     "changedAt", "changedFrom"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
     "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
@@ -100,6 +102,9 @@ export const TABS: Record<string, Cell[][]> = {
     ["bankName", c.bankName],
     ["bankAccountTitle", c.bankAccountTitle],
     ["bankAccountNumber", c.bankAccountNumber],
+    ["bankIban", c.bankIban],
+    // Payment QR: the picture's file name in the "Smashers images" Drive folder (or a Drive link).
+    ["bankQr", ""],
     // Accounting sync (server-only keys; off until the owner switches it on at cut-over).
     ["accountingSync", "FALSE"],
     ["accountingFrom", ""],

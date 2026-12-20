@@ -22,7 +22,8 @@ export const GET = handle(async (_req: NextRequest, ctx: { params: Promise<{ id:
   const used = new Set([
     ...cfg.images.map((i) => i.fileId),
     ...cfg.events.map((e) => e.image?.replace(/^\/api\/images\//, "")).filter(Boolean),
-  ]);
+    cfg.bankQr.replace(/^\/api\/images\//, ""),
+  ].filter(Boolean));
   if (!used.has(id)) return notFound();
   const image = await getDrive().getImage(id);
   if (!image) return notFound();

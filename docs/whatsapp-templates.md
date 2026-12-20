@@ -63,7 +63,49 @@ security, do not share this code."* plus a **Copy code** button.
 
 ---
 
-## Changes of 2026-12-06
+## The templates as approved (2026-12-20)
+
+The club wrote its own texts in WhatsApp Manager (with "Dear Customer / Dear
+Participant … Team Smashers 🏓"), including separate templates for the Ranking
+League, Group Training and the Smashers Cup. The code (`TEMPLATES` in
+`src/server/whatsapp.ts`) sends exactly these names with these variables, in
+this order. **Rewording a template in Meta is fine; adding, removing or
+reordering its `{{n}}` variables (or the Confirm/Deny buttons) breaks it** —
+change the code with it. `npx vitest run src/server/__tests__/whatsapp.test.ts`
+pins every name + variable list.
+
+| Template | Sent to | Variables, in order |
+|---|---|---|
+| `login_code` | customer (sign-up / reset) | code |
+| `payment_review` | each staff approver; image header + Confirm, Deny | name, WhatsApp, table, day (`Friday`), date (`December 4, 2026`), time (`6:00 PM to 7:00 PM`), amount |
+| `booking_confirmed` | customer | table, `Fri 4 Dec, 6:00 PM – 7:00 PM` |
+| `booking_denied` | customer | name, `Friday, December 4, 2026`, time |
+| `booking_cancelled` | customer | name, table, `Friday, December 4, 2026`, time |
+| `booking_changed` | customer (moved a booking online) | name, previous (`Fri 4 Dec, 6:00 PM – 7:00 PM · DC203`), table, `Friday, December 4, 2026`, time |
+| `registration_review` | each staff approver; image header + Confirm, Deny | name, WhatsApp, event, day & date, time, amount |
+| `registration_denied` | customer | name, event, day & date |
+| `league_confirmed` | customer, Ranking League | name, day & date, reporting time (event start) |
+| `league_cancellation` | customer, Ranking League | name, day & date |
+| `group_training_confirmed` | customer, Group Training | name, day & date, time |
+| `group_training_cancelled` | customer, Group Training | name, day & date, time |
+| `smashers_tournament_confirmed` | customer, Smashers Cup | name, day & date |
+| `registration_confirmed` | customer, any other event | name, event, day & date, time |
+| `registration_cancelled` | customer, Smashers Cup + any other event | name, event, day & date |
+
+Which family an event uses comes from its Events `id` / `title`
+(`eventKind`): contains "league" → League, "training" → Group Training,
+"cup" / "tournament" → Cup, else the generic `registration_*`. Several days
+are joined with " & " ("Saturday, December 12, 2026 & Sunday, December 13, 2026").
+
+`registration_review`, `registration_denied`, `registration_confirmed` and
+`registration_cancelled` were created through the API on 2026-12-20 (and `booking_changed` on 2026-12-21) in the
+same style as the club's own (script kept out of the repo; re-create from the
+table above if ever needed). The older suggested texts below (sections 2–9)
+are history.
+
+---
+
+## History: suggested texts of 2026-12-06 (superseded)
 
 **No message shows a reference number** any more, and the booking confirmation
 carries the cancellation note. So:

@@ -8,6 +8,7 @@ import {
   useUpdateBooking,
   useUpdateRegistration,
   useLogout,
+  useConfig,
   useSubmitPayment,
 } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
@@ -16,6 +17,7 @@ import { arenaClock } from "@/lib/date";
 import { money } from "@/lib/format";
 import { ModalShell } from "./ModalShell";
 import { ProfilePanel } from "./ProfilePanel";
+import { ChangeBookingDialog } from "./ChangeBookingDialog";
 
 /**
  * The logged-in user's account: booking history in two tabs — **Upcoming**
@@ -61,6 +63,10 @@ export function AccountModal({
     | null
   >(null);
   const logout = useLogout();
+  const { data: config } = useConfig();
+  /** The booking being moved (Change dialog). */
+  const [changingId, setChangingId] = useState<string | null>(null);
+  const changing = changingId ? bookingsData?.find((b) => b.id === changingId) : undefined;
   const [tab, setTab] = useState<"upcoming" | "history" | "profile">("upcoming");
 
   // Re-read the clock each time the modal opens (render-time, no effect).
@@ -72,6 +78,7 @@ export function AccountModal({
       setClock(arenaClock());
       setTab("upcoming");
       setDialog(null);
+      setChangingId(null);
     }
   }
 
@@ -221,6 +228,7 @@ export function AccountModal({
             row={row}
             past={tab === "history"}
             onCancel={tab === "upcoming" ? () => askCancel(row) : undefined}
+            onChange={tab === "upcoming" && row.status === "confirmed" && row.canCancel ? () => setChangingId(row.id) : undefined}
             onPay={tab === "upcoming" ? (f) => pay(row.id, f) : undefined}
           />
         ))}
@@ -284,6 +292,14 @@ export function AccountModal({
       </>
       )}
 
+      {changing && config && (
+        <ChangeBookingDialog
+          booking={changing}
+          bookings={bookingsData ?? []}
+          config={config}
+          onClose={() => setChangingId(null)}
+        />
+      )}
       {dialog && (
         <CancelDialog
           dialog={dialog}
@@ -301,11 +317,14 @@ function BookingRow({
   row,
   past = false,
   onCancel,
+  onChange,
   onPay,
 }: {
   row: AccountBookingRow;
   past?: boolean;
   onCancel?: () => void;
+  /** Confirmed upcoming bookings (before the cutoff): move to another day / time / table. */
+  onChange?: () => void;
   /** Held rows: upload the payment screenshot. */
   onPay?: (file: File) => void;
 }) {
@@ -353,7 +372,7 @@ function BookingRow({
           {row.cancelNote}
         </div>
       )}
-      {(row.deal || ((row.canCancel || row.cancelBlocked) && onCancel) || (row.status === "held" && onPay)) && (
+      {(row.deal || ((row.canCancel || row.cancelBlocked) && onCancel) || onChange || (row.status === "held" && onPay)) && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[12px] text-[#7dffc0]">{row.deal}</span>
           {row.status === "held" && onPay && (
@@ -373,6 +392,17 @@ function BookingRow({
               />
             </label>
           )}
+          <span className="flex flex-wrap gap-2">
+          {onChange && (
+            <button
+              type="button"
+              data-testid={`account-change-${row.id}`}
+              onClick={onChange}
+              className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3.5 py-[7px] text-xs font-semibold text-[#f4f4f2] transition-colors hover:border-white/30"
+            >
+              Change
+            </button>
+          )}
           {(row.canCancel || row.cancelBlocked) && onCancel && (
             <button
               type="button"
@@ -383,6 +413,7 @@ function BookingRow({
               {row.status === "held" ? "Release hold" : "Cancel booking"}
             </button>
           )}
+          </span>
         </div>
       )}
     </div>

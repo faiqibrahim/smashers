@@ -209,6 +209,10 @@ export interface Config {
    * 200): a cost cap against bots using many networks and numbers at once.
    */
   dailyCodeLimit: number;
+  /** Most WhatsApp messages of any kind the site sends per day (default 1000; a review = 1 per staff number). */
+  dailyMessageLimit: number;
+  /** Most payment screenshots one customer can send per day (default 3). */
+  dailyPaymentsPerCustomer: number;
   /** Club slideshow: seconds per photo (default 5). */
   slideshowSeconds: number;
   contactPhone: string;

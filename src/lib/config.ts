@@ -43,6 +43,8 @@ export const DEFAULT_CONFIG: Config = {
   cancelCutoff: 90, // 1 h 30 min (client, 2026-12-06)
   slideshowSeconds: 5,
   dailyCodeLimit: 200, // club-wide WhatsApp codes per day (client, 2026-12-25)
+  dailyMessageLimit: 1000, // all WhatsApp messages per day
+  dailyPaymentsPerCustomer: 3, // payment screenshots per customer per day
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -152,8 +154,8 @@ export function mergeConfig(raw: unknown): Config {
   if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
     merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
   }
-  if (typeof merged.dailyCodeLimit !== "number" || !Number.isFinite(merged.dailyCodeLimit) || merged.dailyCodeLimit < 0) {
-    merged.dailyCodeLimit = DEFAULT_CONFIG.dailyCodeLimit;
+  for (const k of ["dailyCodeLimit", "dailyMessageLimit", "dailyPaymentsPerCustomer"] as const) {
+    if (typeof merged[k] !== "number" || !Number.isFinite(merged[k]) || merged[k] < 0) merged[k] = DEFAULT_CONFIG[k];
   }
   if (
     typeof merged.slideshowSeconds !== "number" ||

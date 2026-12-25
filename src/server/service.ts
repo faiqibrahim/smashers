@@ -306,7 +306,7 @@ export function createService({
   staffPasscode,
   now = () => new Date(),
   kv,
-  whatsapp,
+  whatsapp: rawWhatsApp,
   secret = "dev",
   screenshotLink,
   ledger,
@@ -315,6 +315,69 @@ export function createService({
   playerPhotos,
 }: ServiceOptions) {
   const pictures = playerPhotos ?? (kv ? createAppPhotos(kv) : null);
+
+  // ── Club-wide WhatsApp budget (client, 2026-12-25) ──
+  // Every message is billed, so the whole site sends at most Settings
+  // `dailyMessageLimit` per arena day (a staff review counts once per staff
+  // number). Actions that would send one check `messagesLeft` first and refuse
+  // with "busy"; anything still over the budget is dropped (and logged once).
+  const messageKey = () => `rate/global/messages/${arenaToday(now())}`;
+  async function messagesLeft(n: number): Promise<boolean> {
+    if (!kv) return true;
+    const cap = (await getConfig()).dailyMessageLimit;
+    return ((await kv.getJSON<number>(messageKey())) ?? 0) + n <= cap;
+  }
+  async function spendMessages(n: number, what: string): Promise<boolean> {
+    if (!kv) return true;
+    const cap = (await getConfig()).dailyMessageLimit;
+    const key = messageKey();
+    const used = (await kv.getJSON<number>(key)) ?? 0;
+    if (used + n > cap) {
+      const flag = `${key}/logged`;
+      if (!(await kv.getJSON<boolean>(flag))) {
+        console.error(`[whatsapp] daily message limit reached (${cap}) — not sending ${what} or anything else until tomorrow`);
+        await kv.setJSON(flag, true);
+      }
+      return false;
+    }
+    await kv.setJSON(key, used + n);
+    return true;
+  }
+  const REVIEWS = new Set(["sendPaymentReview", "sendRegistrationReview"]);
+  const whatsapp: WhatsApp | undefined = rawWhatsApp
+    ? new Proxy(rawWhatsApp, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (typeof prop !== "string" || !prop.startsWith("send") || typeof value !== "function") return value;
+          return async (...args: unknown[]) => {
+            const n = REVIEWS.has(prop) ? Math.max(1, target.staffCount) : 1;
+            if (!(await spendMessages(n, prop))) return;
+            return (value as (...a: unknown[]) => Promise<void>).apply(target, args);
+          };
+        },
+      })
+    : undefined;
+  const busyMessages = () =>
+    new HttpError(429, "busy", "We can't take this online right now — please try again later, or WhatsApp us.");
+
+  /**
+   * Per customer: payment screenshots (bookings + registrations together) per
+   * arena day, Settings `dailyPaymentsPerCustomer` (default 3). Staff aren't limited.
+   */
+  async function paymentAllowance(phone: string): Promise<void> {
+    if (!kv) return;
+    const cap = (await getConfig()).dailyPaymentsPerCustomer;
+    const key = `rate/customer/payments/${phone}/${arenaToday(now())}`;
+    const used = (await kv.getJSON<number>(key)) ?? 0;
+    if (used >= cap) {
+      throw new HttpError(
+        429,
+        "too-many-payments",
+        `You've already sent ${cap} payment screenshot${cap === 1 ? "" : "s"} today. Please WhatsApp us if you need help.`,
+      );
+    }
+    await kv.setJSON(key, used + 1);
+  }
   /** The public Leagues page, kept a minute per server (Customers is a big tab). */
   let boardCache: { at: number; board: LeagueBoard } | null = null;
   const needKV = () => {
@@ -948,6 +1011,8 @@ export function createService({
       }
       if (hit.value.status !== "held") throw new HttpError(409, "not-held", "This booking isn't waiting for payment.");
       checkScreenshot(file);
+      if (whatsapp && !(await messagesLeft(Math.max(1, whatsapp.staffCount)))) throw busyMessages();
+      await paymentAllowance(caller.customer.phone);
       await needKV().putFile(screenshotKey(id), file.data, file.contentType);
       const updated: Booking = {
         ...hit.stored,
@@ -1309,6 +1374,8 @@ export function createService({
         reg.deal = discount.label;
       }
       if (needsPayment) {
+        if (whatsapp && !(await messagesLeft(Math.max(1, whatsapp.staffCount)))) throw busyMessages();
+        await paymentAllowance(phone);
         await needKV().putFile(screenshotKey(reg.id), file!.data, file!.contentType);
         reg.submittedAt = now().toISOString();
         reg.screenshot = screenshotLink ? screenshotLink(reg.id) : screenshotKey(reg.id);
@@ -1410,6 +1477,7 @@ export function createService({
       }
       // Club-wide cap per arena day (client, 2026-12-25): a bot with many
       // networks + numbers can't run up the WhatsApp bill past this.
+      if (!(await messagesLeft(1))) return { ok: false, error: "busy" };
       const cap = (await getConfig()).dailyCodeLimit;
       const dayKey = `rate/global/codes/${arenaToday(now())}`;
       const sentToday = (await store_.getJSON<number>(dayKey)) ?? 0;

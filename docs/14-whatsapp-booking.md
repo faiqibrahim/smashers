@@ -92,7 +92,22 @@ reset codes per arena day, counted in storage under `rate/global/codes/<date>`.
 After that, everyone gets "Sign-up codes are busy right now — please try again
 later, or WhatsApp us." (`busy`, HTTP 429) until the next day, and the Netlify
 function log records the moment it was hit (once). Worst case ≈ 200 × ~$0.015
-a day. Recommended backstop: a monthly spending limit in Meta Business billing.
+a day.
+
+**Club-wide daily cap on all messages + per-customer payments (client,
+2026-12-25).** A bot that made accounts could still flood staff with fake
+payment screenshots (each review = one message per staff number). So:
+- Settings `dailyMessageLimit` (default **1,000**) caps every WhatsApp message
+  per arena day (`rate/global/messages/<date>`; the sender is wrapped in
+  `service.ts`, a review costs `staffCount`). New codes and new payment
+  screenshots (bookings and registrations) are refused with `busy` (429)
+  before anything is stored once the budget can't cover them; any other
+  message over the budget is skipped and logged once.
+- Settings `dailyPaymentsPerCustomer` (default **3**): payment screenshots per
+  customer per arena day, bookings + registrations together
+  (`too-many-payments`, 429). Staff aren't limited.
+
+Recommended backstop: a monthly spending limit in Meta Business billing.
 
 ### Cancellation (since 2026-12-06)
 - **Bookings:** a confirmed booking can be cancelled online until Settings

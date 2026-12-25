@@ -86,6 +86,8 @@ export const BOOKING_CANCEL_NOTE = "Bookings can only be cancelled at least 1 ho
 
 export interface WhatsApp {
   readonly mode: "cloud" | "outbox";
+  /** How many staff numbers get each review (a review = this many messages). */
+  readonly staffCount: number;
   /** 6-digit code for sign-up / password reset. */
   sendLoginCode(to: string, code: string): Promise<void>;
   /** To every staff approver: screenshot + details + Confirm/Deny buttons. */
@@ -247,6 +249,7 @@ export function createCloudWhatsApp(cfg: CloudConfig): WhatsApp {
 
   return {
     mode: "cloud",
+    staffCount: cfg.adminNumbers.length,
     async sendLoginCode(to, code) {
       // Authentication templates: code in the body + the copy-code (URL) button.
       await send(to, {
@@ -327,6 +330,7 @@ export function createOutboxWhatsApp(kv: KV, adminNumbers: string[] = ["STAFF"])
   }
   return {
     mode: "outbox",
+    staffCount: adminNumbers.length,
     sendLoginCode: (to, code) => push({ to, kind: "login_code", text: `${code} is your verification code.` }),
     async sendPaymentReview(b) {
       const s = bookingSummary(b);

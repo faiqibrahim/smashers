@@ -134,7 +134,7 @@
   column + `eventKindFor` (dated one-off league → general templates);
   registration open until the start (`eventOccurrences(…, nowMin)`), cancel until
   the day before (`regCancelOpen`); undated legacy registrations cover their week only.
-- **Code cost cap:** besides the per-IP / per-phone limits, the whole site sends at most Settings `dailyCodeLimit` (default 200) sign-up / reset codes per arena day (`rate/global/codes/<date>` in storage) → error `busy`.
+- **Code cost cap:** besides the per-IP / per-phone limits, the whole site sends at most Settings `dailyCodeLimit` (default 200) sign-up / reset codes per arena day (`rate/global/codes/<date>` in storage) → error `busy`; all messages together ≤ `dailyMessageLimit` (default 1000, a review = 1 per staff number; the sender is a counting Proxy in `service.ts`), and ≤ `dailyPaymentsPerCustomer` (default 3) payment screenshots per customer per day.
 - **Accounting:** BRV after the SJV for online-paid rows (`paidOnline`, Settings
   `receiptAccount`, row `receipt` = no. / `pending`, `refund` JV on cancel);
   a missing `General Entries YYYY- YYYY` tab is created from last year's

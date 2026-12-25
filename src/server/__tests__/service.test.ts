@@ -896,8 +896,42 @@ describe("club-wide daily limit on WhatsApp codes (client, 2026-12-25)", () => {
     expect((await t.outbox()).length).toBe(sent); // nothing more was sent
   });
 
-  it("defaults to 200 a day", async () => {
-    expect((await setup().svc.getConfig()).dailyCodeLimit).toBe(200);
+  it("defaults: 200 codes, 1,000 messages, 3 payment screenshots per customer a day", async () => {
+    const cfg = await setup().svc.getConfig();
+    expect([cfg.dailyCodeLimit, cfg.dailyMessageLimit, cfg.dailyPaymentsPerCustomer]).toEqual([200, 1000, 3]);
+  });
+
+  const setLimits = async (t: ReturnType<typeof setup>, kv: Record<string, string>) => {
+    const settings = t.store.dump(TABS.settings).filter((r) => !(r.key in kv));
+    await t.store.replaceAll(TABS.settings, [...settings, ...Object.entries(kv).map(([key, value]) => ({ key, value }))]);
+  };
+
+  it("a customer can send at most N payment screenshots a day", async () => {
+    const t = setup();
+    await setLimits(t, { dailyPaymentsPerCustomer: "2" });
+    for (const startMin of [1080, 1140]) {
+      const b = await t.svc.createBooking(asAli, booking({ startMin, endMin: startMin + 60 }));
+      expect(await t.svc.submitPayment(asAli, b.id, png)).toMatchObject({ status: "awaiting" });
+    }
+    const third = await t.svc.createBooking(asAli, booking({ startMin: 1200, endMin: 1260 }));
+    await rejects(t.svc.submitPayment(asAli, third.id, png), 429, "too-many-payments");
+    t.advance(24 * 60); // next day → allowed again (the hold lapsed, so book again)
+    const next = await t.svc.createBooking(asAli, booking({ dateISO: "2026-12-04" }));
+    expect(await t.svc.submitPayment(asAli, next.id, png)).toMatchObject({ status: "awaiting" });
+  });
+
+  it("the whole site's daily message budget: refuses new payments and codes once used up", async () => {
+    const t = setup();
+    // One code (1) + one payment review (1 per staff number).
+    await setLimits(t, { dailyMessageLimit: String(1 + STAFF_PHONES.length) });
+    expect(await t.svc.requestCode("03000000001", "signup", "10.0.0.1")).toMatchObject({ ok: true });
+    const b = await t.svc.createBooking(asAli, booking());
+    await t.svc.submitPayment(asAli, b.id, png);
+    const sent = (await t.outbox()).length;
+    expect(await t.svc.requestCode("03000000002", "signup", "10.0.0.2")).toMatchObject({ ok: false, error: "busy" });
+    const b2 = await t.svc.createBooking(asAli, booking({ startMin: 1200, endMin: 1260 }));
+    await rejects(t.svc.submitPayment(asAli, b2.id, png), 429, "busy");
+    expect((await t.outbox()).length).toBe(sent);
   });
 });
 

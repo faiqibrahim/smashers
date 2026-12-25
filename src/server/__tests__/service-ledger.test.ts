@@ -252,7 +252,7 @@ describe("discounts on bookings and registrations", () => {
 
 describe("bank receipts (BRV) with the sale", () => {
   it("an approved bank transfer posts the SJV and its BRV (Dr bank, Cr customer), linked by number + ref", async () => {
-    const { svc, ledger, store, advance } = setup({ bank: "Meezan Bank" });
+    const { svc, ledger, store } = setup({ bank: "Meezan Bank" });
     const held = await svc.createBooking(asSara, booking());
     await svc.submitPayment(asSara, held.id, png);
     await svc.decide(held.id, "confirm", "admin");

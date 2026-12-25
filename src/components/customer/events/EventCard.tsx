@@ -1,9 +1,9 @@
-import Image from "next/image";
+import { Poster } from "../Poster";
 import type { EventCardVM } from "@/lib/events";
 
 /**
- * One catalog card: colour-tinted banner (or the event's photo, from the
- * Images tab / Drive, with a dark fade so the badge stays readable) with the date badge + invite tag,
+ * One catalog card: colour-tinted banner (or the event's poster, from the
+ * Images tab / Drive, 4:5 and never cropped) with the date badge + invite tag,
  * then title / blurb / time / price and the register button. The button's
  * appearance follows `vm.state` (register → registered → sold-out → teams);
  * `onRegister` fires only when `vm.canRegister`.
@@ -18,35 +18,27 @@ export function EventCard({ vm, onRegister }: { vm: EventCardVM; onRegister: () 
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] transition-[transform,border-color] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.35)]">
+      {/* Banner: the event's poster (4:5, shown whole) or, without a photo, the colour banner. */}
       <div
-        className="relative flex h-[130px] items-end overflow-hidden p-3.5"
+        className={`relative flex items-end overflow-hidden p-3.5 ${vm.image ? "aspect-[4/5]" : "h-[130px]"}`}
         style={{ background: `linear-gradient(140deg, ${vm.color}, #0c0c0f)` }}
         data-testid={`event-banner-${vm.id}`}
       >
         {vm.image && (
-          <>
-            <Image
-              src={vm.image}
-              alt={vm.title}
-              fill
-              sizes="(min-width: 920px) 320px, (min-width: 560px) 50vw, 100vw"
-              className="object-cover"
-              data-testid={`event-image-${vm.id}`}
-            />
-            {/* Keep the badge + tag readable on any photo; a hint of the event colour. */}
-            <div
-              aria-hidden
-              className="absolute inset-0"
-              style={{ background: `linear-gradient(180deg, rgba(10,10,12,0.15) 0%, rgba(10,10,12,0.25) 45%, rgba(10,10,12,0.8) 100%), linear-gradient(140deg, ${vm.color}33, transparent 60%)` }}
-            />
-          </>
+          <Poster
+            src={vm.image}
+            alt={vm.title}
+            sizes="(min-width: 920px) 320px, (min-width: 560px) 50vw, 100vw"
+            className="!absolute inset-0 h-full"
+            testId={`event-image-${vm.id}`}
+          />
         )}
         <div className="absolute left-[13px] top-[13px] rounded-[10px] bg-[rgba(10,10,12,0.78)] px-[11px] py-2 text-center leading-none backdrop-blur-[6px]">
           <div className="font-display text-[22px] text-white">{vm.day}</div>
           <div className="mt-0.5 font-mono text-[9px] tracking-[0.1em] text-[#c8c8cf]">{vm.month}</div>
         </div>
         <span
-          className="relative rounded-md bg-[rgba(10,10,12,0.7)] px-[9px] py-[5px] font-mono text-[9px] tracking-[0.12em]"
+          className="relative rounded-md bg-[rgba(10,10,12,0.78)] px-[9px] py-[5px] font-mono text-[9px] tracking-[0.12em] backdrop-blur-[6px]"
           style={{ color: vm.tagPublic ? "var(--acid)" : "var(--orange-2)" }}
         >
           {vm.tag}

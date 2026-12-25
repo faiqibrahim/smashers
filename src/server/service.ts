@@ -19,6 +19,7 @@ import {
   eventOccurrences,
   isoLabel,
   registeredDates,
+  regCancelOpen,
   registrationStart,
   registrationTotal,
   spotsLeft,
@@ -58,7 +59,7 @@ import { TABS, type TableStore } from "./store";
 import { hashPassword, safeEqual, verifyPassword } from "./crypto";
 import type { KV } from "./storage";
 import type { BookingMessage, Decision, RegistrationMessage, WhatsApp } from "./whatsapp";
-import { eventKind, longDate, timeRange } from "./whatsapp";
+import { eventKind, eventKindFor, longDate, timeRange } from "./whatsapp";
 
 /** WhatsApp codes for sign-up and password reset (docs/14-whatsapp-booking.md). */
 export const CODE_TTL_MS = 10 * 60_000;
@@ -253,8 +254,6 @@ function regForOwner(r: Registration): Registration {
   return { ...r, screenshot: r.screenshot ? "uploaded" : undefined };
 }
 
-/** Customers can't cancel a registration within this many hours of the event. */
-export const REG_CANCEL_HOURS = 24;
 
 export interface ServiceOptions {
   store: TableStore;
@@ -509,7 +508,7 @@ export function createService({
       phone: r.phone,
       name: r.name,
       event: event?.title ?? r.eventName,
-      kind: eventKind(r.eventName, event?.title),
+      kind: event ? eventKindFor(event) : eventKind(r.eventName),
       when: [days, time].filter(Boolean).join(" · ") || "See the events page",
       dates: (r.dates ?? []).map(longDate).join(" & ") || "See the events page",
       time: event ? timeRange(event.startMin, event.endMin) : "",
@@ -1030,7 +1029,8 @@ export function createService({
       if (input?.kind === "event") {
         const event = cfg.events.find((e) => e.id === str(input.eventId));
         if (!event) throw new HttpError(404, "not-found", "Event not found");
-        const offered = eventOccurrences(event, arenaToday(now()));
+        const clock = arenaClock(now());
+        const offered = eventOccurrences(event, clock.dateISO, undefined, undefined, clock.minutes);
         const dates = (Array.isArray(input.dates) ? input.dates : []).filter((d) => offered.includes(d)).sort();
         base = registrationTotal(event, dates.length);
         discount = dates.length && base > 0
@@ -1166,9 +1166,9 @@ export function createService({
         : str(input.name);
       const regs = (await readRegistrations()).map((x) => x.value);
 
-      // Registration is per event day: only real upcoming days (today included).
+      // Registration is per event day: only real upcoming days — today too, until the event starts.
       const today = arenaToday(now());
-      const offered = eventOccurrences(event, today);
+      const offered = eventOccurrences(event, today, undefined, undefined, arenaClock(now()).minutes);
       const asked = Array.isArray(input.dates)
         ? [...new Set(input.dates.map((d) => str(d, 10)))].sort()
         : [];
@@ -1248,11 +1248,11 @@ export function createService({
         if (hit.value.status !== "confirmed" && hit.value.status !== "awaiting") {
           throw forbidden("This registration can't be cancelled.");
         }
-        // Not within 24 hours of the (first) event day's start.
+        // Until the day before the (first) event day; closed on the day itself.
         const cfg = await getConfig();
         const start = registrationStart(hit.value, cfg);
-        if (start && minutesUntil(start.dateISO, start.startMin, arenaClock(now())) < REG_CANCEL_HOURS * 60) {
-          throw forbidden(`Registrations can't be cancelled within ${REG_CANCEL_HOURS} hours of the event. Please call or WhatsApp us.`);
+        if (start && !regCancelOpen(start.dateISO, arenaToday(now()))) {
+          throw forbidden("Registrations can only be cancelled until the day before the event. Please call or WhatsApp us.");
         }
         updated = { ...hit.value, status: "cancelled", cancelledBy: "user" };
       }

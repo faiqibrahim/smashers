@@ -57,7 +57,7 @@ describe("whatsapp helpers", () => {
 });
 
 // ── The club's approved templates: names + variables in Meta's order ──
-import { createCloudWhatsApp, eventKind, type BookingMessage, type RegistrationMessage } from "@/server/whatsapp";
+import { createCloudWhatsApp, eventKind, eventKindFor, type BookingMessage, type RegistrationMessage } from "@/server/whatsapp";
 
 function fakeMeta() {
   const sent: { to: string; name: string; vars: string[]; header?: boolean }[] = [];
@@ -146,5 +146,23 @@ describe("cloud WhatsApp → the club's approved templates", () => {
     expect(eventKind("group-training", "Group Training")).toBe("training");
     expect(eventKind("smashers-tournament", "Smashers Cup")).toBe("tournament");
     expect(eventKind("open-day", "Open Day")).toBe("other");
+  });
+});
+
+describe("eventKindFor (which texts an event's registrations get)", () => {
+  const ev = (over: Partial<{ id: string; title: string; dateISO: string | null; whatsapp: string }>) => ({
+    id: "ranking-league", title: "Ranking League", dateISO: null, ...over,
+  });
+  it("the regular weekly league / training use the club's own templates", () => {
+    expect(eventKindFor(ev({}))).toBe("league");
+    expect(eventKindFor(ev({ id: "group-training", title: "Group Training" }))).toBe("training");
+  });
+  it("a dated one-off league gets the general texts with its own name, days and time", () => {
+    expect(eventKindFor(ev({ id: "new-year-league", title: "New Year League", dateISO: "2027-01-01" }))).toBe("other");
+    expect(eventKindFor(ev({ id: "smashers-cup", title: "Smashers Cup", dateISO: "2027-01-01" }))).toBe("tournament");
+  });
+  it("the Events whatsapp column decides when set", () => {
+    expect(eventKindFor(ev({ whatsapp: "general" }))).toBe("other");
+    expect(eventKindFor(ev({ id: "x", title: "Open Day", dateISO: "2027-01-01", whatsapp: "league" }))).toBe("league");
   });
 });

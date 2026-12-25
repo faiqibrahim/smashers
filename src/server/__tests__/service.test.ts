@@ -622,20 +622,34 @@ describe("League / Group Training: payment → staff approval (no hold)", () => 
     expect((await t.svc.createRegistration(asAli, reg, png)).status).toBe("awaiting");
   });
 
-  it("customers cancel up to 24 hours before the event, with a WhatsApp notice", async () => {
+  it("customers cancel until the day before the event (not on the day), with a WhatsApp notice", async () => {
     const r = await t.svc.createRegistration(asAli, reg, png);
     await t.svc.decide(r.id, "confirm", "admin");
-    // Fri 6 PM: the Saturday 5 PM session is 23 hours away.
+    // Sat 9 AM: the event day itself — too late, even 8 hours before the 5 PM start.
     const late = setup();
     const r2 = await late.svc.createRegistration(asAli, reg, png);
-    late.advance(54 * 60);
+    late.advance(69 * 60);
     const e = await late.svc.updateRegistration(asAli, r2.id, { status: "cancelled" }).catch((x) => x);
     expect((e as HttpError).status).toBe(403);
-    expect((e as HttpError).message).toMatch(/within 24 hours/);
+    expect((e as HttpError).message).toMatch(/until the day before the event/);
+    // Fri 11 PM (18 hours before): still the day before → allowed.
+    const eve = setup();
+    const r3 = await eve.svc.createRegistration(asAli, reg, png);
+    eve.advance(59 * 60);
+    expect(await eve.svc.updateRegistration(asAli, r3.id, { status: "cancelled" })).toMatchObject({ status: "cancelled" });
     // Wed noon: plenty of time.
     await rejects(t.svc.updateRegistration(asSara, r.id, { status: "cancelled" }), 403);
     expect(await t.svc.updateRegistration(asAli, r.id, { status: "cancelled" })).toMatchObject({ status: "cancelled", cancelledBy: "user" });
     expect(last(await t.outbox())).toMatchObject({ to: ali.phone, kind: "registration_cancelled" });
+  });
+
+  it("registers on the event day until it starts", async () => {
+    const day = setup();
+    day.advance(72 * 60); // Sat noon (5 PM start)
+    expect((await day.svc.createRegistration(asAli, reg, png)).status).toBe("awaiting");
+    const after = setup();
+    after.advance(77 * 60); // Sat 5 PM: started
+    await rejects(after.svc.createRegistration(asAli, reg, png), 400);
   });
 
   it("free days are confirmed straight away (no screenshot)", async () => {

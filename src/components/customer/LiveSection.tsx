@@ -93,8 +93,9 @@ export function LiveSection({ config }: { config: Config }) {
               Nothing booked yet. Every table is open.
             </div>
           )}
-          {/* Fixed height: more events/bookings scroll inside the box. */}
-          <div className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 flex max-h-[380px] flex-col pr-2" data-testid="live-upcoming-list">
+          {/* Fixed height: more events/bookings scroll inside the box. On phones the scroll
+              carries on to the page at the box's end (no overscroll-contain: it trapped the finger). */}
+          <div className="overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 flex max-h-[380px] flex-col pr-2 sm:overscroll-contain" data-testid="live-upcoming-list">
             {board?.upcoming.map((u) => (
               <div
                 key={u.key}

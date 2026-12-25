@@ -67,21 +67,27 @@ export const REG_ONE_OFF_DAYS = 60;
  * The event's upcoming days customers can register for: from `today` (inclusive)
  * over the next {@link REG_LOOKAHEAD_DAYS} days, at most {@link REG_MAX_DATES}.
  * A dated one-off yields just its date (if not past and within
- * {@link REG_ONE_OFF_DAYS}).
+ * {@link REG_ONE_OFF_DAYS}). Registration stays open on the day itself until
+ * the event starts (client, 2026-12-25): pass `nowMin` (arena minutes past
+ * midnight) and today drops out once its start time has passed.
  */
 export function eventOccurrences(
   e: ArenaEvent,
   today: string,
   lookahead = REG_LOOKAHEAD_DAYS,
   max = REG_MAX_DATES,
+  nowMin?: number,
 ): string[] {
+  const started = (d: string) => d === today && nowMin != null && nowMin >= e.startMin;
   if (e.dateISO) {
-    return e.dateISO >= today && e.dateISO <= addDaysISO(today, REG_ONE_OFF_DAYS) ? [e.dateISO] : [];
+    return e.dateISO >= today && e.dateISO <= addDaysISO(today, REG_ONE_OFF_DAYS) && !started(e.dateISO)
+      ? [e.dateISO]
+      : [];
   }
   const out: string[] = [];
   for (let i = 0; i < lookahead && out.length < max; i++) {
     const d = addDaysISO(today, i);
-    if (eventOccursOn(e, d, weekdayOf(d))) out.push(d);
+    if (eventOccursOn(e, d, weekdayOf(d)) && !started(d)) out.push(d);
   }
   return out;
 }
@@ -105,9 +111,16 @@ function liveRegs(registrations: Registration[], eventId: string): Registration[
   return registrations.filter((r) => r.eventName === eventId && regTakesPlace(r));
 }
 
-/** Does a registration cover `date`? Older undated registrations count for every day. */
+/**
+ * Does a registration cover `date`? Its own `dates`; an older undated row (from
+ * before per-day registration) only covers the week it was made in — it used to
+ * count for every future day, so a player who registered once showed
+ * "Registered" for every later league (client, 2026-12-25).
+ */
 export function regCovers(r: Registration, date: string): boolean {
-  return !r.dates || r.dates.length === 0 || r.dates.includes(date);
+  if (r.dates && r.dates.length) return r.dates.includes(date);
+  if (!r.createdAt) return true;
+  return date >= r.createdAt && date < addDaysISO(r.createdAt, 7);
 }
 
 /** Dates this phone is already registered for (undated legacy registrations cover all). */
@@ -146,9 +159,11 @@ export function regDayOptions(args: {
   registrations: Registration[];
   phone: string | null;
   today: string;
+  /** Arena minutes past midnight: today's day closes once the event has started. */
+  nowMin?: number;
 }): RegDayOption[] {
   const { event, registrations, phone, today } = args;
-  const dates = eventOccurrences(event, today);
+  const dates = eventOccurrences(event, today, undefined, undefined, args.nowMin);
   const mine = phone ? registeredDates(registrations, event.id, phone, dates) : [];
   return dates.map((d) => {
     const left = spotsLeft(event, registrations, d);
@@ -203,8 +218,10 @@ export function buildEventsView(args: {
   session: Session | null;
   /** Arena today; when known, capacity + "registered" are judged per event day. */
   today?: string | null;
+  /** Arena minutes past midnight (today's day closes at the event's start). */
+  nowMin?: number;
 }): EventCardVM[] {
-  const { events, registrations, session, today } = args;
+  const { events, registrations, session, today, nowMin } = args;
   const phone = session?.phone ?? null;
 
   const counts = new Map<string, number>();
@@ -219,10 +236,10 @@ export function buildEventsView(args: {
     let registered: boolean;
     let full: boolean;
     let joined = counts.get(e.id) ?? 0;
-    const days = today ? eventOccurrences(e, today) : [];
+    const days = today ? eventOccurrences(e, today, undefined, undefined, nowMin) : [];
     if (today && days.length) {
       // Per day: "registered" once every offered day is booked; "full" when no day has room.
-      const opts = regDayOptions({ event: e, registrations, phone, today });
+      const opts = regDayOptions({ event: e, registrations, phone, today, nowMin });
       registered = opts.every((o) => o.registered);
       full = !registered && opts.every((o) => o.registered || o.full);
       joined = cap > 0 ? cap - Math.max(...days.map((d) => spotsLeft(e, registrations, d))) : joined;
@@ -337,10 +354,12 @@ export interface AccountRegRow {
   status: Registration["status"];
   /** "Registered" · "Pending approval" · "Payment not verified". */
   statusLabel: string;
-  /** More than 24 hours before the event → the customer may cancel. */
+  /** Before the (first) event day → the customer may cancel. */
   canCancel: boolean;
-  /** Within 24 hours of the event: the Cancel button explains why it's too late. */
+  /** The event day has come: the Cancel button explains why it's too late. */
   cancelBlocked: boolean;
+  /** "6:00 PM – 9:00 PM" (the event's time, blank when unknown). */
+  time: string;
 }
 
 export interface AccountView {
@@ -362,8 +381,14 @@ function dayNumber(iso: string): number {
 /** Minutes since epoch-day 0 at arena time (a 1 AM end belongs to the next morning). */
 const absMin = (dateISO: string, min: number) => dayNumber(dateISO) * 1440 + min;
 
-/** Customers can't cancel a registration within 24 hours of the event. */
-export const REG_CANCEL_MINUTES = 24 * 60;
+/**
+ * Customers may cancel a registration until the day before the event; once the
+ * (first) event day arrives, cancelling is closed (client, 2026-12-25 — replaces
+ * the 24-hour rule). Calendar dates in Pakistan time.
+ */
+export function regCancelOpen(firstDateISO: string, todayISO: string): boolean {
+  return todayISO < firstDateISO;
+}
 
 /** Labels for the WhatsApp payment flow's statuses (docs/14-whatsapp-booking.md). */
 const PENDING_LABEL: Partial<Record<Booking["status"], string>> = {
@@ -489,11 +514,13 @@ export function buildAccountView(args: {
       const begins = registrationStart(r, { events });
       const at = begins ? absMin(begins.dateISO, begins.startMin) : null;
       const ended = at != null && at <= now;
-      const late = at != null && at - now < REG_CANCEL_MINUTES;
+      const late = begins != null && !regCancelOpen(begins.dateISO, today);
       const live = r.status === "confirmed" || r.status === "awaiting";
+      const ev = events.find((e) => e.id === r.eventName);
       return {
         id: r.id,
         name: titleOf(r.eventName),
+        time: ev ? ev.time || `${clockLabel(ev.startMin)} – ${clockLabel(ev.endMin)}` : "",
         dates: (r.dates ?? []).map(isoLabel).join(" · "),
         total: r.total != null && r.dates?.length ? money(r.total) : "",
         status: r.status,

@@ -37,6 +37,24 @@ export interface RegistrationMessage {
   total: number;
 }
 
+/**
+ * Which message family an event's registrations use. The Events `whatsapp`
+ * column decides when set. Otherwise by id / title — except that a **dated**
+ * one-off league or training gets the general texts (its own name, days and
+ * time), because the club's League / Group Training templates describe the
+ * regular weekend sessions (client, 2026-12-25).
+ */
+export function eventKindFor(e: { id: string; title: string; dateISO: string | null; whatsapp?: string }): EventKind {
+  switch (e.whatsapp) {
+    case "league": return "league";
+    case "training": return "training";
+    case "cup": return "tournament";
+    case "general": return "other";
+  }
+  const kind = eventKind(e.id, e.title);
+  return e.dateISO && (kind === "league" || kind === "training") ? "other" : kind;
+}
+
 /** "league" for a Ranking League, "training" for Group Training, "tournament" for a Cup. */
 export function eventKind(id: string, title = ""): EventKind {
   const s = `${id} ${title}`.toLowerCase();

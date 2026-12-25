@@ -661,15 +661,50 @@ export function configFromTabs(t: ConfigTabs): Config {
         ...(resolveImage(r.image ?? "", images, t.driveNames)
           ? { image: resolveImage(r.image ?? "", images, t.driveNames) }
           : {}),
+        ...(eventMessages(r.whatsapp) ? { whatsapp: eventMessages(r.whatsapp) } : {}),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);
+  raw.events = uniqueEventIds(raw.events as ArenaEvent[]);
   raw.maintenance = t.maintenance.map(maintenanceFromRow).filter((x): x is Maintenance => x !== null);
   raw.plans = (t.plans ?? []).map(planFromRow).filter((x): x is Plan => x !== null);
 
   const cfg = mergeConfig(raw);
   cfg.staffPass = ""; // never served from the sheet; the passcode lives in env
   return cfg;
+}
+
+/** Events `whatsapp` cell → which message family (blank / unknown = decided from id / title). */
+function eventMessages(cell: string | undefined): ArenaEvent["whatsapp"] {
+  const v = (cell ?? "").trim().toLowerCase();
+  if (/^(league|ranking|ranking league)$/.test(v)) return "league";
+  if (/^(training|group training)$/.test(v)) return "training";
+  if (/^(cup|tournament|smashers cup)$/.test(v)) return "cup";
+  if (/^(general|other|generic|event)$/.test(v)) return "general";
+  return undefined;
+}
+
+/**
+ * Every event needs its own id — registrations, capacity and "Registered ✓"
+ * are keyed by it. When the owner copies a row and keeps the id (e.g. a second
+ * "ranking-league"), the copy used to show the first event's details and its
+ * registrations (client, 2026-12-25). The first row keeps the id; later
+ * copies become `<id>-2`, `<id>-3` … (stable while the rows stay in order).
+ */
+export function uniqueEventIds<T extends { id: string }>(events: T[]): T[] {
+  const seen = new Set<string>();
+  return events.map((e) => {
+    if (!seen.has(e.id)) {
+      seen.add(e.id);
+      return e;
+    }
+    let n = 2;
+    while (seen.has(`${e.id}-${n}`)) n++;
+    const id = `${e.id}-${n}`;
+    seen.add(id);
+    console.warn(`[sheet] Events: id "${e.id}" is used twice — the later row is "${id}". Give each event its own id.`);
+    return { ...e, id };
+  });
 }
 
 const DOW_FULL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -715,6 +750,7 @@ export function configToTabs(c: Config): ConfigTabs {
       account: e.account ?? "",
       status: "",
       image: e.image ? (driveFileId(e.image.replace(/^\/api\/images\//, "")) ?? "") : "",
+      whatsapp: e.whatsapp ?? "",
     })),
     maintenance: c.maintenance.map((m) => ({
       id: m.id,

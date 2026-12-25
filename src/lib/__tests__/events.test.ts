@@ -235,7 +235,45 @@ describe("registration by day", () => {
       buildEventsView({ events: [GT], registrations: regs, session: SESSION, today: FRI })[0];
     expect(view([r({ dates: ["2026-12-05"] })]).state).toBe("register");
     expect(view([r({ dates: ["2026-12-05", "2026-12-06", "2026-12-12", "2026-12-13"] })]).state).toBe("registered");
-    expect(view([r({})]).state).toBe("registered"); // legacy undated registration
+    // A legacy undated registration covers only the week it was made in — not every later day.
+    expect(view([r({})]).state).toBe("register");
+    expect(regDayOptions({ event: GT, registrations: [r({})], phone: "0300", today: FRI }).map((o) => o.registered))
+      .toEqual([true, true, false, false]);
+  });
+
+  it("registration stays open on the day until the event starts (5 PM)", () => {
+    const SAT = "2026-12-05";
+    expect(eventOccurrences(GT, SAT, undefined, undefined, 16 * 60 + 59)[0]).toBe(SAT);
+    expect(eventOccurrences(GT, SAT, undefined, undefined, 17 * 60)[0]).toBe("2026-12-06");
+    const oneOff = { ...GT, dateISO: SAT };
+    expect(eventOccurrences(oneOff, SAT, undefined, undefined, 9 * 60)).toEqual([SAT]);
+    expect(eventOccurrences(oneOff, SAT, undefined, undefined, 18 * 60)).toEqual([]);
+  });
+
+  it("each event keeps its own Registered state (two leagues on different dates)", () => {
+    const a = { ...GT, id: "league-jan", dateISO: "2026-12-12" };
+    const b = { ...GT, id: "league-feb", dateISO: "2026-12-19" };
+    const cards = buildEventsView({
+      events: [a, b],
+      registrations: [r({ eventName: "league-jan", dates: ["2026-12-12"] })],
+      session: SESSION,
+      today: FRI,
+    });
+    expect(cards.map((c) => c.state)).toEqual(["registered", "register"]);
+  });
+
+  it("cancelling closes when the event day arrives", () => {
+    const v = (today: string, nowMin: number) =>
+      buildAccountView({
+        bookings: [],
+        registrations: [r({ dates: ["2026-12-05"], total: 2500 })],
+        events: [GT],
+        session: SESSION,
+        today,
+        nowMin,
+      }).regs[0];
+    expect(v("2026-12-04", 23 * 60 + 59)).toMatchObject({ canCancel: true, cancelBlocked: false }); // Fri 11:59 PM
+    expect(v("2026-12-05", 9 * 60)).toMatchObject({ canCancel: false, cancelBlocked: true }); // Sat 9 AM, the event day
   });
 
   it("account view shows the days and total", () => {

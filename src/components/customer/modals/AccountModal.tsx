@@ -204,7 +204,7 @@ export function AccountModal({
       </div>
 
       {tab === "profile" ? (
-        <div className="-mr-2 max-h-[min(640px,66vh)] overflow-y-auto overscroll-contain pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
+        <div className="sm:-mr-2 sm:max-h-[min(640px,66vh)] sm:overflow-y-auto sm:overscroll-contain sm:pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
           <ProfilePanel onForgot={onForgotPassword} />
         </div>
       ) : (
@@ -217,9 +217,10 @@ export function AccountModal({
         </div>
       )}
 
-      {/* Fixed height: a long history scrolls inside the box, the modal stays put. */}
+      {/* Desktop: a long history scrolls inside the box. Phones: no inner scroll box (it trapped the finger,
+          client 2026-12-25) — the list grows and the whole window scrolls. */}
       <div
-        className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 mb-[26px] flex max-h-[min(400px,44vh)] flex-col gap-2.5 pr-2"
+        className="[scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 mb-[26px] flex flex-col gap-2.5 sm:-mr-2 sm:max-h-[min(400px,44vh)] sm:overflow-y-auto sm:overscroll-contain sm:pr-2"
         data-testid={`account-list-${tab}`}
       >
         {rows.map((row) => (
@@ -252,7 +253,7 @@ export function AccountModal({
 
       <SectionLabel className="text-[#9d9da6]">Event registrations</SectionLabel>
       {view.regs.length > 0 ? (
-        <div className="overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 -mr-2 flex max-h-[220px] flex-col gap-2.5 pr-2" data-testid="account-regs">
+        <div className="[scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent] [&>*]:shrink-0 flex flex-col gap-2.5 sm:-mr-2 sm:max-h-[220px] sm:overflow-y-auto sm:overscroll-contain sm:pr-2" data-testid="account-regs">
           {view.regs.map((r) => (
             <div
               key={r.id}
@@ -260,7 +261,9 @@ export function AccountModal({
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold">{r.name}</div>
-                {r.dates && <div className="mt-[3px] text-[12.5px] text-[#9d9da6]">{r.dates}</div>}
+                {(r.dates || r.time) && (
+                  <div className="mt-[3px] text-[12.5px] text-[#9d9da6]">{[r.dates, r.time].filter(Boolean).join(" · ")}</div>
+                )}
               </div>
               <div className="flex shrink-0 flex-col items-end">
                 {r.total && <div className="text-sm font-bold">{r.total}</div>}
@@ -440,7 +443,7 @@ function CancelDialog({
   const booking = dialog.kind === "booking";
   const policy = booking
     ? `Bookings can only be cancelled at least ${cutoffLabel(cutoff)} before the scheduled time.`
-    : "Registrations cannot be cancelled within 24 hours of the event.";
+    : "Registrations can only be cancelled until the day before the event — not on the event day itself.";
   const heading =
     dialog.step === "blocked"
       ? "Cancellation not allowed"

@@ -131,6 +131,12 @@ export interface ArenaEvent {
   account?: string;
   /** Banner photo: `/api/images/<driveFileId>` (Events `image` = an Images id or a Drive link); absent = colour banner. */
   image?: string;
+  /**
+   * Which WhatsApp texts its registrations use (Events `whatsapp`): the club's
+   * own Ranking League / Group Training / Cup templates, or `general` (event
+   * name, days and time filled in). Blank = decided from the id / title.
+   */
+  whatsapp?: "league" | "training" | "cup" | "general";
 }
 
 /**

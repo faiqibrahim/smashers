@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 
 /**
@@ -9,7 +9,7 @@ import type { SiteImage } from "@/lib/images";
  * Hover (or keyboard focus) pauses it so a banner can be read / clicked;
  * "reduce motion" turns it into a still strip you can scroll sideways.
  * `seconds` = how long each banner takes to pass (Settings slideshowSeconds).
- * Banners are 16:9 so their own text is never cropped. Hidden when empty.
+ * Banners are 4:5 posters (client, 2026-12-25), always shown whole. Hidden when empty.
  */
 export function ClubSlideshow({ images, seconds }: { images: SiteImage[]; seconds: number }) {
   const count = images.length;
@@ -67,13 +67,13 @@ export function ClubSlideshow({ images, seconds }: { images: SiteImage[]; second
 
 function Banner({ img, primary, index }: { img: SiteImage; primary: boolean; index: number }) {
   const picture = (
-    <Image
+    <Poster
       src={img.src}
       alt={primary ? img.title || "Smashers offer" : ""}
-      fill
-      sizes="(min-width: 1024px) 520px, (min-width: 640px) 440px, 80vw"
-      loading="eager"
-      className="object-cover transition-transform duration-300 group-hover/banner:scale-[1.03]"
+      sizes="(min-width: 1024px) 320px, (min-width: 640px) 280px, 62vw"
+      eager
+      className="h-full"
+      imgClassName="transition-transform duration-300 group-hover/banner:scale-[1.03]"
     />
   );
   const external = img.url?.startsWith("http");
@@ -81,7 +81,7 @@ function Banner({ img, primary, index }: { img: SiteImage; primary: boolean; ind
     <div
       data-testid={primary ? `slide-${index}` : undefined}
       aria-hidden={primary ? undefined : true}
-      className="group/banner relative mr-[18px] aspect-[16/9] w-[78vw] max-w-[560px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] sm:w-[440px] lg:w-[520px]"
+      className="group/banner relative mr-[18px] aspect-[4/5] w-[62vw] max-w-[320px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] sm:w-[280px] lg:w-[320px]"
     >
       {img.url ? (
         <a

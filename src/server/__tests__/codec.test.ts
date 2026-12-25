@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  uniqueEventIds,
   bookingFromRow,
   bookingToRow,
   configFromTabs,
@@ -311,5 +312,12 @@ describe("Deals / Plans / customer discount columns", () => {
     const c = customerFromRow({ phone: "03001234567", firstName: "A", lastName: "B", discount: "10%", plan: "Gold", planUntil: "31 Dec 2026", account: "A B" })!;
     expect(c).toMatchObject({ discount: 10, plan: "gold", planUntil: "2026-12-31", account: "A B" });
     expect(customerToRow(c)).toMatchObject({ discount: "10", plan: "gold", planUntil: "31 Dec 2026", account: "A B" });
+  });
+});
+
+describe("uniqueEventIds", () => {
+  it("a copied Events row with the same id gets its own id; the first keeps it", () => {
+    const out = uniqueEventIds([{ id: "ranking-league" }, { id: "ranking-league" }, { id: "gt" }, { id: "ranking-league" }]);
+    expect(out.map((e) => e.id)).toEqual(["ranking-league", "ranking-league-2", "gt", "ranking-league-3"]);
   });
 });

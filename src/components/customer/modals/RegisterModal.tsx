@@ -6,6 +6,8 @@ import { useCreateRegistration, useQuote } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { regDayOptions, registrationTotal } from "@/lib/events";
 import { money } from "@/lib/format";
+import { clockLabel } from "@/lib/time";
+import { fromISODate } from "@/lib/date";
 import { ModalShell, ModalError } from "./ModalShell";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
@@ -25,6 +27,7 @@ export function RegisterModal({
   session,
   registrations,
   today,
+  nowMin,
   config,
 }: {
   open: boolean;
@@ -33,6 +36,8 @@ export function RegisterModal({
   session: Session | null;
   registrations: Registration[];
   today: string | null;
+  /** Arena minutes past midnight: today's day closes once the event starts. */
+  nowMin?: number;
   /** Bank-transfer details (Settings tab). */
   config: Config;
 }) {
@@ -66,9 +71,9 @@ export function RegisterModal({
   const options = useMemo(
     () =>
       event && today
-        ? regDayOptions({ event, registrations, phone: session?.phone ?? null, today })
+        ? regDayOptions({ event, registrations, phone: session?.phone ?? null, today, nowMin })
         : [],
-    [event, registrations, session, today],
+    [event, registrations, session, today, nowMin],
   );
 
   if (!event) return null;
@@ -135,10 +140,18 @@ export function RegisterModal({
       <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
         Register
       </div>
-      <h3 className="mb-2 pr-8 font-display text-[26px] uppercase leading-[1.05]">{event.title}</h3>
-      <p className="mb-5 text-[13.5px] text-[#9d9da6]">
-        {event.fee > 0 ? `${money(event.fee)} per day. ` : ""}Pick the days you&apos;ll play.
-      </p>
+      <h3 className="mb-3 pr-8 font-display text-[26px] uppercase leading-[1.05]">{event.title}</h3>
+      {/* This event's own details (Events tab) — never another event's. */}
+      <dl data-testid="reg-details" className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px]">
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">When</dt>
+        <dd data-testid="reg-when" className="text-[#e8e8ec]">{eventWhen(event)}</dd>
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Time</dt>
+        <dd data-testid="reg-time" className="text-[#e8e8ec]">{event.time || `${clockLabel(event.startMin)} – ${clockLabel(event.endMin)}`}</dd>
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Fee</dt>
+        <dd data-testid="reg-fee" className="text-[#e8e8ec]">{event.fee > 0 ? `${money(event.fee)} per day` : event.price || "Free"}</dd>
+      </dl>
+      {event.desc && <p className="mb-4 text-[13px] leading-[1.5] text-[#9d9da6]">{event.desc}</p>}
+      <p className="mb-3 text-[13.5px] text-[#c8c8cf]">Pick the days you&apos;ll play.</p>
 
       {options.length === 0 ? (
         <div className="mb-4 rounded-xl border border-dashed border-white/10 p-4 text-center text-[13.5px] text-[#9d9da6]">
@@ -230,4 +243,19 @@ export function RegisterModal({
       </div>
     </ModalShell>
   );
+}
+
+const DAY_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Saturday 9 January 2027" for a dated event; "Every Saturday & Sunday" for a weekly one. */
+export function eventWhen(e: ArenaEvent): string {
+  if (e.dateISO) {
+    const d = fromISODate(e.dateISO);
+    return `${DAY_FULL[d.getDay()]} ${d.getDate()} ${MONTH_FULL[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  const days = [...(e.days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  if (!days.length) return "See the dates below";
+  if (days.length === 7) return "Every day";
+  return `Every ${days.map((d) => DAY_FULL[d]).join(" & ")}`;
 }

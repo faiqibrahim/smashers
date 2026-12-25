@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Config, Session } from "@/types";
 import { useRegistrations } from "@/lib/hooks";
-import { useToday } from "@/lib/hooks/useToday";
+import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { useToast } from "@/components/ui";
 import { buildEventsView } from "@/lib/events";
 import { RegisterModal } from "../modals/RegisterModal";
@@ -28,7 +28,9 @@ export function EventsSection({
   const { toast } = useToast();
   const { data: regsData } = useRegistrations();
   const registrations = useMemo(() => regsData ?? [], [regsData]);
-  const today = useToday();
+  const clock = useArenaClock();
+  const today = clock?.dateISO ?? null;
+  const nowMin = clock?.minutes;
   const [openId, setOpenId] = useState<string | null>(null);
   // Logged out: log in first, then reopen this event's register modal.
   const [resumeId, setResumeId] = useState<string | null>(null);
@@ -38,8 +40,8 @@ export function EventsSection({
   }
 
   const cards = useMemo(
-    () => buildEventsView({ events, registrations, session, today }),
-    [events, registrations, session, today],
+    () => buildEventsView({ events, registrations, session, today, nowMin }),
+    [events, registrations, session, today, nowMin],
   );
 
   const register = (eventId: string) => {
@@ -88,6 +90,7 @@ export function EventsSection({
         session={session}
         registrations={registrations}
         today={today}
+        nowMin={nowMin}
         config={config}
       />
     </section>

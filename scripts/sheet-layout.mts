@@ -46,11 +46,11 @@ export const TABS: Record<string, Cell[][]> = {
     "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date", "fee", "status", "account", "image"],
+     "tables", "start", "end", "days", "date", "fee", "status", "account", "image", "whatsapp"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
-      e.fee || "", "", e.account ?? "", "",
+      e.fee || "", "", e.account ?? "", "", e.whatsapp ?? "",
     ]),
   ],
   Rates: [

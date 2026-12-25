@@ -3,15 +3,17 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 
-/** Photos on the wall before "View all". */
-const INITIAL = 5;
+/** Posters on the wall before "View all" (two rows of four on computers). */
+const INITIAL = 8;
 
 /**
  * "Smash moments" — the club's own photos (Images tab, group = club, in
- * `order`; `title` = caption). A photo wall: the first photo big, then four
- * small ones; "View all" shows the rest. Tapping a photo opens it full screen
+ * `order`; `title` = caption). An even wall of 4:5 posters, each shown whole
+ * (client, 2026-12-25): 2 across on phones, 3 / 4 on bigger screens; "View
+ * all" shows the rest. Tapping a photo opens it full screen
  * (‹ › / arrow keys / swipe to move, Esc / ✕ / backdrop to close). Hidden when
  * there are no club photos.
  */
@@ -30,10 +32,8 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
 
   if (!count) return null;
   const shown = showAll ? images : images.slice(0, INITIAL);
-  // 5+ photos: one big + four small; fewer: an even row.
-  const feature = shown.length >= INITIAL;
-  const evenCols = count === 1 ? "sm:grid-cols-1" : count === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3";
-  const n = shown.length;
+  // Few photos: a narrower wall so a single poster isn't huge.
+  const cols = count === 1 ? "grid-cols-1 max-w-[360px]" : count === 2 ? "grid-cols-2 max-w-[720px]" : count === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
 
   return (
     <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[100px] sm:px-10">
@@ -53,10 +53,9 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
 
       <div
         data-testid="gallery"
-        className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${feature ? "sm:grid-cols-4" : evenCols}`}
+        className={`grid gap-2.5 sm:gap-3.5 ${cols}`}
       >
         {shown.map((img, i) => {
-          const big = feature && i === 0;
           return (
             <button
               key={img.id}
@@ -67,20 +66,13 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
               data-testid={`gallery-tile-${i}`}
               onClick={() => setOpen(i)}
               aria-label={`Open photo ${i + 1} of ${count}${img.title ? `: ${img.title}` : ""}`}
-              className={`group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] outline-none focus-visible:border-[var(--orange)] focus-visible:ring-2 focus-visible:ring-[var(--orange)] ${
-                feature
-                  ? featureTile(i, n)
-                  : count === 1
-                    ? "col-span-2 aspect-[16/9] sm:col-span-1"
-                    : "aspect-[4/3]"
-              } ${!feature && count === 3 && i === 0 ? "col-span-2 sm:col-span-1" : ""}`}
+              className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] outline-none focus-visible:border-[var(--orange)] focus-visible:ring-2 focus-visible:ring-[var(--orange)]"
             >
-              <Image
+              <Poster
                 src={img.src}
                 alt={img.title || "Smashers Table Tennis Club"}
-                fill
-                sizes={big ? "(min-width: 640px) 50vw, 100vw" : "(min-width: 640px) 25vw, 50vw"}
-                className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+                imgClassName="transition-transform duration-500 group-hover:scale-[1.04]"
               />
               {img.title && (
                 <span className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,transparent,rgba(10,10,12,0.85))] px-3.5 pb-3 pt-10 text-left text-[13px] font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
@@ -110,27 +102,6 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
         createPortal(<Lightbox images={images} index={open} onIndex={setOpen} onClose={close} />, document.body)}
     </section>
   );
-}
-
-/**
- * Tile shape on the photo wall (n ≥ 5 shown): photo 0 big (2×2 on computers,
- * full width on phones), the rest squares in rows of 4 (computers) / 2 (phones).
- * A short last row is stretched to the full width so it never leaves empty cells.
- */
-function featureTile(i: number, n: number): string {
-  if (i === 0) return "col-span-2 aspect-[4/3] sm:row-span-2 sm:aspect-auto";
-  const cls = ["aspect-square"];
-  // Phones: an odd photo at the end takes the whole row.
-  if ((n - 1) % 2 === 1 && i === n - 1) cls.push("max-sm:col-span-2 max-sm:aspect-[2/1]");
-  // Computers: photos after the first block of 5 go in rows of 4.
-  const left = (n - 5) % 4;
-  const lastStart = n - left;
-  if (i >= 5 && left > 0 && i >= lastStart) {
-    if (left === 1) cls.push("sm:col-span-4 sm:aspect-[4/1]");
-    else if (left === 2) cls.push("sm:col-span-2 sm:aspect-[2/1]");
-    else if (i === lastStart) cls.push("sm:col-span-2 sm:aspect-[2/1]");
-  }
-  return cls.join(" ");
 }
 
 function Lightbox({

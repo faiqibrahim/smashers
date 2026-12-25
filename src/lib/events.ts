@@ -55,6 +55,21 @@ export function eventBadge(e: ArenaEvent): { day: string; month: string } {
   };
 }
 
+/**
+ * The card's day line, from the real schedule (not the free-text badge cells):
+ * "SUN · 27 DEC" for a dated event, "EVERY SAT & SUN" for a weekly one.
+ */
+export function eventWhen(e: ArenaEvent): string {
+  if (e.dateISO) {
+    const d = fromISODate(e.dateISO);
+    return `${DOW_UP[d.getDay()]} · ${d.getDate()} ${MON_UP[d.getMonth()]}`;
+  }
+  const days = [...(e.days ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  if (!days.length) return "";
+  if (days.length === 7) return "EVERY DAY";
+  return `EVERY ${days.map((d) => DOW_UP[d]).join(" & ")}`;
+}
+
 // ── Registration by day ──
 
 /** How far ahead customers can register, and how many event days are offered. */
@@ -181,7 +196,7 @@ export function regDayOptions(args: {
 
 // ── Events catalog ──
 
-export type RegState = "register" | "registered" | "soldout" | "teams";
+export type RegState = "register" | "registered" | "soldout" | "teams" | "closed";
 
 export interface EventCardVM {
   id: string;
@@ -190,6 +205,8 @@ export interface EventCardVM {
   title: string;
   desc: string;
   time: string;
+  /** "SUN · 27 DEC" / "EVERY SAT & SUN" (from the date / days columns). */
+  when: string;
   price: string;
   /** Accent colour for the banner gradient + invite tag. */
   color: string;
@@ -230,7 +247,10 @@ export function buildEventsView(args: {
     counts.set(r.eventName, (counts.get(r.eventName) ?? 0) + 1);
   }
 
-  return events.map((e) => {
+  // A one-off event whose day is over drops off the list.
+  const shown = today ? events.filter((e) => !e.dateISO || e.dateISO >= today) : events;
+
+  return shown.map((e) => {
     const pub = e.public !== false;
     const cap = e.capacity || 0;
     let registered: boolean;
@@ -252,9 +272,13 @@ export function buildEventsView(args: {
       full = cap > 0 && joined >= cap && !registered;
     }
 
+    // Dated event on its day after the start: registration is over.
+    const closed = !!today && !!e.dateISO && !days.length && !registered;
     const state: RegState = !pub
       ? "teams"
-      : registered
+      : closed
+        ? "closed"
+        : registered
         ? "registered"
         : full
           ? "soldout"
@@ -267,7 +291,9 @@ export function buildEventsView(args: {
       month: badge.month,
       title: e.title,
       desc: e.desc,
-      time: e.time,
+      // The real start–end (the sheet's free-text `time` label can be out of date).
+      time: `${clockLabel(e.startMin)} – ${clockLabel(e.endMin)}`,
+      when: eventWhen(e),
       price: eventPriceLabel(e),
       color: e.color,
       ...(e.image ? { image: e.image } : {}),
@@ -275,12 +301,14 @@ export function buildEventsView(args: {
       tagPublic: pub,
       regNote: !pub
         ? "Invite / teams only"
-        : cap > 0
+        : closed
+          ? "Started — see you at the table"
+          : cap > 0
           ? full
             ? "Sold out"
             : `${cap - joined} of ${cap} spots left`
           : "Open registration",
-      btnLabel: !pub ? "Teams only" : registered ? "Registered ✓" : full ? "Sold out" : "Register",
+      btnLabel: !pub ? "Teams only" : closed ? "Registration closed" : registered ? "Registered ✓" : full ? "Sold out" : "Register",
       state,
       canRegister: state === "register",
     };

@@ -14,11 +14,11 @@ export function EventsTodayStrip({
 }) {
   return (
     <>
-      <div className="mb-3 flex items-center justify-between">
-        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
-          On the schedule · {sumDate}
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <div className="whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[#9d9da6]">
+          On the schedule<span className="hidden min-[420px]:inline"> · {sumDate}</span>
         </div>
-        <div className="font-mono text-[10px] tracking-[0.1em] text-[var(--orange-2)]">
+        <div className="whitespace-nowrap font-mono text-[10.5px] tracking-[0.08em] text-[var(--orange-2)]">
           {freeNote}
         </div>
       </div>
@@ -31,7 +31,7 @@ export function EventsTodayStrip({
           events.map((ev, i) => (
             <div
               key={`${ev.name}-${ev.range}-${i}`}
-              className="flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
               style={{ borderLeft: `3px solid ${ev.color}` }}
             >
               <span className="flex-1 text-sm font-semibold text-[var(--text)]">

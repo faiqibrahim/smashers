@@ -129,6 +129,7 @@
   refresh token — a service account has no Drive storage — else app storage),
   Customers `photo` = `drive:<id>` / `app:<key>`, `api/users/me/photo`,
   `api/photos/[id]` (only photos a customer uses), `scripts/drive-auth.mts`.
+- **Event cards** are compact (small 4:5 poster left, tap = full poster); a one-off event drops off after its day, and shows "Registration closed" once started.
 - **Events:** repeated ids → `<id>-2` (`uniqueEventIds`); Events `whatsapp`
   column + `eventKindFor` (dated one-off league → general templates);
   registration open until the start (`eventOccurrences(…, nowMin)`), cancel until
@@ -155,7 +156,7 @@
   (Netlify Blobs / `.data/` locally; one store per sheet), `src/server/http.ts`
   (env wiring, cookies incl. the 15-min password-reset cookie, signed screenshot links).
 - **Routes:** `api/auth/{login,code,signup,verify,reset,session,password}`, `api/users/exists`,
-  `api/users/me` (GET/PATCH own profile; PATCH re-issues the session cookie with the new name, same expiry),
+  `api/users/me` (GET own profile; PATCH refused since 2026-12-25 — name/email are read-only, the club edits them in the sheet),
   `api/bookings/[id]/{payment,screenshot}`, `api/whatsapp/webhook`,
   `api/cron/sweep`, `api/dev/outbox[/tap]` (local only), `api/health?deep=1`
   (times sheet, storage incl. a missing-key read, and reach to Meta).
@@ -164,8 +165,8 @@
   note → hold → countdown + `BankTransfer` + upload → awaiting → outcome),
   `RegisterModal.tsx` (days → `BankTransfer` + screenshot → pending),
   `AccountModal.tsx` (upload payment for held rows; Cancel + policy popups for
-  bookings and registrations; **Profile** tab = `ProfilePanel.tsx`: edit name +
-  email, phone read-only, change password with the current one), grid shows other people's holds as "On hold" +
+  bookings and registrations; **Profile** tab = `ProfilePanel.tsx`: photo, name /
+  email / phone read-only (client 2026-12-25), change password with the current one), grid shows other people's holds as "On hold" +
   countdown (`lib/grid.ts`, `BookingGrid.tsx`) and opens at the current time.
   Screenshots are shrunk in the browser (`lib/image.ts`) and staff reviews are
   sent after the response (Netlify time limit).

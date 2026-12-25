@@ -11,8 +11,8 @@ export function RatesSection({ config }: { config: Config }) {
   const { sessions } = config.pricing;
 
   return (
-    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 py-[110px] sm:px-10">
-      <div className="mb-[54px] flex flex-wrap items-end justify-between gap-6">
+    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] pt-[72px] sm:px-10 sm:py-[110px]">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-6 sm:mb-[54px]">
         <div>
           <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
             02 / Rates
@@ -42,7 +42,7 @@ export function RatesSection({ config }: { config: Config }) {
       </div>
 
       {config.tableList.length > 0 && (
-        <div className="mt-14">
+        <div className="mt-10 sm:mt-14">
           <div className="mb-5 font-mono text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
             Our tables
           </div>
@@ -51,7 +51,7 @@ export function RatesSection({ config }: { config: Config }) {
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-6 py-5"
+                className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-5 py-5 sm:px-6"
               >
                 <div>
                   <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
@@ -90,12 +90,12 @@ function RateCard({
   half: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-7 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
+    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 transition sm:p-7-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
       {/* Two lines reserved so prices align when a long name wraps. */}
       <div className="font-mono text-xs uppercase leading-[1.4] tracking-[0.16em] text-[#9d9da6] min-[760px]:min-h-[2.8em]">
         {eyebrow}
       </div>
-      <div className="my-[22px] mb-1.5 font-display text-[46px] text-[var(--text)]">
+      <div className="mb-1 mt-2.5 font-display text-[40px] leading-none text-[var(--text)] sm:my-[22px] sm:mb-1.5 sm:text-[46px] sm:leading-normal">
         {price}
         <span className="font-sans text-[18px] text-[#9d9da6]">{unit}</span>
       </div>

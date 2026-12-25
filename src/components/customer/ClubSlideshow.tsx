@@ -20,7 +20,7 @@ export function ClubSlideshow({ images, seconds }: { images: SiteImage[]; second
   const duration = Math.max(2, seconds) * half.length;
 
   return (
-    <section id="offers" className="relative z-[2] scroll-mt-24 pt-[90px]">
+    <section id="offers" className="relative z-[2] scroll-mt-24 pt-[64px] sm:pt-[90px]">
       <div className="mx-auto mb-[34px] max-w-[1280px] px-5 sm:px-10">
         <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
           01 / What&apos;s new

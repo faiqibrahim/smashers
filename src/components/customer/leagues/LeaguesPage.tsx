@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import type { LeagueStanding, LeagueSummary, RankedPlayer } from "@/types";
 import { useLeagues } from "@/lib/hooks";
@@ -48,7 +49,12 @@ export function LeaguesPage() {
             </button>
           </Note>
         ) : ranking.length === 0 ? (
-          <Note>Results appear here after the first league. See you at the table!</Note>
+          <Note>
+            Results appear here after the first league. See you at the table!
+            <Link href="/#events" className="mx-auto mt-4 block w-fit rounded-[10px] bg-[var(--orange)] px-5 py-3 text-[14px] font-bold text-[#0a0a0c] no-underline">
+              See upcoming leagues →
+            </Link>
+          </Note>
         ) : (
           <TopFive players={ranking.slice(0, 5)} />
         )}

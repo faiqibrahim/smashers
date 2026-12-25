@@ -72,7 +72,7 @@ export function TimeControls({
                 key={q.label}
                 type="button"
                 onClick={() => onDurSet(q.slots)}
-                className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] text-[#c8c8cf] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]"
+                className="min-h-[40px] min-w-[46px] rounded-lg border border-white/10 bg-white/[0.04] px-2.5 font-mono text-[12px] text-[#c8c8cf] sm:min-h-[28px] sm:text-[11px] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]"
               >
                 {q.label}
               </button>

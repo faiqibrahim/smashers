@@ -29,7 +29,7 @@ export function LiveSection({ config }: { config: Config }) {
   return (
     <section
       id="live"
-      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] sm:px-10"
+      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] sm:px-10 sm:pb-[70px]"
     >
       <div className="mb-[34px]">
         <div className="mb-3.5 flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
@@ -56,12 +56,12 @@ export function LiveSection({ config }: { config: Config }) {
                   key={t.table}
                   data-testid={`live-table-${t.table}`}
                   data-state={board ? t.state : undefined}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-5 py-4"
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-5 py-4 min-[900px]:min-h-[96px]"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-display text-[22px] uppercase leading-none">{t.name}</div>
                     {t.size && (
-                      <div className="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-[#6b6b74]">
+                      <div className="mt-1.5 font-mono text-[12px] tracking-[0.06em] text-[#9d9da6]">
                         {t.size}
                       </div>
                     )}
@@ -72,7 +72,7 @@ export function LiveSection({ config }: { config: Config }) {
                         <span className="h-[7px] w-[7px] rounded-full" style={{ background: st.dot }} />
                         {st.label}
                       </div>
-                      {t.detail && t.state !== "closed" && (
+                      {t.detail && t.state !== "closed" && !st.label.toLowerCase().startsWith(t.detail.trim().toLowerCase()) && (
                         <div className="mt-1 text-[13px] text-[#c8c8cf]">{t.detail}</div>
                       )}
                     </div>
@@ -109,7 +109,7 @@ export function LiveSection({ config }: { config: Config }) {
                       {u.who}
                     </div>
                   )}
-                  <div className="truncate text-[12.5px] text-[#9d9da6]">
+                  <div className="text-[12.5px] leading-snug text-[#9d9da6]">
                     {u.kind === "event" ? (
                       <span style={{ color: u.color }}>{u.label}</span>
                     ) : (
@@ -137,7 +137,7 @@ export function LiveSection({ config }: { config: Config }) {
           </div>
           <a
             href="#booking"
-            className="mt-4 inline-block font-mono text-xs tracking-[0.12em] text-[var(--acid)] no-underline"
+            className="mt-4 inline-block font-mono text-xs uppercase tracking-[0.12em] text-[var(--acid)] no-underline"
           >
             Book a free slot →
           </a>

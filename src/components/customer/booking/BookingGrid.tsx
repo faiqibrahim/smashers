@@ -18,10 +18,10 @@ const PX_PER_MIN = ROW_PX / 30;
 
 const LEGEND: { label: string; swatch: string }[] = [
   { label: "Free", swatch: "rgba(255,255,255,.12)" },
-  { label: "Your pick", swatch: "#ff5e1a" },
+  { label: "Picked", swatch: "#ff5e1a" },
   { label: "Booked", swatch: BOOKED },
   { label: "On hold", swatch: HOLD },
-  { label: "Your booking", swatch: MINE },
+  { label: "Yours", swatch: MINE },
   { label: "Event", swatch: "#2f86d8" },
   { label: "Closed", swatch: CLOSED_BG },
 ];
@@ -83,14 +83,15 @@ export function BookingGrid({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
-          {staffView ? "Staff view · names visible" : "Tap a slot to start · tap tables to add"}
+      <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9d9da6]">
+          {staffView ? "Staff view · names visible" : "Tap a slot · add tables"}
         </div>
-        <div className="flex flex-wrap gap-3 font-mono text-[10px] tracking-[0.06em] text-[#9d9da6]">
+        {/* Phones: a tidy 4-column key; bigger screens: one row. */}
+        <div className="grid grid-cols-4 gap-x-2 gap-y-1.5 font-mono text-[10.5px] tracking-[0.04em] text-[#a8a8b0] sm:flex sm:flex-wrap sm:gap-3 sm:text-[10px] sm:tracking-[0.06em]">
           {LEGEND.map((l) => (
-            <span key={l.label} className="flex items-center gap-1.5">
-              <span className="h-[9px] w-[9px] rounded-[3px]" style={{ background: l.swatch }} />
+            <span key={l.label} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="h-[9px] w-[9px] shrink-0 rounded-[3px]" style={{ background: l.swatch }} />
               {l.label}
             </span>
           ))}
@@ -148,6 +149,9 @@ export function BookingGrid({
             </div>
           </div>
         </div>
+      </div>
+      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74]">
+        Scroll the grid for more times ↕
       </div>
     </>
   );

@@ -61,7 +61,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             style={{ background: statusColor, boxShadow: `0 0 10px ${statusColor}` }}
           />
           {/* Phones show just the dot (text for screen readers). */}
-          <span className="sr-only min-[560px]:not-sr-only">{statusText}</span>
+          <span className="text-[10px] min-[560px]:text-[11px]">{openNow ? "OPEN" : "CLOSED"}<span className="hidden min-[560px]:inline">{openNow ? " NOW" : ""}</span></span>
         </span>
 
         {isUser ? (

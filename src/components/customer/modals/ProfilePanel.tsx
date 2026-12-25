@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useChangePassword, useProfile, useProfilePhoto, useUpdateProfile } from "@/lib/hooks";
+import { useChangePassword, useProfile, useProfilePhoto } from "@/lib/hooks";
 import { compressImage } from "@/lib/image";
 import { initials } from "@/lib/leagues";
 import { useToast } from "@/components/ui";
@@ -26,8 +26,8 @@ function memberSince(iso: string): string {
 }
 
 /**
- * Account → Profile: the customer's details (name + email editable; the phone
- * is the login and WhatsApp number, so it's read-only) and a change-password form.
+ * Account → Profile: photo, the customer's details (read-only — name, email
+ * and phone are changed by the club) and a change-password form.
  */
 export function ProfilePanel({ onForgot }: { onForgot?: () => void }) {
   const profile = useProfile();
@@ -143,6 +143,11 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
   );
 }
 
+/**
+ * The customer's details, read-only (client, 2026-12-25): name, email and phone
+ * can't be changed online — only the password (below). The club changes them
+ * in the sheet on request.
+ */
 function DetailsForm({
   profile,
 }: {
@@ -154,101 +159,28 @@ function DetailsForm({
     memberSince: string;
   };
 }) {
-  const update = useUpdateProfile();
-  const { toast } = useToast();
-  const [first, setFirst] = useState(profile.firstName);
-  const [last, setLast] = useState(profile.lastName);
-  const [email, setEmail] = useState(profile.email);
-  const [err, setErr] = useState("");
-
-  const dirty =
-    first.trim() !== profile.firstName ||
-    last.trim() !== profile.lastName ||
-    email.trim().toLowerCase() !== profile.email;
   const since = memberSince(profile.memberSince);
-
-  const save = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr("");
-    if (!first.trim() || !last.trim())
-      return setErr("Please enter your first and last name.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()))
-      return setErr("Please enter a valid email address.");
-    update.mutate(
-      { firstName: first.trim(), lastName: last.trim(), email: email.trim() },
-      {
-        onSuccess: () => toast("Profile updated", "success"),
-        onError: (x) => setErr(errorText(x)),
-      },
-    );
-  };
-
+  const rows: [string, string, string][] = [
+    ["Name", `${profile.firstName} ${profile.lastName}`.trim(), "profile-name"],
+    ["Email", profile.email || "—", "profile-email"],
+    ["Phone (WhatsApp)", profile.phone, "profile-phone"],
+  ];
   return (
-    <form
-      onSubmit={save}
-      noValidate
-      className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4"
-      data-testid="profile-details"
-    >
+    <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4" data-testid="profile-details">
       <Heading>Your details</Heading>
-      <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
-        <Field label="First name">
-          <input
-            data-testid="profile-first"
-            value={first}
-            onChange={(e) => setFirst(e.target.value)}
-            autoComplete="given-name"
-            className={modalInputClass}
-          />
-        </Field>
-        <Field label="Last name">
-          <input
-            data-testid="profile-last"
-            value={last}
-            onChange={(e) => setLast(e.target.value)}
-            autoComplete="family-name"
-            className={modalInputClass}
-          />
-        </Field>
+      <dl className="flex flex-col">
+        {rows.map(([label, value, id]) => (
+          <div key={id} className="flex flex-col gap-0.5 border-b border-white/[0.06] py-2.5 last:border-b-0 min-[420px]:flex-row min-[420px]:items-baseline min-[420px]:justify-between min-[420px]:gap-4">
+            <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9d9da6]">{label}</dt>
+            <dd data-testid={id} className="break-all text-[14px] font-semibold text-[var(--text)] min-[420px]:text-right">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {since && <div className="mt-2 font-mono text-[11px] text-[#9d9da6]">Member since {since}</div>}
+      <div className="mt-3 text-[12.5px] leading-[1.45] text-[#9d9da6]">
+        To change your name, email or phone, please contact the club.
       </div>
-      <div className="mt-2.5 flex flex-col gap-2.5">
-        <Field label="Email">
-          <input
-            data-testid="profile-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            className={modalInputClass}
-          />
-        </Field>
-        <Field
-          label="Phone (WhatsApp)"
-          hint="This is your login, so it can't be changed here. Contact the club to change it."
-        >
-          <input
-            data-testid="profile-phone"
-            value={profile.phone}
-            readOnly
-            className={`${modalInputClass} cursor-not-allowed opacity-60`}
-          />
-        </Field>
-      </div>
-      {since && (
-        <div className="mt-3 font-mono text-[11px] text-[#9d9da6]">
-          Member since {since}
-        </div>
-      )}
-      <ModalError message={err} />
-      <button
-        type="submit"
-        data-testid="profile-save"
-        disabled={!dirty || update.isPending}
-        className="mt-4 w-full rounded-[11px] bg-[var(--orange)] p-3 text-[14px] font-bold text-[#0a0a0c] transition-[transform,opacity] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-40"
-      >
-        {update.isPending ? "Saving…" : "Save changes"}
-      </button>
-    </form>
+    </div>
   );
 }
 

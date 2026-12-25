@@ -160,7 +160,7 @@ export function SiteFooter({
               type="button"
               data-testid="staff-link"
               onClick={onStaff}
-              className="uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
+              className="border-l border-white/10 pl-4 uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
             >
               {staffView ? "Staff view · lock" : "Staff"}
             </button>

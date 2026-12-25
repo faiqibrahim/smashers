@@ -35,8 +35,8 @@ export function BookingSummary({
   onViewBookings: () => void;
 }) {
   return (
-    <div className="rounded-[20px] border border-white/10 bg-[linear-gradient(180deg,#16161b,#101013)] p-7 shadow-[0_24px_60px_rgba(0,0,0,.45)] lg:sticky lg:top-24">
-      <div className="mb-[22px] font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--orange-2)]">
+    <div className="rounded-[20px] border border-white/10 bg-[linear-gradient(180deg,#16161b,#101013)] p-5 shadow sm:p-7-[0_24px_60px_rgba(0,0,0,.45)] lg:sticky lg:top-24">
+      <div className="mb-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--orange-2)] sm:mb-[22px]">
         Booking summary
       </div>
 
@@ -58,14 +58,14 @@ export function BookingSummary({
                   aria-checked={on}
                   data-testid={`session-${s.id}`}
                   onClick={() => onSessionChange(s.id)}
-                  className={`flex items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-left text-sm transition-colors ${
+                  className={`flex min-h-[46px] items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-left text-sm leading-snug transition-colors ${
                     on
                       ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)] text-[var(--text)]"
                       : "border-white/[0.1] bg-white/[0.03] text-[#c8c8cf] hover:border-white/25"
                   }`}
                 >
                   <span className="font-semibold">{s.label}</span>
-                  <span className={`shrink-0 font-mono text-xs ${on ? "text-[var(--orange-2)]" : "text-[#9d9da6]"}`}>
+                  <span className={`shrink-0 whitespace-nowrap font-mono text-[12px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>
                     {money(s.price)}/hr
                   </span>
                 </button>
@@ -79,8 +79,8 @@ export function BookingSummary({
         </div>
       </div>
 
-      <div className="my-2 mb-[22px] flex items-baseline justify-between border-t-[1.5px] border-white/[0.14] pt-[18px]">
-        <span className="font-mono text-xs tracking-[0.14em] text-[#9d9da6]">Total</span>
+      <div className="my-2 mb-[22px] flex items-center justify-between border-t-[1.5px] border-white/[0.14] pt-[18px]">
+        <span className="font-mono text-[13px] uppercase tracking-[0.14em] text-[#c8c8cf]">Total</span>
         <span data-testid="summary-total" className="font-display text-[38px] text-[var(--orange-2)]">
           {money(view.total)}
         </span>
@@ -127,8 +127,9 @@ export function BookingSummary({
         </div>
       )}
 
-      <div className="mt-3.5 text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
-        Held 10 min · pay by bank transfer · confirmed on WhatsApp
+      <div className="mt-3.5 text-center font-mono text-[11.5px] leading-[1.5] tracking-[0.06em] text-[#8a8a93]">
+        <span className="whitespace-nowrap">Held 10 min</span> · <span className="whitespace-nowrap">pay by bank transfer</span> ·{" "}
+        <span className="whitespace-nowrap">confirmed on WhatsApp</span>
       </div>
     </div>
   );

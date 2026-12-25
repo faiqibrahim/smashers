@@ -23,7 +23,7 @@ export function Hero({ config }: { config: Config }) {
   return (
     <header
       id="top"
-      className="relative flex min-h-screen flex-col justify-center overflow-hidden px-5 pb-[60px] pt-[140px] sm:px-10"
+      className="relative flex min-h-[100svh] flex-col justify-center overflow-hidden px-5 pb-10 pt-[112px] sm:min-h-screen sm:px-10 sm:pb-[60px] sm:pt-[140px]"
       style={{
         background:
           "radial-gradient(1000px 680px at 82% 6%,rgba(255,94,26,.22),transparent 58%),radial-gradient(700px 500px at 8% 92%,rgba(40,90,180,.16),transparent 60%),#0a0a0c",
@@ -41,7 +41,7 @@ export function Hero({ config }: { config: Config }) {
       {/* The ball + its streak */}
       <div
         aria-hidden
-        className="absolute right-[5%] top-[10%] h-16 w-16 sm:right-[9%] sm:top-[18%] sm:h-40 sm:w-40 animate-[sm-bounce_3.4s_ease-in-out_infinite] rounded-full shadow-[0_0_70px_rgba(255,94,26,.6),inset_-8px_-10px_26px_rgba(120,30,0,.5)] motion-reduce:animate-none"
+        className="absolute right-[5%] top-[8%] h-12 w-12 sm:right-[9%] sm:top-[18%] sm:h-40 sm:w-40 animate-[sm-bounce_3.4s_ease-in-out_infinite] rounded-full shadow-[0_0_70px_rgba(255,94,26,.6),inset_-8px_-10px_26px_rgba(120,30,0,.5)] motion-reduce:animate-none"
         style={{
           background:
             "radial-gradient(circle at 34% 30%,#ffd9a8,#ff7a33 38%,#ff5e1a 64%,#c9410d 100%)",
@@ -60,8 +60,8 @@ export function Hero({ config }: { config: Config }) {
       />
 
       <div className="relative z-[2] max-w-[1180px]">
-        <div className="mb-[30px] flex items-center gap-3.5 font-mono text-xs uppercase tracking-[0.22em] text-[#9d9da6]">
-          <span className="h-px w-[30px] bg-[var(--orange)]" />
+        <div className="mb-6 flex items-center gap-3.5 pr-14 font-mono text-[11px] uppercase leading-[1.6] tracking-[0.18em] text-[#9d9da6] [text-wrap:balance] sm:mb-[30px] sm:pr-0 sm:text-xs sm:tracking-[0.22em]">
+          <span className="h-px w-[30px] shrink-0 bg-[var(--orange)]" />
           {config.heroEyebrow}
         </div>
         <h1 data-testid="hero-title" className="font-display font-normal uppercase leading-[0.88] tracking-[-0.01em]">
@@ -80,16 +80,16 @@ export function Hero({ config }: { config: Config }) {
         <p className="mt-6 max-w-[560px] text-[17px] leading-[1.6] text-[#b6b6bd] sm:text-[18px]">
           {config.heroSub}
         </p>
-        <div className="mt-9 flex flex-wrap gap-4">
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:mt-9 sm:flex sm:flex-wrap sm:gap-4">
           <a
             href="#booking"
-            className="rounded-[10px] bg-[var(--orange)] px-[30px] py-4 text-base font-bold text-[#0a0a0c] shadow-[0_10px_36px_rgba(255,94,26,.4)] transition-transform duration-150 hover:-translate-y-[3px] hover:shadow-[0_16px_44px_rgba(255,94,26,.55)]"
+            className="whitespace-nowrap rounded-[10px] bg-[var(--orange)] px-4 py-4 text-center text-base font-bold sm:px-[30px] text-[#0a0a0c] shadow-[0_10px_36px_rgba(255,94,26,.4)] transition-transform duration-150 hover:-translate-y-[3px] hover:shadow-[0_16px_44px_rgba(255,94,26,.55)]"
           >
             Book a table →
           </a>
           <a
             href="#rates"
-            className="rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-[30px] py-4 text-base font-semibold text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
+            className="whitespace-nowrap rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-4 py-4 text-center text-base font-semibold sm:px-[30px] text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
           >
             View rates
           </a>
@@ -127,8 +127,8 @@ export function Hero({ config }: { config: Config }) {
           </a>
         )}
 
-        <div className="mt-12 flex flex-wrap gap-y-6">
-          <HeroStat value={tablesLabel} label="Pro tables" valueClass="text-[var(--orange-2)]" className="border-r border-white/10 pr-8 sm:pr-10" />
+        <div className="mt-9 flex flex-wrap gap-y-6 sm:mt-12">
+          <HeroStat value={tablesLabel} label="Pro tables" valueClass="text-[var(--orange-2)]" className="border-r border-white/10 pr-5 sm:pr-10" />
           {opens != null && closes != null && (
             <HeroStat
               value={
@@ -140,8 +140,8 @@ export function Hero({ config }: { config: Config }) {
                   <span className="text-[22px] text-[#9d9da6]">{short(closes).slice(-2)}</span>
                 </>
               }
-              label="Open hours"
-              className={`px-8 sm:px-10 ${rating ? "border-r border-white/10" : ""}`}
+              label="Latest close"
+              className={`px-5 sm:px-10 ${rating ? "border-r border-white/10" : ""}`}
             />
           )}
           {rating && (
@@ -154,7 +154,7 @@ export function Hero({ config }: { config: Config }) {
               }
               label="Google rating"
               valueClass="text-[var(--acid)]"
-              className="px-10"
+              className="px-5 sm:px-10"
             />
           )}
         </div>

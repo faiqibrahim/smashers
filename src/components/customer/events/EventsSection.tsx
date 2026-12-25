@@ -57,10 +57,10 @@ export function EventsSection({
   return (
     <section
       id="events"
-      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[100px] sm:px-10"
+      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[72px] sm:px-10 sm:py-[100px]"
     >
       <div className="mx-auto max-w-[1280px]">
-        <div className="mb-[50px] flex flex-wrap items-end justify-between gap-5">
+        <div className="mb-8 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
               05 / What&apos;s on
@@ -74,15 +74,18 @@ export function EventsSection({
           <a
             href="/leagues"
             data-testid="events-rankings-link"
-            className="rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]"
+            className="self-start rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:self-auto"
           >
             Rankings &amp; results →
           </a>
         </div>
 
+        {/* Compact cards: one column on phones, two side by side from tablets,
+            three on wide screens when there are three or more. */}
         <div
-          className={`grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 ${
-            cards.length > 2 ? "min-[920px]:grid-cols-4" : "max-w-[860px]"
+          data-testid="events-list"
+          className={`grid grid-cols-1 gap-3 sm:gap-4 min-[700px]:grid-cols-2 ${
+            cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "max-w-[960px]"
           }`}
         >
           {cards.map((vm) => (

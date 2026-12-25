@@ -287,3 +287,20 @@ describe("registration by day", () => {
     expect(v.regs[0]).toMatchObject({ name: "Group Training", dates: "Sat 5 Dec · Sun 6 Dec", total: "Rs 5,000" });
   });
 });
+
+describe("catalog: past and started one-off events", () => {
+  const base = {
+    id: "wed", title: "Wednesday League", desc: "", color: "#ff5e1a", time: "", price: "", public: true,
+    capacity: 12, fee: 700, startMin: 22 * 60, endMin: 24 * 60, tables: [0], days: [],
+  } as unknown as import("@/types").ArenaEvent;
+  it("drops a dated event once its day has passed", () => {
+    const vm = buildEventsView({ events: [{ ...base, dateISO: "2026-12-23" }], registrations: [], session: null, today: "2026-12-25", nowMin: 600 });
+    expect(vm).toHaveLength(0);
+  });
+  it("shows 'Registration closed' on the day after the start", () => {
+    const [vm] = buildEventsView({ events: [{ ...base, dateISO: "2026-12-25" }], registrations: [], session: null, today: "2026-12-25", nowMin: 22 * 60 + 5 });
+    expect(vm.state).toBe("closed");
+    expect(vm.canRegister).toBe(false);
+    expect(vm.btnLabel).toBe("Registration closed");
+  });
+});

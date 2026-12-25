@@ -36,8 +36,8 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
   const cols = count === 1 ? "grid-cols-1 max-w-[360px]" : count === 2 ? "grid-cols-2 max-w-[720px]" : count === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
 
   return (
-    <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[100px] sm:px-10">
-      <div className="mb-[42px] flex flex-wrap items-end justify-between gap-5">
+    <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[72px] sm:px-10 sm:pt-[100px]">
+      <div className="mb-8 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
         <div>
           <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
             06 / Gallery

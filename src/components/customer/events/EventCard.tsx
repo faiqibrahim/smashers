@@ -29,7 +29,7 @@ export function EventCard({ vm, onRegister }: { vm: EventCardVM; onRegister: () 
           className={thumb}
           data-testid={`event-banner-${vm.id}`}
         >
-          <Poster src={vm.image} alt={vm.title} sizes="120px" testId={`event-image-${vm.id}`} />
+          <Poster src={vm.image} alt={vm.title} sizes="120px" fit="fill" testId={`event-image-${vm.id}`} />
         </a>
       ) : (
         <div

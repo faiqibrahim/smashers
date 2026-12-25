@@ -73,6 +73,7 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
                 alt={img.title || "Smashers Table Tennis Club"}
                 sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
                 imgClassName="transition-transform duration-500 group-hover:scale-[1.04]"
+                fit="fill"
               />
               {img.title && (
                 <span className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,transparent,rgba(10,10,12,0.85))] px-3.5 pb-3 pt-10 text-left text-[13px] font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">

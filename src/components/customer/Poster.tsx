@@ -7,6 +7,10 @@ import { cn } from "@/lib/cn";
  * isn't 4:5, the space around it is filled with a blurred, darkened copy of the
  * same picture instead of empty bars. The parent sets the width; this sets the
  * height (`aspect-[4/5]`) unless `className` overrides it.
+ *
+ * `fit="fill"` (small thumbnails / gallery tiles, where a tap opens the whole
+ * picture): the photo fills the frame edge to edge — a 4:5 poster is still
+ * shown whole, a photo of another shape is trimmed at the edges.
  */
 export function Poster({
   src,
@@ -16,6 +20,7 @@ export function Poster({
   imgClassName,
   eager,
   testId,
+  fit = "whole",
 }: {
   src: string;
   alt: string;
@@ -26,7 +31,23 @@ export function Poster({
   imgClassName?: string;
   eager?: boolean;
   testId?: string;
+  fit?: "whole" | "fill";
 }) {
+  if (fit === "fill") {
+    return (
+      <div className={cn("relative aspect-[4/5] w-full overflow-hidden bg-[#141418]", className)}>
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          sizes={sizes}
+          loading={eager ? "eager" : "lazy"}
+          className={cn("object-cover", imgClassName)}
+          data-testid={testId}
+        />
+      </div>
+    );
+  }
   return (
     <div className={cn("relative aspect-[4/5] w-full overflow-hidden bg-[#141418]", className)}>
       {/* Backdrop: the same picture, tiny, blurred — fills the frame around a non-4:5 photo. */}

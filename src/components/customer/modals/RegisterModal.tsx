@@ -146,7 +146,8 @@ export function RegisterModal({
         <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">When</dt>
         <dd data-testid="reg-when" className="text-[#e8e8ec]">{eventWhen(event)}</dd>
         <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Time</dt>
-        <dd data-testid="reg-time" className="text-[#e8e8ec]">{event.time || `${clockLabel(event.startMin)} – ${clockLabel(event.endMin)}`}</dd>
+        {/* The real start–end from the sheet (the free-text `time` label can be out of date). */}
+        <dd data-testid="reg-time" className="text-[#e8e8ec]">{`${clockLabel(event.startMin)} – ${clockLabel(event.endMin)}`}</dd>
         <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Fee</dt>
         <dd data-testid="reg-fee" className="text-[#e8e8ec]">{event.fee > 0 ? `${money(event.fee)} per day` : event.price || "Free"}</dd>
       </dl>

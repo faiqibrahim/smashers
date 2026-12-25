@@ -520,7 +520,7 @@ export function buildAccountView(args: {
       return {
         id: r.id,
         name: titleOf(r.eventName),
-        time: ev ? ev.time || `${clockLabel(ev.startMin)} – ${clockLabel(ev.endMin)}` : "",
+        time: ev ? `${clockLabel(ev.startMin)} – ${clockLabel(ev.endMin)}` : "",
         dates: (r.dates ?? []).map(isoLabel).join(" · "),
         total: r.total != null && r.dates?.length ? money(r.total) : "",
         status: r.status,

@@ -51,6 +51,9 @@ import {
   bookingSale,
   customerAccountName,
   idTime,
+  paidOnline,
+  receipt,
+  refund,
   registrationSales,
   reversal,
   type AccountingSettings,
@@ -659,38 +662,103 @@ export function createService({
   const vouchers = (v: string | undefined) =>
     (v ?? "").split(/[,;\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
-  /** Post the SJV for a confirmed booking that hasn't been posted yet. */
+  // Bank receipts (BRV) — client, 2026-12-25. Bookkeeping columns on the row:
+  // `receipt` = the BRV number ("pending" while it's due but not posted yet, e.g.
+  // no Settings receiptAccount or the post failed — the sync retries it), and
+  // `refund` = the JV that reversed it. A BRV is only ever posted together with
+  // (right after) its SJV, so rows from before this change never get one.
+
+  /** The BRV for a paid booking / registration (dated the day it was confirmed). */
+  function receiptFor(x: Booking | Registration, saleNos: number[], customer: string, acc: AccountingSettings) {
+    const booking = "tables" in x;
+    return receipt({
+      dateISO: x.decidedAt ? todayISO(new Date(x.decidedAt)) : arenaToday(now()),
+      amount: x.total ?? 0,
+      bankAccount: acc.receiptAccount,
+      customerAccount: customer,
+      saleNos,
+      what: booking ? "online booking" : "online registration",
+      ref: x.id,
+    });
+  }
+
+  /** Post a due BRV right after its SJV(s); returns the `receipt` cell to store. */
+  async function postReceipt(x: Booking | Registration, saleNos: number[], customer: string, acc: AccountingSettings): Promise<string> {
+    if (!paidOnline(x)) return "";
+    if (!acc.receiptAccount) {
+      console.warn(`[accounting] ${x.id}: paid online but Settings receiptAccount is blank — BRV left pending`);
+      return "pending";
+    }
+    try {
+      const [no] = await ledger!.post([receiptFor(x, saleNos, customer, acc)]);
+      return String(no);
+    } catch (e) {
+      console.error(`[accounting] BRV for ${x.id} failed — will retry`, e);
+      return "pending";
+    }
+  }
+
+  /** Reverse a posted BRV (refund JV), once. */
+  async function refundReceipt(x: Booking | Registration, raw: Row, customer: string, acc: AccountingSettings): Promise<Row> {
+    const brvNo = vouchers(raw.receipt)[0];
+    if (!brvNo || vouchers(raw.refund).length || !acc.receiptAccount) return {};
+    const brv = receiptFor(x, vouchers(raw.voucher), customer, acc);
+    const why = "tables" in x ? "booking cancelled" : "registration cancelled";
+    const [no] = await ledger!.post([refund(brv, brvNo, arenaToday(now()), why)]);
+    return { refund: String(no) };
+  }
+
+  /** Post the SJV (and, when paid online, the BRV) for a confirmed booking that hasn't been posted yet. */
   async function postBooking(cfg: Config, b: Booking, acc: AccountingSettings) {
     const account = await customerAccount(b.phone, b.firstName, b.lastName, acc);
     const [no] = await ledger!.post([bookingSale(cfg, b, account)]);
-    await markRow(TABS.bookings, b.id, { voucher: String(no) });
+    const brv = await postReceipt(b, [no], account, acc);
+    await markRow(TABS.bookings, b.id, { voucher: String(no), ...(brv ? { receipt: brv } : {}) });
   }
 
-  /** Reverse a posted booking (JV), once. */
-  async function reverseBooking(cfg: Config, b: Booking, saleNo: number, acc: AccountingSettings) {
+  /** Reverse a posted booking (JV), once — and its bank receipt (refund). */
+  async function reverseBooking(cfg: Config, b: Booking, saleNo: number, acc: AccountingSettings, raw: Row = {}) {
     const account = await customerAccount(b.phone, b.firstName, b.lastName, acc);
     const sale = bookingSale(cfg, { ...b, status: "confirmed" }, account);
     const [no] = await ledger!.post([reversal(sale, saleNo, arenaToday(now()), "booking cancelled")]);
-    await markRow(TABS.bookings, b.id, { reversal: String(no) });
+    const back = await refundReceipt(b, raw, account, acc);
+    await markRow(TABS.bookings, b.id, { reversal: String(no), ...back });
   }
 
   async function postRegistration(cfg: Config, r: Registration, acc: AccountingSettings) {
     const event = cfg.events.find((e) => e.id === r.eventName);
     if (!event) return;
-    const sales = registrationSales(event, r, await customerAccount(r.phone, r.name, "", acc));
+    const account = await customerAccount(r.phone, r.name, "", acc);
+    const sales = registrationSales(event, r, account);
     if (!sales.length) return;
     const nos = await ledger!.post(sales);
-    await markRow(TABS.registrations, r.id, { voucher: nos.join(",") });
+    const brv = await postReceipt(r, nos, account, acc);
+    await markRow(TABS.registrations, r.id, { voucher: nos.join(","), ...(brv ? { receipt: brv } : {}) });
   }
 
-  async function reverseRegistration(cfg: Config, r: Registration, saleNos: number[], acc: AccountingSettings) {
+  async function reverseRegistration(cfg: Config, r: Registration, saleNos: number[], acc: AccountingSettings, raw: Row = {}) {
     const event = cfg.events.find((e) => e.id === r.eventName);
     if (!event) return;
-    const sales = registrationSales(event, r, await customerAccount(r.phone, r.name, "", acc));
+    const account = await customerAccount(r.phone, r.name, "", acc);
+    const sales = registrationSales(event, r, account);
     if (sales.length !== saleNos.length) return; // edited since — leave it to the accountant
     const today = arenaToday(now());
     const nos = await ledger!.post(sales.map((v, i) => reversal(v, saleNos[i], today, "registration cancelled")));
-    await markRow(TABS.registrations, r.id, { reversal: nos.join(",") });
+    const back = await refundReceipt(r, raw, account, acc);
+    await markRow(TABS.registrations, r.id, { reversal: nos.join(","), ...back });
+  }
+
+  /** Sync: post a BRV left pending (Settings receiptAccount filled in later, or a failed post). */
+  async function postPendingReceipt(x: Booking | Registration, raw: Row, acc: AccountingSettings): Promise<boolean> {
+    if ((raw.receipt ?? "").trim() !== "pending" || !acc.receiptAccount) return false;
+    const booking = "tables" in x;
+    const account = booking
+      ? await customerAccount(x.phone, x.firstName, x.lastName, acc)
+      : await customerAccount(x.phone, x.name, "", acc);
+    const [no] = await ledger!.post([receiptFor(x, vouchers(raw.voucher), account, acc)]);
+    raw.receipt = String(no);
+    await markRow(booking ? TABS.bookings : TABS.registrations, x.id, { receipt: String(no) });
+    return true;
   }
 
   return {
@@ -1012,7 +1080,7 @@ export function createService({
       if (updated.status === "cancelled" && saleNo && !vouchers(hit.raw.reversal).length) {
         await later(async () => {
           const acc = await accounting();
-          if (acc) await reverseBooking(await getConfig(), hit.value, saleNo, acc);
+          if (acc) await reverseBooking(await getConfig(), hit.value, saleNo, acc, hit.raw);
         });
       }
       return updated;
@@ -1076,22 +1144,24 @@ export function createService({
       for (const { raw, value: b } of await readBookings()) {
         if (!b.createdAt || b.createdAt < acc.from || !settled(b.id)) continue;
         const sale = vouchers(raw.voucher)[0];
+        if (sale && (await postPendingReceipt(b, raw, acc))) posted++;
         if (!sale && b.status === "confirmed") {
           await postBooking(cfg, b, acc);
           posted++;
         } else if (sale && b.status === "cancelled" && !vouchers(raw.reversal).length) {
-          await reverseBooking(cfg, b, sale, acc);
+          await reverseBooking(cfg, b, sale, acc, raw);
           reversed++;
         }
       }
       for (const { raw, value: r } of await readRegistrations()) {
         if (!r.createdAt || r.createdAt < acc.from || !settled(r.id)) continue;
         const sales = vouchers(raw.voucher);
+        if (sales.length && (await postPendingReceipt(r, raw, acc))) posted++;
         if (!sales.length && r.status === "confirmed") {
           await postRegistration(cfg, r, acc);
           posted++;
         } else if (sales.length && r.status === "cancelled" && !vouchers(raw.reversal).length) {
-          await reverseRegistration(cfg, r, sales, acc);
+          await reverseRegistration(cfg, r, sales, acc, raw);
           reversed++;
         }
       }
@@ -1268,7 +1338,7 @@ export function createService({
       if (updated.status === "cancelled" && saleNos.length && !vouchers(hit.raw.reversal).length) {
         await later(async () => {
           const acc = await accounting();
-          if (acc) await reverseRegistration(await getConfig(), hit.value, saleNos, acc);
+          if (acc) await reverseRegistration(await getConfig(), hit.value, saleNos, acc, hit.raw);
         });
       }
       return updated;

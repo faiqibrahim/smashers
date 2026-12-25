@@ -35,7 +35,9 @@ export const TABS: Record<string, Cell[][]> = {
      // WhatsApp payment flow (docs/14-whatsapp-booking.md)
      "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot",
      // Customer edits (date / time / tables, same length + session): when, and what it was before.
-     "changedAt", "changedFrom"],
+     "changedAt", "changedFrom",
+     // Bank receipt (BRV no. / "pending") and its refund JV — written by the accounting sync.
+     "receipt", "refund"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
     "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
@@ -43,7 +45,9 @@ export const TABS: Record<string, Cell[][]> = {
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
     "baseTotal", "deal", "voucher", "reversal",
     // Payment approval (docs/14-whatsapp-booking.md)
-    "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy"]],
+    "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy",
+    // Bank receipt (BRV no. / "pending") and its refund JV — written by the accounting sync.
+    "receipt", "refund"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
      "tables", "start", "end", "days", "date", "fee", "status", "account", "image", "whatsapp"],
@@ -109,6 +113,8 @@ export const TABS: Record<string, Cell[][]> = {
     ["accountingSync", "FALSE"],
     ["accountingFrom", ""],
     ["customerCategory", "Current Assets"],
+    // The bank account (exact Chart of Accounts name) online payments are received in — BRV debit side.
+    ["receiptAccount", ""],
   ],
   // Membership plans: none active today. Set active = TRUE to show a plan on the site.
   Plans: [

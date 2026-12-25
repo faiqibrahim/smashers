@@ -15,12 +15,13 @@ const staff: Caller = { customer: null, staff: true };
 const sara: Session = { role: "user", phone: "03119876543", firstName: "Sara", lastName: "Ahmed" };
 const asSara: Caller = { customer: sara, staff: false };
 
-function setup(opts: { sync?: boolean; deals?: Record<string, string>[]; plans?: Record<string, string>[] } = {}) {
+function setup(opts: { sync?: boolean; bank?: string; deals?: Record<string, string>[]; plans?: Record<string, string>[] } = {}) {
   const tabs = configToTabs(DEFAULT_CONFIG);
   const settings = [...tabs.settings];
   if (opts.sync !== false) {
     settings.push({ key: "accountingSync", value: "TRUE" }, { key: "accountingFrom", value: "2026-12-01" });
   }
+  if (opts.bank) settings.push({ key: "receiptAccount", value: opts.bank });
   const store = createMemoryStore({
     [TABS.settings]: settings,
     [TABS.rates]: tabs.rates,
@@ -246,5 +247,80 @@ describe("discounts on bookings and registrations", () => {
       .quote({ customer: null, staff: false }, { kind: "event", eventId: "ranking-league", dates: [] })
       .catch((x) => x);
     expect((e as HttpError).status).toBe(401);
+  });
+});
+
+describe("bank receipts (BRV) with the sale", () => {
+  it("an approved bank transfer posts the SJV and its BRV (Dr bank, Cr customer), linked by number + ref", async () => {
+    const { svc, ledger, store, advance } = setup({ bank: "Meezan Bank" });
+    const held = await svc.createBooking(asSara, booking());
+    await svc.submitPayment(asSara, held.id, png);
+    await svc.decide(held.id, "confirm", "admin");
+    expect(ledger.entries.map((e) => [e.type, e.no, e.dateISO])).toEqual([
+      ["SJV", 1, "2026-12-07"], // the play date (Mon)
+      ["BRV", 2, "2026-12-04"], // the day the money was confirmed (Fri)
+    ]);
+    expect(ledger.entries[1].lines).toEqual([
+      { account: "Meezan Bank", debit: 1000 },
+      { account: "Sara Ahmed", credit: 1000 },
+    ]);
+    expect(ledger.entries[1].narration).toBe(`Bank Transfer Agst SJV 1 - online booking (ref ${held.id})`);
+    expect(store.dump(TABS.bookings)[0]).toMatchObject({ voucher: "1", receipt: "2" });
+    // A second tap / a sync run never posts it again.
+    await svc.decide(held.id, "confirm", "admin");
+    await svc.syncAccounting(staff);
+    expect(ledger.entries).toHaveLength(2);
+  });
+
+  it("cancelling reverses the SJV and refunds the BRV, once", async () => {
+    const { svc, ledger, store } = setup({ bank: "Meezan Bank" });
+    const b = await paidBooking(svc, booking());
+    await svc.updateBooking(asSara, b.id, { status: "cancelled" });
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "BRV", "JV", "JV"]);
+    expect(ledger.entries[3].narration).toMatch(/^Reversal of BRV 2 \(refund - booking cancelled\)/);
+    expect(ledger.entries[3].lines).toEqual([
+      { account: "Meezan Bank", credit: 1000 },
+      { account: "Sara Ahmed", debit: 1000 },
+    ]);
+    expect(store.dump(TABS.bookings)[0]).toMatchObject({ reversal: "3", refund: "4" });
+    await svc.syncAccounting(staff);
+    expect(ledger.entries).toHaveLength(4);
+  });
+
+  it("no BRV without an online payment (staff-made booking) or for a denied one", async () => {
+    const { svc, ledger, store } = setup({ bank: "Meezan Bank" });
+    const byStaff = await svc.createBooking(asSara, booking());
+    await svc.updateBooking(staff, byStaff.id, { status: "confirmed" });
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV"]);
+    expect(store.dump(TABS.bookings)[0].receipt ?? "").toBe("");
+  });
+
+  it("without Settings receiptAccount the BRV waits as pending; the sync posts it once the bank is named", async () => {
+    const { svc, ledger, store, advance } = setup();
+    await paidBooking(svc, booking());
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV"]);
+    expect(store.dump(TABS.bookings)[0].receipt).toBe("pending");
+    advance(3 * 60_000); // the sync leaves rows younger than 2 minutes alone
+    const settings = store.dump(TABS.settings);
+    await store.replaceAll(TABS.settings, [...settings, { key: "receiptAccount", value: "Meezan Bank" }]);
+    expect(await svc.syncAccounting(staff)).toMatchObject({ posted: 1 });
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "BRV"]);
+    expect(store.dump(TABS.bookings)[0].receipt).toBe("2");
+    await svc.syncAccounting(staff);
+    expect(ledger.entries).toHaveLength(2);
+  });
+
+  it("a paid registration: one SJV per day + one BRV for the total", async () => {
+    const { svc, ledger, store } = setup({ bank: "Meezan Bank" });
+    const r = await svc.createRegistration(
+      asSara,
+      { phone: "", name: "", eventName: "ranking-league", dates: ["2026-12-05", "2026-12-06"] },
+      png,
+    );
+    await svc.decide(r.id, "confirm", "admin");
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "SJV", "BRV"]);
+    expect(ledger.entries[2].narration).toBe(`Bank Transfer Agst SJV 1, 2 - online registration (ref ${r.id})`);
+    expect(ledger.entries[2].lines[0]).toEqual({ account: "Meezan Bank", debit: 1600 });
+    expect(store.dump(TABS.registrations)[0]).toMatchObject({ voucher: "1,2", receipt: "3" });
   });
 });

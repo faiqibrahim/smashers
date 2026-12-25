@@ -8,8 +8,13 @@
  *   Event day        SJV  Dr <customer>          Cr Leagues / Training Session
  *                         "Participated in <event> November 29, 2026"
  *   Cancelled        JV   the SJV reversed       "Reversal of SJV 2701 (booking cancelled) …"
+ *   Paid online      BRV  Dr <bank>              Cr <customer>
+ *                         "Bank Transfer Agst SJV 2701 - online booking (ref b1796…)"
+ *   Refund           JV   the BRV reversed       "Reversal of BRV 2702 (refund - booking cancelled) …"
  *
- * Payments (BRV / CRV) are not posted yet — see the TODO below.
+ * A BRV is posted only for money actually received: a bank-transfer screenshot
+ * that staff (or the 15-min auto-confirm) accepted — dated the day it was
+ * confirmed, in the bank account named by Settings `receiptAccount`.
  * Amounts are the net price (after any discount); a discount is named in the
  * narration, like the accountant's "fee is waive off" notes. Pure functions —
  * the service decides when to post, the ledger writes.
@@ -29,6 +34,8 @@ export interface AccountingSettings {
   from: string;
   /** Chart of Accounts category for new customer accounts. */
   customerCategory: string;
+  /** The bank account receipts go to (Settings `receiptAccount`, a Chart of Accounts name); blank = no BRVs yet. */
+  receiptAccount: string;
 }
 
 /** Read the (server-only) accounting keys from the Settings tab. */
@@ -40,6 +47,7 @@ export function accountingSettings(settings: Row[]): AccountingSettings {
     enabled: parseBool(get("accountingSync")) && !!from,
     from,
     customerCategory: get("customerCategory") || "Current Assets",
+    receiptAccount: get("receiptAccount"),
   };
 }
 
@@ -136,10 +144,46 @@ export function reversal(sale: Voucher, saleNo: number, todayISO: string, why: s
   };
 }
 
-// TODO(payments): receipts (BRV "Bank Transfer Agst …" / CRV "Cash Received Agst …",
-// Dr bank or cash, Cr the customer) are out of scope until online payment lands
-// with the WhatsApp PR (#8). They plug in next to `bookingSale` / `reversal`:
-// build the voucher here, post it from the service once a payment is confirmed.
+/** Was this booking / registration paid online and accepted (so money reached the bank)? */
+export function paidOnline(x: { status: string; submittedAt?: string; total?: number }): boolean {
+  return x.status !== "denied" && !!x.submittedAt && (x.total ?? 0) > 0;
+}
+
+/**
+ * BRV for a bank transfer the club accepted: Dr the bank, Cr the customer,
+ * dated the day it was confirmed. The narration names the sale vouchers and the
+ * booking / registration id, so the SJV and BRV can be matched (client, 2026-12-25).
+ */
+export function receipt(args: {
+  dateISO: string;
+  amount: number;
+  bankAccount: string;
+  customerAccount: string;
+  saleNos: number[];
+  what: string;
+  ref: string;
+}): Voucher {
+  const agst = args.saleNos.length ? `SJV ${args.saleNos.join(", ")}` : args.what;
+  return {
+    dateISO: args.dateISO,
+    type: "BRV",
+    narration: `Bank Transfer Agst ${agst} - ${args.what} (ref ${args.ref})`,
+    lines: [
+      { account: args.bankAccount, debit: args.amount },
+      { account: args.customerAccount, credit: args.amount },
+    ],
+  };
+}
+
+/** JV undoing a posted BRV when the money is refunded (debits ↔ credits), dated the day it's cancelled. */
+export function refund(brv: Voucher, brvNo: number, todayISO: string, why: string): Voucher {
+  return {
+    dateISO: todayISO,
+    type: "JV",
+    narration: `Reversal of BRV ${brvNo} (refund - ${why}): ${brv.narration}`,
+    lines: brv.lines.map((l): JournalLine => ({ account: l.account, debit: l.credit, credit: l.debit })),
+  };
+}
 
 /**
  * The account name for a customer: their exact name when that's free in the

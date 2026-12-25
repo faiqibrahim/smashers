@@ -48,9 +48,9 @@ const DEMO_PHOTOS = "smashers_demo_photos";
 
 /** Demo leagues for the Leagues page without a backend (the real ones come from the sheet). */
 const DEMO_LEAGUES: League[] = [
-  { id: "rl-oct", name: "Ranking League — October", dateISO: "2026-10-18", note: "Singles · 16 players" },
-  { id: "rl-nov", name: "Ranking League — November", dateISO: "2026-11-15", note: "Singles · 16 players" },
-  { id: "rl-dec", name: "Ranking League — December", dateISO: "2026-12-13", note: "Singles · 12 players" },
+  { id: "rl-oct", name: "Ranking League — October", dateISO: "2026-10-18", note: "Singles" },
+  { id: "rl-nov", name: "Ranking League — November", dateISO: "2026-11-15", note: "Singles" },
+  { id: "rl-dec", name: "Ranking League — December", dateISO: "2026-12-13", note: "Singles" },
 ];
 const demoNames = ["Hamza Ali", "Ali Khan", "Usman Tariq", "Bilal Ahmed", "Saad Malik", "Omar Farooq", "Zain Raza", "Hassan Iqbal"];
 const DEMO_RESULTS: LeagueResult[] = DEMO_LEAGUES.flatMap((l, li) =>

@@ -48,6 +48,8 @@ export function RegisterModal({
   const [file, setFile] = useState<File | null>(null);
   /** Submitted and waiting for staff approval (shown until the modal closes). */
   const [sent, setSent] = useState<Registration | null>(null);
+  /** The customer changed the ticks themselves (don't re-tick a one-day event). */
+  const [touched, setTouched] = useState(false);
 
   // Reset the picks on the closed→open edge (render-time, no effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -58,6 +60,7 @@ export function RegisterModal({
       setErr("");
       setFile(null);
       setSent(null);
+      setTouched(false);
     }
   }
 
@@ -75,14 +78,19 @@ export function RegisterModal({
         : [],
     [event, registrations, session, today, nowMin],
   );
+  // A one-day event: its only open day is ticked already.
+  const onlyDay = options.length === 1 && !options[0].registered && !options[0].full ? options[0].dateISO : null;
+  if (open && onlyDay && !picked.length && !sent && !touched) setPicked([onlyDay]);
 
   if (!event) return null;
   const total = registrationTotal(event, picked.length);
   // What the customer pays after any discount (the server decides).
   const due = picked.length && quote.data?.base === total ? quote.data.total : total;
   const needsPayment = due > 0;
-  const toggle = (d: string) =>
+  const toggle = (d: string) => {
+    setTouched(true);
     setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d].sort()));
+  };
 
   const confirm = () => {
     if (!session || !picked.length || createReg.isPending) return;
@@ -240,7 +248,9 @@ export function RegisterModal({
                 : "Pick your days"}
       </button>
       <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
-        {needsPayment ? "Pay by bank transfer · confirmed on WhatsApp" : "Free · no payment needed"}
+        {needsPayment || (!picked.length && event.fee > 0)
+          ? "Pay by bank transfer · confirmed on WhatsApp"
+          : "Free · no payment needed"}
       </div>
     </ModalShell>
   );

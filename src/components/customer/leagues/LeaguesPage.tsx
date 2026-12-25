@@ -128,7 +128,7 @@ function TopFive({ players }: { players: RankedPlayer[] }) {
           >
             <div className={`relative w-full overflow-hidden ${i === 0 ? "aspect-[4/3] sm:aspect-[4/5]" : "aspect-[4/5]"}`}>
               <Portrait photo={p.photo} name={p.name} />
-              <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_45%,rgba(10,10,12,0.92))]" />
+              <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_30%,rgba(10,10,12,0.55)_55%,rgba(10,10,12,0.95))]" />
               <div
                 className={`absolute left-3 top-3 flex h-[42px] min-w-[42px] items-center justify-center rounded-xl px-2 font-display text-[22px] ${
                   i === 0 ? "bg-[var(--orange)] text-[#0a0a0c]" : "bg-[rgba(10,10,12,0.78)] text-white backdrop-blur-[6px]"
@@ -140,7 +140,10 @@ function TopFive({ players }: { players: RankedPlayer[] }) {
                 <div className="text-[16px] font-bold leading-tight sm:text-[17px]">{p.name}</div>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="font-display text-[26px] leading-none text-[var(--orange-2)]">{p.points}</span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#c8c8cf]">pts · {p.leagues} {p.leagues === 1 ? "league" : "leagues"}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#c8c8cf]">pts</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#9d9da6]">
+                  {p.leagues} {p.leagues === 1 ? "league" : "leagues"}
                 </div>
               </div>
             </div>
@@ -192,7 +195,7 @@ function LeagueCard({ league, active, onOpen }: { league: LeagueSummary; active:
       }`}
     >
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-semibold">{league.name}</span>
+        <span className="block text-[15px] font-semibold leading-snug">{league.name}</span>
         <span className="mt-0.5 block text-[12.5px] text-[#9d9da6]">
           {[dateLabel(league.dateISO), `${league.players} players`].filter(Boolean).join(" · ")}
         </span>
@@ -212,8 +215,8 @@ function LeagueCard({ league, active, onOpen }: { league: LeagueSummary; active:
 function StandingsTable({ rows }: { rows: LeagueStanding[] }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.08]">
-      <div className="grid grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]">
-        <span>Position</span>
+      <div className="grid grid-cols-[40px_1fr_56px] sm:grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]">
+        <span>Pos</span>
         <span>Player</span>
         <span className="text-right">Points</span>
       </div>
@@ -221,7 +224,7 @@ function StandingsTable({ rows }: { rows: LeagueStanding[] }) {
         <div
           key={`${i}-${r.name}`}
           data-testid={`standing-${i}`}
-          className="grid grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0"
+          className="grid grid-cols-[40px_1fr_56px] sm:grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0"
         >
           <span className={`font-display text-[19px] ${r.position === 1 ? "text-[var(--orange-2)]" : "text-[#c8c8cf]"}`}>
             {r.position || "–"}

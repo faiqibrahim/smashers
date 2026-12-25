@@ -212,7 +212,7 @@ export function AccountModal({
       {tab === "history" && view.stats.sessions > 0 && (
         <div data-testid="account-stats" className="mb-3 grid grid-cols-3 gap-2 text-center">
           <Stat value={String(view.stats.sessions)} label={view.stats.sessions === 1 ? "session played" : "sessions played"} />
-          <Stat value={`${view.stats.hours}`} label="hours on the table" />
+          <Stat value={`${view.stats.hours}`} label={view.stats.hours === 1 ? "hour on the table" : "hours on the table"} />
           <Stat value={money(view.stats.spent)} label="total spent" />
         </div>
       )}

@@ -882,6 +882,25 @@ describe("slideshow (Images group = slideshow, Settings slideshowSeconds)", () =
   });
 });
 
+describe("club-wide daily limit on WhatsApp codes (client, 2026-12-25)", () => {
+  it("stops sending once the day's limit is used, whatever the network or number", async () => {
+    const t = setup();
+    const settings = t.store.dump(TABS.settings).filter((r) => r.key !== "dailyCodeLimit");
+    await t.store.replaceAll(TABS.settings, [...settings, { key: "dailyCodeLimit", value: "3" }]);
+    for (let i = 0; i < 3; i++) {
+      expect(await t.svc.requestCode(`0300000000${i}`, "signup", `10.0.0.${i}`)).toMatchObject({ ok: true });
+    }
+    const sent = (await t.outbox()).length;
+    expect(await t.svc.requestCode("03000000009", "signup", "10.0.0.9")).toMatchObject({ ok: false, error: "busy" });
+    expect(await t.svc.requestCode("03000000008", "signup", "10.0.0.8")).toMatchObject({ ok: false, error: "busy" });
+    expect((await t.outbox()).length).toBe(sent); // nothing more was sent
+  });
+
+  it("defaults to 200 a day", async () => {
+    expect((await setup().svc.getConfig()).dailyCodeLimit).toBe(200);
+  });
+});
+
 describe("profile photos + the Leagues page (client, 2026-12-25)", () => {
   const customers = [
     { phone: "03001234567", firstName: "Ali", lastName: "Khan", passwordHash: "x", email: "ali@x.pk", createdAt: "2026-12-01" },

@@ -11,5 +11,5 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: NextRequest) => {
   const { phone, purpose } = await body<{ phone: string; purpose: CodePurpose }>(req);
   const res = await getService().requestCode(phone, purpose, clientIp(req));
-  return json(res, res.ok ? 200 : res.error === "rate-limited" ? 429 : 400);
+  return json(res, res.ok ? 200 : res.error === "rate-limited" || res.error === "busy" ? 429 : 400);
 });

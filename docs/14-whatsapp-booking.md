@@ -84,6 +84,16 @@ under `block/ip/…`):
 A blocked IP sees "Too many requests from your network. Please try again in
 about N minutes." Staff actions aren't limited.
 
+**Club-wide daily cap on codes (client, 2026-12-25).** The per-IP and per-phone
+limits don't stop a bot that uses many networks and many numbers at once, and
+the code is the only message a stranger can trigger without an account. So the
+whole site sends at most Settings `dailyCodeLimit` (default **200**) sign-up /
+reset codes per arena day, counted in storage under `rate/global/codes/<date>`.
+After that, everyone gets "Sign-up codes are busy right now — please try again
+later, or WhatsApp us." (`busy`, HTTP 429) until the next day, and the Netlify
+function log records the moment it was hit (once). Worst case ≈ 200 × ~$0.015
+a day. Recommended backstop: a monthly spending limit in Meta Business billing.
+
 ### Cancellation (since 2026-12-06)
 - **Bookings:** a confirmed booking can be cancelled online until Settings
   `cancelCutoff` minutes before the start (default **90** = 1 h 30 min). Inside

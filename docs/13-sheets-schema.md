@@ -76,6 +76,7 @@ malformed rows rather than fail.
 | heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
 | slideshowSeconds | 5 | Offers strip: seconds each banner takes to pass (2–60; bigger = slower) |
+| dailyCodeLimit | 200 | Most WhatsApp sign-up / forgot-password codes the whole site sends per day (all customers together — a cost cap against bots using many networks and numbers). Once used up, people see "busy, try later or WhatsApp us" until the next day; the Netlify log says when it was hit. 0 = no codes |
 | cancelCutoff | 90 | Customers can cancel online until this many minutes before the start (1 h 30 min, client 2026-12-06; staff can cancel any time in the sheet) |
 | contactPhone | +92 370 7350426 | Shown as a `tel:` link |
 | contactEmail | (blank) | Blank = hidden |

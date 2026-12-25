@@ -1408,6 +1408,19 @@ export function createService({
           (await limited(`rate/phone/${phone}`, SENDS_PER_PHONE, 15 * 60_000))) {
         return { ok: false, error: "rate-limited" };
       }
+      // Club-wide cap per arena day (client, 2026-12-25): a bot with many
+      // networks + numbers can't run up the WhatsApp bill past this.
+      const cap = (await getConfig()).dailyCodeLimit;
+      const dayKey = `rate/global/codes/${arenaToday(now())}`;
+      const sentToday = (await store_.getJSON<number>(dayKey)) ?? 0;
+      if (sentToday >= cap) {
+        if (sentToday === cap) {
+          console.error(`[codes] daily WhatsApp code limit reached (${cap}) — sign-up / reset codes paused until tomorrow`);
+          await store_.setJSON(dayKey, cap + 1); // log once
+        }
+        return { ok: false, error: "busy" };
+      }
+      await store_.setJSON(dayKey, sentToday + 1);
       const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
       await store_.setJSON(otpKey(purpose, phone), {
         hash: codeHash(phone, code), exp: t + CODE_TTL_MS, attempts: 0,

@@ -447,7 +447,7 @@ export interface ConfigTabs {
   driveNames?: DriveNames;
 }
 
-const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff", "slideshowSeconds"]);
+const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff", "slideshowSeconds", "dailyCodeLimit"]);
 /** Optional numbers: blank = not set (`null`). Decimals allowed (a 4.8 rating). */
 const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
@@ -751,6 +751,7 @@ export function configToTabs(c: Config): ConfigTabs {
     { key: "closingBuffer", value: String(c.closingBuffer) },
     { key: "cancelCutoff", value: String(c.cancelCutoff) },
     { key: "slideshowSeconds", value: String(c.slideshowSeconds) },
+    { key: "dailyCodeLimit", value: String(c.dailyCodeLimit) },
     { key: "googleRating", value: c.googleRating != null ? String(c.googleRating) : "" },
     { key: "googleReviews", value: c.googleReviews != null ? String(c.googleReviews) : "" },
     ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as keyof Config["social"]] })),

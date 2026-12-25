@@ -111,6 +111,8 @@ export interface LoginResult {
   error?:
     | "invalid-phone"
     | "rate-limited"
+    /** The club-wide daily limit on WhatsApp codes is used up (Settings `dailyCodeLimit`). */
+    | "busy"
     | "bad-code"
     | "expired"
     | "too-many-attempts"

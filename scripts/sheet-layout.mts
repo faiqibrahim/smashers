@@ -92,6 +92,7 @@ export const TABS: Record<string, Cell[][]> = {
     ["closingBuffer", c.closingBuffer],
     ["cancelCutoff", c.cancelCutoff],
     ["slideshowSeconds", c.slideshowSeconds],
+    ["dailyCodeLimit", c.dailyCodeLimit],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],

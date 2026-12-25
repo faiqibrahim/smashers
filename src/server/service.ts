@@ -36,6 +36,8 @@ import {
   configToTabs,
   customerFromRow,
   customerToRow,
+  leagueFromRow,
+  leagueResultFromRow,
   dealFromRow,
   isWhatsAppMobile,
   matchName,
@@ -61,6 +63,9 @@ import {
 import { TABS, type TableStore } from "./store";
 import { hashPassword, safeEqual, verifyPassword } from "./crypto";
 import type { KV } from "./storage";
+import { createAppPhotos, photoId, type Photo, type PhotoStore } from "./photos";
+import { buildLeagueBoard } from "@/lib/leagues";
+import type { League, LeagueBoard, LeagueResult } from "@/types";
 import type { BookingMessage, Decision, RegistrationMessage, WhatsApp } from "./whatsapp";
 import { eventKind, eventKindFor, longDate, timeRange } from "./whatsapp";
 
@@ -156,6 +161,7 @@ export function newCustomer(over: Partial<CustomerRecord> & { phone: string }): 
     planUntil: "",
     updatedAt: "",
     updatedWhat: "",
+    photo: "",
     ...over,
   };
 }
@@ -216,8 +222,15 @@ export function changeStamp(d: Date): string {
   return STAMP_FMT.format(d).replace(/\b(am|pm)\b/, (m) => m.toUpperCase());
 }
 
+/** The public URL of a stored profile picture (`/api/photos/<id>`). */
+export const photoUrl = (ref: string) => (ref ? `/api/photos/${encodeURIComponent(photoId(ref))}` : undefined);
+
 function toProfile(c: CustomerRecord): Profile {
-  return { phone: c.phone, firstName: c.firstName, lastName: c.lastName, email: c.email, memberSince: c.createdAt };
+  const photo = photoUrl(c.photo);
+  return {
+    phone: c.phone, firstName: c.firstName, lastName: c.lastName, email: c.email, memberSince: c.createdAt,
+    ...(photo ? { photo } : {}),
+  };
 }
 
 /**
@@ -284,6 +297,8 @@ export interface ServiceOptions {
   defer?: (task: () => Promise<void>) => void;
   /** Photo files shared with the app's Google account (lets sheet cells name a photo, e.g. `league.jpg`). */
   photos?: { listImages(): Promise<{ id: string; name: string }[]> };
+  /** Where players' profile pictures are kept (Drive when set up, else app storage on `kv`). */
+  playerPhotos?: PhotoStore;
 }
 
 export function createService({
@@ -297,7 +312,11 @@ export function createService({
   ledger,
   defer,
   photos,
+  playerPhotos,
 }: ServiceOptions) {
+  const pictures = playerPhotos ?? (kv ? createAppPhotos(kv) : null);
+  /** The public Leagues page, kept a minute per server (Customers is a big tab). */
+  let boardCache: { at: number; board: LeagueBoard } | null = null;
   const needKV = () => {
     if (!kv) throw new HttpError(503, "backend-not-configured", "Storage is not configured");
     return kv;
@@ -1465,6 +1484,71 @@ export function createService({
     },
 
     // ── Profile (the logged-in customer's own record) ──
+    // ── Leagues: rankings + results (public; no phones leave the server) ──
+    async getLeagueBoard(): Promise<LeagueBoard> {
+      if (boardCache && now().getTime() - boardCache.at < 60_000) return boardCache.board;
+      const readOr = async (tab: (typeof TABS)[keyof typeof TABS]) =>
+        (await store.read(tab).catch(() => [])).map((x) => x.row); // tab not made yet → empty
+      const leagues = (await readOr(TABS.leagues)).map(leagueFromRow).filter((x): x is League => x !== null);
+      const results = (await readOr(TABS.leagueResults)).map(leagueResultFromRow).filter((x): x is LeagueResult => x !== null);
+      // Photos: by phone; a row without a phone by the account's exact full name (only when one account has it).
+      const byPhone = new Map<string, string>();
+      const byName = new Map<string, string | null>();
+      if (results.length) {
+        for (const { value: c } of await readCustomers()) {
+          const url = photoUrl(c.photo);
+          if (!url) continue;
+          if (c.phone) byPhone.set(c.phone, url);
+          const name = `${c.firstName} ${c.lastName}`.trim().replace(/\s+/g, " ").toLowerCase();
+          if (name) byName.set(name, byName.has(name) ? null : url);
+        }
+      }
+      const board = buildLeagueBoard(leagues, results, (r) =>
+        r.phone ? byPhone.get(r.phone) : byName.get(r.player.trim().replace(/\s+/g, " ").toLowerCase()) ?? undefined,
+      );
+      boardCache = { at: now().getTime(), board };
+      return board;
+    },
+
+    /** Upload / replace the caller's profile picture; the old one is removed. */
+    async setPhoto(caller: Caller, file: Photo): Promise<Profile> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      if (!pictures) throw new HttpError(503, "backend-not-configured", "Photo storage is not configured");
+      if (!/^image\/(jpeg|png|webp)$/.test(file.contentType)) throw bad("Please choose a photo (JPG, PNG or WebP).");
+      if (file.data.byteLength > 3 * 1024 * 1024) throw bad("That photo is too large (max 3 MB).");
+      const hit = await findCustomer(caller.customer.phone);
+      if (!hit) throw new HttpError(404, "not-found", "Account not found.");
+      const c = hit.value;
+      const ext = file.contentType === "image/png" ? "png" : file.contentType === "image/webp" ? "webp" : "jpg";
+      const ref = await pictures.put(file, `${`${c.firstName} ${c.lastName}`.trim() || "Player"} (${c.phone.slice(-4)}) ${arenaToday(now())}.${ext}`);
+      const fresh = (await findCustomer(c.phone)) ?? hit;
+      const old = fresh.value.photo;
+      const record: CustomerRecord = { ...fresh.value, photo: ref, updatedAt: changeStamp(now()), updatedWhat: "photo" };
+      await store.update(TABS.customers, fresh.rowNumber, { ...fresh.raw, ...customerToRow(record) });
+      boardCache = null;
+      if (old && old !== ref) await pictures.remove(old).catch((e) => console.error("[photos] remove old", e));
+      return toProfile(record);
+    },
+
+    async removePhoto(caller: Caller): Promise<Profile> {
+      if (!caller.customer) throw new HttpError(401, "login-required", "Please log in first.");
+      const hit = await findCustomer(caller.customer.phone);
+      if (!hit) throw new HttpError(404, "not-found", "Account not found.");
+      const old = hit.value.photo;
+      const record: CustomerRecord = { ...hit.value, photo: "", updatedAt: changeStamp(now()), updatedWhat: "photo removed" };
+      await store.update(TABS.customers, hit.rowNumber, { ...hit.raw, ...customerToRow(record) });
+      boardCache = null;
+      if (old && pictures) await pictures.remove(old).catch((e) => console.error("[photos] remove", e));
+      return toProfile(record);
+    },
+
+    /** A profile picture by its public id — only one a customer currently uses. */
+    async getPhoto(id: string): Promise<Photo | null> {
+      if (!pictures || !/^[\w-]{6,200}$/.test(id)) return null;
+      const owner = (await readCustomers()).find(({ value: c }) => c.photo && photoId(c.photo) === id);
+      return owner ? pictures.get(owner.value.photo) : null;
+    },
+
     async getProfile(caller: Caller): Promise<Profile | null> {
       if (!caller.customer) return null;
       const hit = await findCustomer(caller.customer.phone);

@@ -7,4 +7,5 @@ export const queryKeys = {
   session: ["session"] as const,
   profile: ["profile"] as const,
   staffAuth: ["staffAuth"] as const,
+  leagues: ["leagues"] as const,
 };

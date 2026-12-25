@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useChangePassword, useProfile, useUpdateProfile } from "@/lib/hooks";
+import { useChangePassword, useProfile, useProfilePhoto, useUpdateProfile } from "@/lib/hooks";
+import { compressImage } from "@/lib/image";
+import { initials } from "@/lib/leagues";
 import { useToast } from "@/components/ui";
 import { fromISODate } from "@/lib/date";
 import { ModalError, modalInputClass } from "./ModalShell";
@@ -55,11 +57,88 @@ export function ProfilePanel({ onForgot }: { onForgot?: () => void }) {
   const p = profile.data;
   return (
     <div className="flex flex-col gap-4" data-testid="profile-panel">
+      <PhotoCard photo={p.photo} name={`${p.firstName} ${p.lastName}`} />
       <DetailsForm
         key={`${p.firstName}|${p.lastName}|${p.email}`}
         profile={p}
       />
       <PasswordForm onForgot={onForgot} />
+    </div>
+  );
+}
+
+/**
+ * Profile picture: upload / change / remove. The picture is saved to the
+ * club's Google Drive and shows next to the player's name in the league
+ * rankings and results (client, 2026-12-25). Shrunk in the browser first.
+ */
+function PhotoCard({ photo, name }: { photo?: string; name: string }) {
+  const { upload, remove } = useProfilePhoto();
+  const { toast } = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState("");
+  const busy = upload.isPending || remove.isPending;
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setErr("");
+    if (!file.type.startsWith("image/")) return setErr("Please choose a photo.");
+    const small = await compressImage(file, { maxSide: 800, quality: 0.85, minBytes: 0 });
+    if (!/^image\/(jpeg|png|webp)$/.test(small.type)) return setErr("Please choose a JPG, PNG or WebP photo.");
+    upload.mutate(small, {
+      onSuccess: () => toast("Profile photo saved", "success"),
+      onError: (e) => setErr(errorText(e)),
+    });
+  };
+
+  return (
+    <div className="flex items-center gap-4 rounded-[14px] border border-white/[0.08] bg-white/[0.03] p-4" data-testid="profile-photo">
+      <div className="relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-full border border-white/15 bg-[#1d1d23]">
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- own API route / demo data URL
+          <img src={photo} alt="Your profile photo" className="h-full w-full object-cover" data-testid="profile-photo-img" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center font-display text-[26px] text-[#9d9da6]">{initials(name)}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold">Profile photo</div>
+        <div className="mt-0.5 text-[12.5px] leading-[1.45] text-[#9d9da6]">Shown with your name in the league rankings and results.</div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="profile-photo-pick"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            className="rounded-[9px] bg-[var(--orange)] px-3.5 py-[7px] text-[12.5px] font-bold text-[#0a0a0c] disabled:opacity-50"
+          >
+            {upload.isPending ? "Saving…" : photo ? "Change photo" : "Upload photo"}
+          </button>
+          {photo && (
+            <button
+              type="button"
+              data-testid="profile-photo-remove"
+              disabled={busy}
+              onClick={() => remove.mutate(undefined, { onError: (e) => setErr(errorText(e)) })}
+              className="rounded-[9px] border border-white/15 px-3.5 py-[7px] text-[12.5px] font-semibold text-[#c8c8cf] hover:text-white disabled:opacity-50"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          data-testid="profile-photo-input"
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <ModalError message={err} />
+      </div>
     </div>
   );
 }

@@ -71,6 +71,13 @@ export function EventsSection({
               training.
             </h2>
           </div>
+          <a
+            href="/leagues"
+            data-testid="events-rankings-link"
+            className="rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]"
+          >
+            Rankings &amp; results →
+          </a>
         </div>
 
         <div

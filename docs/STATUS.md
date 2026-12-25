@@ -1,6 +1,6 @@
 # Project status & resume notes
 
-_Last updated: 2026-12-05. Update this file when you pause work._
+_Last updated: 2026-12-25. Update this file when you pause work._
 
 ## Where things stand
 
@@ -20,12 +20,16 @@ _Last updated: 2026-12-05. Update this file when you pause work._
 
 ## Decisions (don't re-ask)
 Spec: `docs/14-whatsapp-booking.md`; decision log: `docs/10-port-plan.md`.
-- **Login = WhatsApp one-time code.** There are no passwords and no reset; name + **email** at sign-up. "Keep me logged in" is on by default (30 days), since every login is a paid code.
+- **Login = phone + password** (since 2026-12-06; the WhatsApp-code-only login of 2026-12-05 is gone). A WhatsApp code only verifies the number at **sign-up** and for **forgot password**. "Keep me logged in" is on by default (30 days).
 - **Bookings:** a 10-min hold → screenshot → staff Confirm/Deny on their personal WhatsApps (`WHATSAPP_ADMIN_NUMBERS`, first tap wins). **No answer in 15 min → auto-confirm.** Deny → manual refund.
 - **Sender = 03707350426 via coexistence.**
 - **Ownership:** teammates own UI and experience; auth + payment follow docs/14. Passwords and "pay at the arena" for bookings stay out.
 - **Accounting sync:** a booking is a sale only once confirmed (tap, auto-confirm or staff).
-- **Open question for the owner:** event registrations still say "Pay at the arena". Should they use the WhatsApp payment flow too?
+- **Event registrations** use the same screenshot → staff Confirm/Deny flow (no hold, no auto-confirm) — decided 2026-12-06.
+- **Registrations (2026-12-25):** register until the event starts (event day included); cancel until the day before.
+- **League results** are typed by staff in the Leagues / League Results tabs; points are the club's own (no automatic awarding).
+- **Profile photos** go to the club's Google Drive through the owner's one-time permission (`drive.file`); app storage until then.
+- **BRV** dated the day the payment is confirmed; a cancellation reverses the SJV and refunds the BRV (JV).
 
 ## Working on PR #22 (e.g. Yousuf)
 1. **Get set up:** `git fetch && git checkout feature/whatsapp-v2`, then `nvm use && npm ci`, then `npm run setup:dev`. `.env.local` is then pointed at the **dev** sheet with **simulated WhatsApp** (`DEV_OUTBOX=1`): login codes show on screen, messages go to `GET /api/dev/outbox`, and a staff tap is `POST /api/dev/outbox/tap {"payload":"confirm:<bookingId>"}`. You need no Meta secrets locally.
@@ -64,6 +68,20 @@ Done in code (tests, typecheck, lint, build green; demo-mode Playwright run at
 `docs/whatsapp-templates.md` show APPROVED in WhatsApp Manager; the production sheet's
 Settings `cancelCutoff` must be **90** (the migrate script doesn't change an
 existing value); `migrate-sheet.mts` adds the new Registrations columns, Bookings `changedAt`/`changedFrom`, Settings `bankIban`/`bankQr` and the Images tab. Move the IBAN into `bankIban` (or keep a row named `iban`).
+
+## Client list 2026-12-25 (on `feature/whatsapp-v2`)
+Done in code (tests, typecheck, lint, build green):
+1. **Posters:** every site image (event cards, offers strip, gallery) is a 4:5 portrait poster, shown whole (blurred fill around other shapes).
+2. **Mobile scroll:** the account window's History / Upcoming lists no longer trap the finger on phones (no inner scroll boxes there); the live list hands the scroll on to the page.
+3–4. **Rankings page** `/leagues`: Top 5 (photos), overall ranking (points added up across all leagues), previous leagues → full standings. Data: new **Leagues** + **League Results** tabs (docs/13 "Leagues & rankings").
+5. **Per-event registration:** the register window shows the selected event's own date/day, time, fee and description; a repeated Events `id` no longer mixes two events (becomes `-2`); a dated one-off league gets the general WhatsApp texts with its own name/days/time (Events `whatsapp` column overrides).
+6. **Profile photos:** Profile tab → upload / change / remove; shown in rankings + standings. Saved to Drive once set up (docs/13 "Profile photos" — **needs the owner's one-time sign-in**), app storage until then.
+7. **Registered status per event:** old undated registrations no longer count as "Registered" for every future day; each event keeps its own state.
+8. **Registration open until the start, cancel until the day before** (leagues + Group Training).
+9. **BRV** with every online-paid SJV (Settings `receiptAccount` = the bank's Chart of Accounts name), linked by SJV number + booking/registration id, never duplicated; refunds reverse it.
+10. **Financial years:** entries go to their own date's July–June journal; the first entry from 1 July creates the new `General Entries` tab from last year's layout.
+
+**Before go-live, additionally:** run `migrate-sheet.mts` (adds the Leagues / League Results tabs, Customers `photo`, Bookings/Registrations `receipt`/`refund`, Events `whatsapp`, Settings `receiptAccount`); owner fills `receiptAccount`; owner gives the Drive permission (docs/13 "Profile photos") and the Drive env vars go to Netlify; edit any WhatsApp template that still says "within 24 hours" (docs/whatsapp-templates.md); check the production Events tab for repeated ids.
 
 ## Go-live checklist (production)
 1. The owner says go. Merge or rebase the teammate's work first, and get CI green.

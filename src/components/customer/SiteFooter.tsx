@@ -132,11 +132,12 @@ export function SiteFooter({
           </div>
           <div className="flex flex-col gap-[11px] text-sm">
             {[
-              { href: "#rates", label: "Rates" },
-              { href: "#booking", label: "Book a table" },
-              { href: "#live", label: "Live schedule" },
-              { href: "#events", label: "League & training" },
-              { href: "#visit", label: "Visit us" },
+              { href: "/#rates", label: "Rates" },
+              { href: "/#booking", label: "Book a table" },
+              { href: "/#live", label: "Live schedule" },
+              { href: "/#events", label: "League & training" },
+              { href: "/leagues", label: "Rankings & results" },
+              { href: "/#visit", label: "Visit us" },
             ].map((l, i) => (
               <a
                 key={i}

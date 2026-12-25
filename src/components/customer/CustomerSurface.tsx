@@ -26,6 +26,7 @@ import { AuthModal } from "./modals/AuthModal";
 import { AccountModal } from "./modals/AccountModal";
 import { StaffModal } from "./modals/StaffModal";
 import { MembershipSection } from "./MembershipSection";
+import { LeaguesPage } from "./leagues/LeaguesPage";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -37,15 +38,15 @@ function subscribeToClock(onChange: () => void) {
  * Customer site orchestrator. The `ToastProvider` wraps the body so feature
  * components can raise toasts; the actual page lives in `CustomerContent`.
  */
-export function CustomerSurface() {
+export function CustomerSurface({ page = "home" }: { page?: "home" | "leagues" }) {
   return (
     <ToastProvider>
-      <CustomerContent />
+      <CustomerContent page={page} />
     </ToastProvider>
   );
 }
 
-function CustomerContent() {
+function CustomerContent({ page }: { page: "home" | "leagues" }) {
   const { data: configData } = useConfig();
   const { data: sessionData } = useSession();
   const config = configData ?? DEFAULT_CONFIG;
@@ -80,6 +81,11 @@ function CustomerContent() {
         onAccount={openAccount}
         onLogin={() => openAuth("login")}
       />
+      {page === "leagues" ? (
+        <main>
+          <LeaguesPage />
+        </main>
+      ) : (
       <main>
         <Hero config={config} />
         <Marquee />
@@ -102,6 +108,7 @@ function CustomerContent() {
         <CTABand />
         <VisitSection config={config} />
       </main>
+      )}
       <SiteFooter
         config={config}
         openNow={openNow}

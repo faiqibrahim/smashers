@@ -10,10 +10,14 @@
 import type {
   Booking,
   Config,
+  League,
+  LeagueBoard,
+  LeagueResult,
   Registration,
   Session,
   User,
 } from "@/types";
+import { buildLeagueBoard } from "@/lib/leagues";
 import { mergeConfig } from "@/lib/config";
 import { todayISO } from "@/lib/date";
 import { APPROVAL_MINUTES, effectiveBooking, holdExpiry } from "@/lib/bookingStatus";
@@ -38,6 +42,23 @@ import {
   type SmashersRepository,
   type StorageLike,
 } from "./types";
+
+/** Demo profile pictures (phone → data URL), this browser only. */
+const DEMO_PHOTOS = "smashers_demo_photos";
+
+/** Demo leagues for the Leagues page without a backend (the real ones come from the sheet). */
+const DEMO_LEAGUES: League[] = [
+  { id: "rl-oct", name: "Ranking League — October", dateISO: "2026-10-18", note: "Singles · 16 players" },
+  { id: "rl-nov", name: "Ranking League — November", dateISO: "2026-11-15", note: "Singles · 16 players" },
+  { id: "rl-dec", name: "Ranking League — December", dateISO: "2026-12-13", note: "Singles · 12 players" },
+];
+const demoNames = ["Hamza Ali", "Ali Khan", "Usman Tariq", "Bilal Ahmed", "Saad Malik", "Omar Farooq", "Zain Raza", "Hassan Iqbal"];
+const DEMO_RESULTS: LeagueResult[] = DEMO_LEAGUES.flatMap((l, li) =>
+  demoNames.map((_, i) => {
+    const player = demoNames[(i + li * 3) % demoNames.length];
+    return { leagueId: l.id, position: i + 1, player, phone: "", points: [100, 80, 65, 50, 40, 30, 20, 10][i] };
+  }),
+);
 
 /** Disambiguates ids minted in the same millisecond (e.g. a double-click). */
 function randomSuffix(): string {
@@ -339,7 +360,38 @@ export function createLocalAdapter(
     async getProfile(): Promise<Profile | null> {
       const s = read<Session | null>(K.session, null);
       const u = s && readUsers().find((x) => x.phone === s.phone);
-      return u ? { phone: u.phone, firstName: u.firstName, lastName: u.lastName, email: u.email ?? "", memberSince: "" } : null;
+      const photo = s ? read<Record<string, string>>(DEMO_PHOTOS, {})[s.phone] : undefined;
+      return u
+        ? { phone: u.phone, firstName: u.firstName, lastName: u.lastName, email: u.email ?? "", memberSince: "", ...(photo ? { photo } : {}) }
+        : null;
+    },
+    async uploadPhoto(file: Blob): Promise<Profile> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      // Demo: the picture stays in this browser (a data URL).
+      const url = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error("Couldn't read that photo."));
+        r.readAsDataURL(file);
+      });
+      write(DEMO_PHOTOS, { ...read<Record<string, string>>(DEMO_PHOTOS, {}), [s.phone]: url });
+      return (await this.getProfile())!;
+    },
+    async removePhoto(): Promise<Profile> {
+      const s = read<Session | null>(K.session, null);
+      if (!s) throw new Error("Please log in first.");
+      const all = read<Record<string, string>>(DEMO_PHOTOS, {});
+      delete all[s.phone];
+      write(DEMO_PHOTOS, all);
+      return (await this.getProfile())!;
+    },
+    async getLeagues(): Promise<LeagueBoard> {
+      const s = read<Session | null>(K.session, null);
+      const photos = read<Record<string, string>>(DEMO_PHOTOS, {});
+      return buildLeagueBoard(DEMO_LEAGUES, DEMO_RESULTS, (r) =>
+        (r.phone && photos[r.phone]) || (s && r.player === `${s.firstName} ${s.lastName}` ? photos[s.phone] : undefined),
+      );
     },
     async updateProfile(update: ProfileUpdate): Promise<ProfileResult> {
       const s = read<Session | null>(K.session, null);

@@ -7,8 +7,9 @@ Bookings are **prepaid by bank transfer** and approved on **WhatsApp**.
 password**; WhatsApp codes are used only to **verify the number at sign-up**
 and for **forgot password**. League / Group Training registrations use the same
 payment approval (without a hold). Customers can cancel confirmed bookings up to
-**1 h 30 min** before the start and registrations up to **24 h** before the
-event, with a WhatsApp notice. Details below.
+**1 h 30 min** before the start and registrations until **the day before the
+event** (2026-12-25; was 24 h), with a WhatsApp notice. Registration itself stays
+open on the event day until the event starts. Details below.
 
 ## Flow
 
@@ -90,9 +91,16 @@ about N minutes." Staff actions aren't limited.
   cancellation sends `booking_cancelled` (refund within up to 3 days; staff
   refund by hand). An unpaid hold can be released any time (no message); a
   payment awaiting approval goes through staff.
-- **Registrations:** pending or confirmed registrations can be cancelled until
-  **24 h** before the first registered day's start; the customer gets
-  `registration_cancelled`.
+- **Registrations (client, 2026-12-25):** customers can **register** for an
+  event day any time until it starts — on the day itself too. Pending or
+  confirmed registrations can be **cancelled until the day before** the first
+  registered day (Pakistan calendar date); on the event day the Cancel button
+  explains it's too late. Applies to the Ranking League, Group Training and every
+  other event. The customer gets `registration_cancelled`.
+- **Which WhatsApp texts:** the club's own League / Group Training / Cup
+  templates for the regular weekend sessions; any other event — including a
+  dated one-off league — gets the general `registration_*` texts with its own
+  name, days and time (Events `whatsapp` column overrides; docs/13).
 
 ### Changing a booking (since 2026-12-21)
 My bookings → **Change** on a **confirmed** upcoming booking, until the same

@@ -5,7 +5,7 @@
  * Failed requests throw an `ApiError` carrying the server's user-facing message.
  */
 
-import type { Booking, Config, Registration, Session, User } from "@/types";
+import type { Booking, Config, LeagueBoard, Registration, Session, User } from "@/types";
 import type {
   LoginResult,
   NewBooking,
@@ -122,6 +122,13 @@ export function createRestAdapter(): SmashersRepository {
     getProfile: () => call<Profile | null>("/users/me"),
     updateProfile: (update: ProfileUpdate) => call<ProfileResult>("/users/me", send("PATCH", update)),
     changePassword: (current, next) => call<ProfileResult>("/auth/password", send("POST", { current, next })),
+    async uploadPhoto(file) {
+      const form = new FormData();
+      form.append("file", file);
+      return call<Profile>("/users/me/photo", { method: "POST", body: form });
+    },
+    removePhoto: () => call<Profile>("/users/me/photo", send("DELETE")),
+    getLeagues: () => call<LeagueBoard>("/leagues"),
     async setSession(session) {
       // Sessions are minted server-side (login / sign-up / reset); only logout is client-driven.
       if (session) throw new Error("setSession(session) is not supported by the API adapter");

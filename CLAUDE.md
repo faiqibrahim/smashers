@@ -12,7 +12,7 @@
   `denied`; no answer in 15 min → auto-confirm. League / Group Training
   registrations: screenshot → `awaiting` (no hold, **no auto-confirm**) → staff
   Confirm/Deny. Customers cancel confirmed bookings ≥ 1 h 30 min before
-  (Settings `cancelCutoff` 90) and registrations ≥ 24 h before, with a WhatsApp
+  (Settings `cancelCutoff` 90) and registrations until the day before (2026-12-25), with a WhatsApp
   notice. Sender = main number
   **03707350426 via coexistence**. Spec: [`docs/14-whatsapp-booking.md`](./docs/14-whatsapp-booking.md).
   Teammates own UI/experience; **auth and payment code follow docs/14** —
@@ -115,6 +115,29 @@
 - **Bank box:** Settings `bankIban` + `bankQr` (Drive file name/link), Copy
   buttons; WhatsApp templates follow the club's own texts (docs/whatsapp-templates.md).
 
+## Client list 2026-12-25
+- **Posters 4:5, whole:** `components/customer/Poster.tsx` (object-contain over a
+  blurred copy) in EventCard / ClubSlideshow / ClubGallery.
+- **Phones: no nested scroll traps** — inner `overflow-y-auto overscroll-contain`
+  boxes only from `sm:` up (AccountModal); keep it that way.
+- **Rankings** `/leagues` (`app/(customer)/leagues`, `CustomerSurface page="leagues"`,
+  `leagues/LeaguesPage.tsx`): sheet tabs **Leagues** + **League Results**, pure
+  `lib/leagues.ts` (`buildLeagueBoard`: same phone = same player, else name),
+  `service.getLeagueBoard` (1-min memo, photos by phone / unique account name,
+  **no phones in the response**), `api/leagues`.
+- **Profile photos:** `server/photos.ts` (Drive via owner OAuth `drive.file`
+  refresh token — a service account has no Drive storage — else app storage),
+  Customers `photo` = `drive:<id>` / `app:<key>`, `api/users/me/photo`,
+  `api/photos/[id]` (only photos a customer uses), `scripts/drive-auth.mts`.
+- **Events:** repeated ids → `<id>-2` (`uniqueEventIds`); Events `whatsapp`
+  column + `eventKindFor` (dated one-off league → general templates);
+  registration open until the start (`eventOccurrences(…, nowMin)`), cancel until
+  the day before (`regCancelOpen`); undated legacy registrations cover their week only.
+- **Accounting:** BRV after the SJV for online-paid rows (`paidOnline`, Settings
+  `receiptAccount`, row `receipt` = no. / `pending`, `refund` JV on cancel);
+  a missing `General Entries YYYY- YYYY` tab is created from last year's
+  (`ledger.ts` `createYear`).
+
 ## Auth + booking payment — code map (spec: docs/14-whatsapp-booking.md)
 - **Flow:** phone + password login (WhatsApp code at sign-up / reset) → hold (`held`, 10 min) → bank-transfer
   screenshot (`awaiting`) → staff Confirm/Deny on WhatsApp → `confirmed` /
@@ -202,8 +225,8 @@ the owner's machine nvm `default` is Node 18, which breaks the build). Then:
   deleting existing entries, and **off** unless Settings `accountingSync`=TRUE
   + `accountingFrom` (owner flips it at cut-over). A booking is a **sale only
   once confirmed** (WhatsApp approval, 15-min auto-confirm, or staff) — holds
-  and payments awaiting approval are never posted. Payment receipts (BRV/CRV)
-  are not posted yet. The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
+  and payments awaiting approval are never posted. Accepted bank transfers
+  also post a BRV (2026-12-25, Settings `receiptAccount`); cash (CRV) isn't posted. The old workbook is an archive after cut-over. Never run `copy-accounts --replace` after cut-over
   (it would discard entries made in the App DB).
 - **Built (2026-12-02).** Code map: `src/server/` — `codec.ts` (row⇄entity,
   forgiving parsers), `store.ts` (`TableStore`: Sheets impl + in-memory for

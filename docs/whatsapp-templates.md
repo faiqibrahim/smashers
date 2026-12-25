@@ -92,9 +92,19 @@ pins every name + variable list.
 | `registration_confirmed` | customer, any other event | name, event, day & date, time |
 | `registration_cancelled` | customer, Smashers Cup + any other event | name, event, day & date |
 
-Which family an event uses comes from its Events `id` / `title`
-(`eventKind`): contains "league" → League, "training" → Group Training,
-"cup" / "tournament" → Cup, else the generic `registration_*`. Several days
+Which family an event uses (`eventKindFor`, 2026-12-25): the Events
+`whatsapp` column when set (`league` / `training` / `cup` / `general`); else
+by `id` / `title` — contains "league" → League, "training" → Group Training,
+"cup" / "tournament" → Cup, else the generic `registration_*` — **except** a
+dated one-off league / training, which gets the generic texts (its own name,
+days and time; the League / Group Training templates describe the regular
+weekend sessions).
+
+**Cancellation rule changed (2026-12-25):** registrations can be cancelled
+until the day before the event (no longer "24 hours"). If any approved template
+text says "within 24 hours", edit it in WhatsApp Manager (wording only — the
+variables stay), e.g. *"Registrations can be cancelled until the day before
+the event."* Several days
 are joined with " & " ("Saturday, December 12, 2026 & Sunday, December 13, 2026").
 
 `registration_review`, `registration_denied`, `registration_confirmed` and

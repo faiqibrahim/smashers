@@ -19,3 +19,4 @@ export {
 export { useProfile, useUpdateProfile, useChangePassword } from "./useProfile";
 export { useStaffAuth, useStaffLogin, useStaffLogout } from "./useStaffAuth";
 export { useQuote } from "./useQuote";
+export { useLeagues, useProfilePhoto } from "./useLeagues";

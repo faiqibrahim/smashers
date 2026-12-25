@@ -881,3 +881,65 @@ describe("slideshow (Images group = slideshow, Settings slideshowSeconds)", () =
     expect(cfg.slideshowSeconds).toBe(5);
   });
 });
+
+describe("profile photos + the Leagues page (client, 2026-12-25)", () => {
+  const customers = [
+    { phone: "03001234567", firstName: "Ali", lastName: "Khan", passwordHash: "x", email: "ali@x.pk", createdAt: "2026-12-01" },
+    { phone: "03119876543", firstName: "Sara", lastName: "Ahmed", passwordHash: "x", email: "sara@x.pk", createdAt: "2026-12-01" },
+  ];
+  const withLeagues = () => {
+    const t = setup({ customers });
+    void t.store.replaceAll(TABS.leagues, [
+      { id: "rl-nov", name: "Ranking League — November", date: "15 Nov 2026" },
+      { id: "rl-dec", name: "Ranking League — December", date: "13 Dec 2026" },
+    ]);
+    void t.store.replaceAll(TABS.leagueResults, [
+      { league: "rl-nov", position: "1", player: "Ali Khan", phone: "0300-1234567", points: "100" },
+      { league: "rl-nov", position: "2", player: "Sara Ahmed", phone: "", points: "80" },
+      { league: "rl-dec", position: "1", player: "Sara Ahmed", phone: "", points: "100" },
+      { league: "rl-dec", position: "2", player: "Ali Khan", phone: "03001234567", points: "80" },
+      { league: "rl-dec", position: "3", player: "Guest Player", phone: "", points: "60" },
+    ]);
+    return t;
+  };
+
+  it("a player uploads a photo; it's served, replaces the old one, and can be removed", async () => {
+    const t = setup({ customers });
+    await rejects(t.svc.setPhoto({ customer: null, staff: false }, png), 401);
+    await rejects(t.svc.setPhoto(asAli, { data: png.data, contentType: "application/pdf" }), 400);
+    const first = await t.svc.setPhoto(asAli, png);
+    expect(first.photo).toMatch(/^\/api\/photos\/\w+/);
+    const id = decodeURIComponent(first.photo!.split("/").pop()!);
+    expect(await t.svc.getPhoto(id)).toMatchObject({ contentType: "image/png" });
+    expect(t.store.dump(TABS.customers)[0]).toMatchObject({ updatedWhat: "photo" });
+    const second = await t.svc.setPhoto(asAli, { data: new Uint8Array([1, 2, 3, 4]), contentType: "image/jpeg" });
+    expect(second.photo).not.toBe(first.photo);
+    expect(await t.svc.getPhoto(id)).toBeNull(); // the old URL stops working
+    expect((await t.svc.getProfile(asAli))?.photo).toBe(second.photo);
+    const gone = await t.svc.removePhoto(asAli);
+    expect(gone.photo).toBeUndefined();
+    expect(await t.svc.getPhoto("../../etc")).toBeNull();
+  });
+
+  it("the board adds up points, shows photos by phone (or exact account name), and never sends phones", async () => {
+    const t = withLeagues();
+    await t.svc.setPhoto(asAli, png);
+    await t.svc.setPhoto({ customer: { role: "user", phone: "03119876543", firstName: "Sara", lastName: "Ahmed" }, staff: false }, png);
+    const board = await t.svc.getLeagueBoard();
+    expect(board.ranking.map((p) => [p.rank, p.name, p.points, p.leagues])).toEqual([
+      [1, "Ali Khan", 180, 2],
+      [1, "Sara Ahmed", 180, 2],
+      [3, "Guest Player", 60, 1],
+    ]);
+    expect(board.ranking[0].photo).toMatch(/^\/api\/photos\//);
+    expect(board.ranking[1].photo).toMatch(/^\/api\/photos\//); // no phone in her rows → matched by name
+    expect(board.ranking[2].photo).toBeUndefined();
+    expect(board.leagues.map((l) => [l.id, l.winner])).toEqual([["rl-dec", "Sara Ahmed"], ["rl-nov", "Ali Khan"]]);
+    expect(JSON.stringify(board)).not.toMatch(/0300|1234567|0311/);
+  });
+
+  it("no Leagues tabs yet → an empty board (not an error)", async () => {
+    const t = setup({ customers });
+    expect(await t.svc.getLeagueBoard()).toEqual({ ranking: [], leagues: [] });
+  });
+});

@@ -12,6 +12,8 @@ import type {
   BookingStatus,
   Config,
   HoursRule,
+  League,
+  LeagueResult,
   Maintenance,
   Plan,
   Registration,
@@ -206,6 +208,8 @@ export interface CustomerRecord {
   planUntil: string;
   /** Last time the customer changed their details / password, arena time ("6 Dec 2026, 4:35 PM"); for the owner. */
   updatedAt: string;
+  /** Profile picture reference (`drive:<fileId>` / `app:<key>`, src/server/photos.ts); "" = none. */
+  photo: string;
   /** What that change was: "name, email", "password", "password reset", "signed up". */
   updatedWhat: string;
 }
@@ -315,6 +319,7 @@ export function customerFromRow(r: Row): CustomerRecord | null {
     planUntil: parseDate(r.planUntil ?? "") ?? "",
     updatedAt: (r.updatedAt ?? "").trim(),
     updatedWhat: (r.updatedWhat ?? "").trim(),
+    photo: (r.photo ?? "").trim(),
   };
 }
 
@@ -338,6 +343,36 @@ export function customerToRow(c: CustomerRecord): Row {
     planUntil: c.planUntil ? formatDate(c.planUntil) : "",
     updatedAt: c.updatedAt,
     updatedWhat: c.updatedWhat,
+    photo: c.photo,
+  };
+}
+
+// ── Leagues (Leagues + League Results tabs, typed by staff) ──
+
+/** A Leagues row: id · name · date · note. `active` FALSE hides it. */
+export function leagueFromRow(r: Row): League | null {
+  const id = (r.id ?? "").trim();
+  if (!id || /^(false|no|off|hidden|hide)$/i.test((r.active ?? "").trim())) return null;
+  return {
+    id,
+    name: (r.name ?? "").trim() || id,
+    dateISO: parseDate(r.date ?? "") ?? "",
+    note: (r.note ?? "").trim(),
+  };
+}
+
+/** A League Results row: league · position · player · phone · points. */
+export function leagueResultFromRow(r: Row): LeagueResult | null {
+  const leagueId = (r.league ?? r.leagueId ?? "").trim();
+  const player = (r.player ?? r.name ?? "").trim();
+  if (!leagueId || !player) return null;
+  const points = Number((r.points ?? "").replace(/[,\s]/g, ""));
+  return {
+    leagueId,
+    position: parseInt0((r.position ?? "").replace(/\D/g, "")),
+    player,
+    phone: normalizePhone(r.phone ?? ""),
+    points: Number.isFinite(points) ? points : 0,
   };
 }
 

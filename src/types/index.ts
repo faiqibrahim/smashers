@@ -338,3 +338,64 @@ export interface Session {
   firstName: string;
   lastName: string;
 }
+
+// ── Leagues: rankings + results (sheet tabs Leagues / League Results, client 2026-12-25) ──
+
+/** A league that was played (Leagues tab). */
+export interface League {
+  id: string;
+  name: string;
+  /** The day it was played (`YYYY-MM-DD`), "" when not given. */
+  dateISO: string;
+  /** Optional free text (format, venue note …). */
+  note: string;
+}
+
+/** One player's final result in one league (League Results tab, typed by staff). */
+export interface LeagueResult {
+  leagueId: string;
+  /** Final position (1 = winner); 0 when not given. */
+  position: number;
+  /** The player's name as typed. */
+  player: string;
+  /** Optional: links the row to the player's website account (and photo). */
+  phone: string;
+  /** Ranking points awarded in this league (decided by the club, typed by hand). */
+  points: number;
+}
+
+/** A player as shown publicly: name, points, photo — never their phone. */
+export interface RankedPlayer {
+  /** 1-based rank; tied points share a rank (1, 2, 2, 4). */
+  rank: number;
+  name: string;
+  points: number;
+  /** Leagues this player has results in. */
+  leagues: number;
+  /** Best final position across leagues (0 = unknown). */
+  best: number;
+  /** Profile photo URL, when the player uploaded one. */
+  photo?: string;
+}
+
+export interface LeagueStanding {
+  position: number;
+  name: string;
+  points: number;
+  photo?: string;
+}
+
+export interface LeagueSummary extends League {
+  players: number;
+  /** Position-1 player's name ("" when none). */
+  winner: string;
+  standings: LeagueStanding[];
+}
+
+/** Everything the Leagues page shows. */
+export interface LeagueBoard {
+  /** Every player, highest total first (the Top 5 are the first five). */
+  ranking: RankedPlayer[];
+  /** Leagues with results, newest first. */
+  leagues: LeagueSummary[];
+}

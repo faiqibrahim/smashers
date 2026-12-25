@@ -41,7 +41,9 @@ export const TABS: Record<string, Cell[][]> = {
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
     "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
-    "updatedAt", "updatedWhat"]],
+    "updatedAt", "updatedWhat",
+    // Profile picture (drive:<fileId> / app:<key>) — set by the player from their account.
+    "photo"]],
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
     "baseTotal", "deal", "voucher", "reversal",
     // Payment approval (docs/14-whatsapp-booking.md)
@@ -126,6 +128,14 @@ export const TABS: Record<string, Cell[][]> = {
   // link = the Drive "Share → Copy link"; group = where it's used (events, slideshow, club, gallery…).
   Images: [
     ["id", "link", "group", "title", "order", "active", "url", "note"],
+  ],
+  // Ranking League results, typed by staff (client, 2026-12-25): one row per league…
+  Leagues: [
+    ["id", "name", "date", "note", "active"],
+  ],
+  // …and one row per player per league. phone (optional) links the row to their account + photo.
+  "League Results": [
+    ["league", "position", "player", "phone", "points"],
   ],
   // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
   Deals: [

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Session } from "@/types";
 import { Logo } from "./Logo";
 
@@ -12,11 +13,13 @@ export interface SiteNavProps {
   onAccount?: () => void;
 }
 
+// Full paths so the links also work from the Leagues page ("/#rates" scrolls in place on the home page).
 const NAV_LINKS = [
-  { href: "#rates", label: "Rates" },
-  { href: "#booking", label: "Booking" },
-  { href: "#events", label: "Events" },
-  { href: "#visit", label: "Visit" },
+  { href: "/#rates", label: "Rates" },
+  { href: "/#booking", label: "Booking" },
+  { href: "/#events", label: "Events" },
+  { href: "/leagues", label: "Rankings" },
+  { href: "/#visit", label: "Visit" },
 ];
 
 /**
@@ -31,19 +34,19 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
 
   return (
     <nav className="fixed inset-x-0 top-0 z-[90] flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[rgba(10,10,12,0.72)] px-4 py-3 backdrop-blur-[16px] sm:px-10">
-      <a href="#top" aria-label="Smashers Table Tennis Club — home" className="flex shrink-0 items-center no-underline">
+      <Link href="/#top" aria-label="Smashers Table Tennis Club — home" className="flex shrink-0 items-center no-underline">
         <Logo priority className="h-[40px] w-[108px] min-[400px]:h-[44px] min-[400px]:w-[119px] sm:h-[58px] sm:w-[157px]" />
-      </a>
+      </Link>
 
-      <div className="hidden items-center gap-[34px] font-mono text-xs uppercase tracking-[0.14em] min-[820px]:flex">
+      <div className="hidden items-center gap-[26px] font-mono min-[1100px]:gap-[34px] text-xs uppercase tracking-[0.14em] min-[820px]:flex">
         {NAV_LINKS.map((l) => (
-          <a
+          <Link
             key={l.href}
             href={l.href}
             className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)]"
           >
             {l.label}
-          </a>
+          </Link>
         ))}
       </div>
 
@@ -87,12 +90,12 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
           </button>
         )}
 
-        <a
-          href="#booking"
+        <Link
+          href="/#booking"
           className="whitespace-nowrap rounded-lg bg-[var(--orange)] px-3.5 py-[11px] text-sm font-bold tracking-[0.02em] text-[#0a0a0c] shadow-[0_6px_24px_rgba(255,94,26,.35)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(255,94,26,.5)] sm:px-5"
         >
           Book<span className="hidden min-[400px]:inline"> a table</span>
-        </a>
+        </Link>
       </div>
     </nav>
   );

@@ -9,6 +9,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import type { Session } from "@/types";
 import { createSheetsClient, createSheetsStore } from "./store";
 import { createDriveClient, type DriveClient } from "./drive";
+import { combinedPhotos, createAppPhotos, createDrivePhotos, type PhotoStore } from "./photos";
 import { createSheetsLedger } from "./ledger";
 import { createService, HttpError, type Caller, type Service } from "./service";
 import { createHmac } from "node:crypto";
@@ -58,8 +59,26 @@ export function getService(): Service {
     defer: (task) => after(task),
     // Lets sheet cells name a photo by its file name in the shared Drive folder.
     photos: getDrive(),
+    // Players' profile pictures: the club's Drive once the owner has given permission, else app storage.
+    playerPhotos: playerPhotosFromEnv(kv),
   });
   return service;
+}
+
+/**
+ * Google Drive for profile pictures when the owner's one-time permission is set
+ * (GOOGLE_DRIVE_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN, optional
+ * GOOGLE_DRIVE_PHOTOS_FOLDER — scripts/drive-auth.mts); otherwise app storage.
+ * Older app-stored photos stay readable after the switch.
+ */
+function playerPhotosFromEnv(kv: ReturnType<typeof lazyKV>): PhotoStore {
+  const app = createAppPhotos(kv);
+  const clientId = env("GOOGLE_DRIVE_CLIENT_ID");
+  const clientSecret = env("GOOGLE_DRIVE_CLIENT_SECRET");
+  const refreshToken = env("GOOGLE_DRIVE_REFRESH_TOKEN");
+  if (!clientId || !clientSecret || !refreshToken) return app;
+  const drive = createDrivePhotos({ clientId, clientSecret, refreshToken, folderId: env("GOOGLE_DRIVE_PHOTOS_FOLDER") });
+  return combinedPhotos(drive, [app]);
 }
 
 let drive: DriveClient | null = null;

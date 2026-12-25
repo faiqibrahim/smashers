@@ -13,6 +13,7 @@ import type { CodeStatus } from "@/lib/discounts";
 import type {
   Booking,
   Config,
+  LeagueBoard,
   Registration,
   Session,
   User,
@@ -77,6 +78,8 @@ export interface Profile {
   email: string;
   /** ISO date the account was created ("" when unknown). */
   memberSince: string;
+  /** Profile picture URL (absent = none yet). */
+  photo?: string;
 }
 
 /** Editable profile fields. */
@@ -189,6 +192,13 @@ export interface SmashersRepository {
   updateProfile(update: ProfileUpdate): Promise<ProfileResult>;
   /** Change the password: current one first, then the new one (≥ 6 characters). */
   changePassword(current: string, next: string): Promise<ProfileResult>;
+  /** Upload / replace the profile picture (saved to the club's Google Drive). */
+  uploadPhoto(file: Blob): Promise<Profile>;
+  removePhoto(): Promise<Profile>;
+
+  // ── Leagues (public) ──
+  /** Overall ranking + every league's standings (from the sheet's Leagues / League Results tabs). */
+  getLeagues(): Promise<LeagueBoard>;
 
   // ── Staff passcode gate ──
   verifyStaffPass(pass: string): Promise<boolean>;

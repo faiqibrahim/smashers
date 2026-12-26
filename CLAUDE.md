@@ -92,7 +92,7 @@
   when a cell looks like a name).
   Built once for events now and slideshows / club gallery later
   (`imagesIn(cfg.images, "slideshow")`). Code: `lib/images.ts` (link parsing,
-  resolve), `server/drive.ts` (read-only client, images only, ≤ 20 MB),
+  resolve), `server/drive.ts` (read-only client, images only; originals > 3 MB — e.g. 108-MP phone photos of 20+ MB — are fetched as Drive's 2000 px copy via `thumbnailLink`, else ≤ 20 MB),
   `api/images/[id]` (serves only files the sheet lists; CDN-cached a day),
   `EventCard.tsx` (`next/image` resizes), `ClubSlideshow.tsx` ("01 / What's
   new — Offers & updates" under the hero: offer banners from Images

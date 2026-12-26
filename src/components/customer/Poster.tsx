@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
 
 /**
@@ -33,6 +36,20 @@ export function Poster({
   testId?: string;
   fit?: "whole" | "fill";
 }) {
+  // A photo that can't be loaded (removed from Drive, not shared, …) shows a
+  // neat club tile instead of the browser's broken-image icon + alt text.
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div
+        className={cn("relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden bg-[radial-gradient(120%_80%_at_80%_0%,rgba(255,94,26,.18),transparent_60%),#141418]", className)}
+        data-testid={testId ? `${testId}-missing` : undefined}
+      >
+        <span className="font-display text-[22px] uppercase tracking-[0.04em] text-white/15">Smashers</span>
+      </div>
+    );
+  }
+  const onError = () => setFailed(true);
   if (fit === "fill") {
     return (
       <div className={cn("relative aspect-[4/5] w-full overflow-hidden bg-[#141418]", className)}>
@@ -44,6 +61,7 @@ export function Poster({
           loading={eager ? "eager" : "lazy"}
           className={cn("object-cover", imgClassName)}
           data-testid={testId}
+          onError={onError}
         />
       </div>
     );
@@ -68,6 +86,7 @@ export function Poster({
         loading={eager ? "eager" : "lazy"}
         className={cn("object-contain", imgClassName)}
         data-testid={testId}
+        onError={onError}
       />
     </div>
   );

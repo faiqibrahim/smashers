@@ -25,8 +25,15 @@ export interface DriveClient {
   listImages(): Promise<{ id: string; name: string }[]>;
 }
 
-/** Larger files are refused (phone photos are 2–8 MB; the browser gets a resized copy). */
+/** Larger originals are refused unless Drive can give a resized copy. */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+/**
+ * Originals above this are fetched as Drive's resized copy instead (`RESIZED`
+ * px on the long side): a 108-MP phone photo is 20+ MB, its copy ~700 KB and
+ * looks the same on any screen (client photos, 2026-12-26).
+ */
+export const RESIZE_ABOVE_BYTES = 3 * 1024 * 1024;
+const RESIZED = 2000;
 const MEMORY_TTL_MS = 10 * 60_000;
 const MEMORY_MAX = 40;
 const LIST_TTL_MS = 60_000;
@@ -65,16 +72,29 @@ export function createDriveClient(creds: DriveCredentials, fetchImpl: typeof fet
   async function load(fileId: string): Promise<DriveImage | null> {
     const auth = { authorization: `Bearer ${await accessToken()}` };
     const base = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`;
-    const meta = await fetchImpl(`${base}?fields=mimeType,size,trashed&supportsAllDrives=true`, {
+    const meta = await fetchImpl(`${base}?fields=mimeType,size,trashed,thumbnailLink&supportsAllDrives=true`, {
       headers: auth,
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
     if (meta.status === 404 || meta.status === 403) return null; // missing or not shared with us
     if (!meta.ok) throw new Error(`Drive metadata ${meta.status}`);
-    const m = (await meta.json()) as { mimeType?: string; size?: string; trashed?: boolean };
+    const m = (await meta.json()) as { mimeType?: string; size?: string; trashed?: boolean; thumbnailLink?: string };
     if (m.trashed || !m.mimeType?.startsWith("image/")) return null;
-    if (Number(m.size ?? 0) > MAX_IMAGE_BYTES) return null;
+    const size = Number(m.size ?? 0);
+    if (size > RESIZE_ABOVE_BYTES && m.thumbnailLink) {
+      const resized = await fetchImpl(m.thumbnailLink.replace(/=s\d+(-[\w-]+)?$/, "") + `=s${RESIZED}`, {
+        headers: auth,
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      }).catch(() => null);
+      const type = resized?.headers.get("content-type") ?? "";
+      if (resized?.ok && type.startsWith("image/")) {
+        const data = new Uint8Array(await resized.arrayBuffer());
+        if (data.byteLength > 0 && data.byteLength <= MAX_IMAGE_BYTES) return { data, contentType: type.split(";")[0] };
+      }
+    }
+    if (size > MAX_IMAGE_BYTES) return null;
     const res = await fetchImpl(`${base}?alt=media&supportsAllDrives=true`, {
       headers: auth,
       cache: "no-store",

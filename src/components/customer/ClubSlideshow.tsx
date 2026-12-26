@@ -74,6 +74,7 @@ function Banner({ img, primary, index }: { img: SiteImage; primary: boolean; ind
       eager
       className="h-full"
       imgClassName="transition-transform duration-300 group-hover/banner:scale-[1.03]"
+      fit="fill"
     />
   );
   const external = img.url?.startsWith("http");

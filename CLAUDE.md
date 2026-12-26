@@ -96,7 +96,7 @@
   `api/images/[id]` (serves only files the sheet lists; CDN-cached a day),
   `EventCard.tsx` (`next/image` resizes), `ClubSlideshow.tsx` ("01 / What's
   new — Offers & updates" under the hero: offer banners from Images
-  `group` = slideshow scrolling non-stop like the marquee (`sm-marquee`),
+  `group` = slideshow on a slightly tilted strip (client pick 2026-12-26) scrolling non-stop like the marquee (`sm-marquee`),
   optional `url` tap target via `safeUrl`, Settings `slideshowSeconds` = seconds
   per banner; hidden without rows). `ClubGallery.tsx` ("06 / Gallery — Smash
   moments", before Visit us: Images `group` = club, photo wall 1 big + 4,

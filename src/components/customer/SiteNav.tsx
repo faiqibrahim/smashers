@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { Session } from "@/types";
 import { Logo } from "./Logo";
+import { InstallAppButton } from "./InstallApp";
 
 export interface SiteNavProps {
   /** Whether the arena is currently open (drives the status pill). */
@@ -219,6 +220,10 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
           >
             {isUser ? `My bookings · ${session?.firstName ?? ""}` : "Log in / Sign up"}
           </button>
+          <InstallAppButton
+            onDone={close}
+            className="mt-2.5 w-full rounded-xl border border-[rgba(255,94,26,0.4)] bg-[rgba(255,94,26,0.08)] p-3.5 text-[15px] font-semibold text-[var(--orange-2)]"
+          />
         </div>
       </div>
     )}

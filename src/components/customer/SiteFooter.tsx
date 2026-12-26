@@ -4,6 +4,7 @@ import { weeklyHours } from "@/lib/hours";
 import { isLink, socialLinks, telHref } from "@/lib/contact";
 import { Logo } from "./Logo";
 import { SocialIcon } from "./SocialIcon";
+import { InstallAppButton } from "./InstallApp";
 
 /** Brand colours, used as the hover background of each social button. */
 const BRAND = { ig: "#E4405F", fb: "#0866FF", yt: "#FF0000", wa: "#25D366" } as const;
@@ -151,7 +152,11 @@ export function SiteFooter({
         </div>
       </div>
 
-      <div className="mx-auto mt-[46px] flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
+      <div className="mx-auto mt-[40px] max-w-[1280px]">
+        <InstallAppButton className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-[14px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]" />
+      </div>
+
+      <div className="mx-auto mt-6 flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
         <span className="flex items-center gap-4">
           <span>LAHORE · PAKISTAN</span>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Anton, Space_Grotesk, Space_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import "./globals.css";
@@ -27,6 +27,13 @@ export const metadata: Metadata = {
   title: "Smashers Table Tennis Club — Book a table in Wapda Town, Lahore",
   description:
     "Smashers Table Tennis Club, 2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore. Pro tables, real-time online booking, a weekend ranking league and coached group training. Call +92 370 7350426.",
+  applicationName: "Smashers",
+  // Installed as an app (manifest.ts): full screen with the Smashers name on iPhone too.
+  appleWebApp: { capable: true, title: "Smashers", statusBarStyle: "black" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0a0a0c",
 };
 
 export default function RootLayout({

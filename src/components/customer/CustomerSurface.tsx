@@ -28,6 +28,7 @@ import { StaffModal } from "./modals/StaffModal";
 import { MembershipSection } from "./MembershipSection";
 import { LeaguesPage } from "./leagues/LeaguesPage";
 import { WhatsAppButton } from "./WhatsAppButton";
+import { AppServiceWorker } from "./InstallApp";
 import { isLink } from "@/lib/contact";
 
 /** Re-check the open/closed status once a minute. */
@@ -111,6 +112,7 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
         <VisitSection config={config} />
       </main>
       )}
+      <AppServiceWorker />
       {isLink(config.social.wa) && <WhatsAppButton href={config.social.wa.trim()} />}
       <SiteFooter
         config={config}

@@ -103,6 +103,17 @@ body {
   }
 }
 
+/* Offers strip: each ad softly rises and dips (staggered = a wave). */
+@keyframes sm-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
 @keyframes sm-rise {
   from {
     opacity: 0;

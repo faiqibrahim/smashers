@@ -69,11 +69,17 @@ export function LeaguesPage() {
             </div>
             <div>
               <SectionHead index="02" eyebrow="Previous leagues" title="League results" />
-              <div className="flex flex-col gap-2.5" data-testid="league-list">
-                {leagues.map((l) => (
-                  <LeagueCard key={l.id} league={l} active={current?.id === l.id} onOpen={() => open(l.id)} />
-                ))}
-              </div>
+              <LongList count={leagues.length} phoneLimit={5} noun="leagues" testId="league-list" boxClass="sm:max-h-[560px]">
+                {(hidden) => (
+                  <div className="flex flex-col gap-2.5 sm:pr-1">
+                    {leagues.map((l, i) => (
+                      <div key={l.id} className={hidden(i) ? "max-sm:hidden" : ""}>
+                        <LeagueCard league={l} active={current?.id === l.id} onOpen={() => open(l.id)} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </LongList>
             </div>
           </div>
 
@@ -161,28 +167,113 @@ function TopFive({ players }: { players: RankedPlayer[] }) {
 }
 
 function OverallTable({ players }: { players: RankedPlayer[] }) {
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const list = needle ? players.filter((p) => p.name.toLowerCase().includes(needle)) : players;
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08]" data-testid="overall-ranking">
-      <div className="grid grid-cols-[44px_1fr_auto_64px] items-center gap-3 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]">
-        <span>#</span>
-        <span>Player</span>
-        <span className="text-right">Leagues</span>
-        <span className="text-right">Points</span>
-      </div>
-      {players.map((p) => (
-        <div
-          key={`${p.rank}-${p.name}`}
-          className="grid grid-cols-[44px_1fr_auto_64px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0"
-        >
-          <span className={`font-display text-[19px] ${p.rank <= 5 ? "text-[var(--orange-2)]" : "text-[#9d9da6]"}`}>{p.rank}</span>
-          <span className="flex min-w-0 items-center gap-3">
-            <Avatar photo={p.photo} name={p.name} />
-            <span className="truncate text-[14px] font-semibold">{p.name}</span>
-          </span>
-          <span className="text-right font-mono text-[12px] text-[#9d9da6]">{p.leagues}</span>
-          <span className="text-right font-display text-[19px]">{p.points}</span>
-        </div>
+    <div data-testid="overall-ranking">
+      {players.length > 10 && (
+        <label className="mb-3 flex items-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.03] px-3.5 focus-within:border-[var(--orange)]">
+          <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#9d9da6" strokeWidth="2" strokeLinecap="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={`Find a player (${players.length})`}
+            aria-label="Find a player"
+            data-testid="ranking-search"
+            className="min-h-[46px] w-full bg-transparent text-[15px] text-[var(--text)] outline-none placeholder:text-[#6b6b74]"
+          />
+          {q && (
+            <button type="button" onClick={() => setQ("")} aria-label="Clear" className="text-[18px] leading-none text-[#9d9da6]">
+              ×
+            </button>
+          )}
+        </label>
+      )}
+      <LongList count={list.length} phoneLimit={needle ? list.length : 10} noun="players" boxClass="sm:max-h-[560px]" framed>
+        {(hidden) => (
+          <>
+            <TableHead cols="grid-cols-[40px_1fr_auto_56px] sm:grid-cols-[44px_1fr_auto_64px]" labels={["#", "Player", "Leagues", "Points"]} />
+            {list.length === 0 && <div className="px-4 py-6 text-center text-[13.5px] text-[#9d9da6]">No player called “{q.trim()}”.</div>}
+            {list.map((p, i) => (
+              <div
+                key={`${p.rank}-${p.name}`}
+                className={`grid grid-cols-[40px_1fr_auto_56px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0 sm:grid-cols-[44px_1fr_auto_64px] ${hidden(i) ? "max-sm:hidden" : ""}`}
+              >
+                <span className={`font-display text-[19px] ${p.rank <= 5 ? "text-[var(--orange-2)]" : "text-[#9d9da6]"}`}>{p.rank}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <Avatar photo={p.photo} name={p.name} />
+                  <span className="line-clamp-2 text-[14px] font-semibold leading-snug sm:truncate">{p.name}</span>
+                </span>
+                <span className="text-right font-mono text-[12px] text-[#9d9da6]">{p.leagues}</span>
+                <span className="text-right font-display text-[19px]">{p.points}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </LongList>
+    </div>
+  );
+}
+
+/** Column titles; they stay at the top while a computer's list box scrolls. */
+function TableHead({ cols, labels }: { cols: string; labels: string[] }) {
+  return (
+    <div className={`sticky top-0 z-[1] grid ${cols} items-center gap-3 border-b border-white/[0.08] bg-[#17171b] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]`}>
+      {labels.map((l, i) => (
+        <span key={l} className={i >= 2 || (labels.length === 3 && i === 2) ? "text-right" : ""}>
+          {l}
+        </span>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A list that can grow long (players, leagues): on phones the first
+ * `phoneLimit` rows + "Show all N" (no scroll box inside the page — fingers get
+ * stuck in those); on bigger screens all rows in a box that scrolls by itself.
+ */
+function LongList({
+  count,
+  phoneLimit,
+  noun,
+  boxClass,
+  framed,
+  testId,
+  children,
+}: {
+  count: number;
+  phoneLimit: number;
+  noun: string;
+  boxClass: string;
+  framed?: boolean;
+  testId?: string;
+  children: (hidden: (i: number) => boolean) => ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const hidden = (i: number) => !all && i >= phoneLimit;
+  return (
+    <div>
+      <div
+        data-testid={testId}
+        className={`${framed ? "rounded-2xl border border-white/[0.08] bg-[#111115]" : ""} sm:overflow-y-auto sm:overscroll-contain ${boxClass} [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]`}
+      >
+        {children(hidden)}
+      </div>
+      {count > phoneLimit && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          data-testid={testId ? `${testId}-more` : undefined}
+          className="mt-3 w-full rounded-[11px] border border-white/[0.14] bg-white/[0.04] p-3 text-[14px] font-semibold text-[var(--text)] sm:hidden"
+        >
+          {all ? "Show fewer" : `Show all ${count} ${noun}`}
+        </button>
+      )}
     </div>
   );
 }
@@ -220,29 +311,29 @@ function LeagueCard({ league, active, onOpen }: { league: LeagueSummary; active:
 
 function StandingsTable({ rows }: { rows: LeagueStanding[] }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08]">
-      <div className="grid grid-cols-[40px_1fr_56px] sm:grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]">
-        <span>Pos</span>
-        <span>Player</span>
-        <span className="text-right">Points</span>
-      </div>
-      {rows.map((r, i) => (
-        <div
-          key={`${i}-${r.name}`}
-          data-testid={`standing-${i}`}
-          className="grid grid-cols-[40px_1fr_56px] sm:grid-cols-[64px_1fr_72px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0"
-        >
-          <span className={`font-display text-[19px] ${r.position === 1 ? "text-[var(--orange-2)]" : "text-[#c8c8cf]"}`}>
-            {r.position || "–"}
-          </span>
-          <span className="flex min-w-0 items-center gap-3">
-            <Avatar photo={r.photo} name={r.name} />
-            <span className="truncate text-[14px] font-semibold">{r.name}</span>
-          </span>
-          <span className="text-right font-display text-[19px]">{r.points}</span>
-        </div>
-      ))}
-    </div>
+    <LongList count={rows.length} phoneLimit={10} noun="players" boxClass="sm:max-h-[600px]" framed>
+      {(hidden) => (
+        <>
+          <TableHead cols="grid-cols-[40px_1fr_56px] sm:grid-cols-[64px_1fr_72px]" labels={["Pos", "Player", "Points"]} />
+          {rows.map((r, i) => (
+            <div
+              key={`${i}-${r.name}`}
+              data-testid={`standing-${i}`}
+              className={`grid grid-cols-[40px_1fr_56px] items-center gap-3 border-b border-white/[0.05] px-4 py-2.5 last:border-b-0 sm:grid-cols-[64px_1fr_72px] ${hidden(i) ? "max-sm:hidden" : ""}`}
+            >
+              <span className={`font-display text-[19px] ${r.position === 1 ? "text-[var(--orange-2)]" : "text-[#c8c8cf]"}`}>
+                {r.position || "–"}
+              </span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Avatar photo={r.photo} name={r.name} />
+                <span className="line-clamp-2 text-[14px] font-semibold leading-snug sm:truncate">{r.name}</span>
+              </span>
+              <span className="text-right font-display text-[19px]">{r.points}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </LongList>
   );
 }
 

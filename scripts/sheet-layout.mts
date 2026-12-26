@@ -73,8 +73,8 @@ export const TABS: Record<string, Cell[][]> = {
     ]),
   ],
   Tables: [
-    ["table", "name", "size", "account"],
-    ...c.tableList.map((t) => [t.number, t.name, t.size, t.account ?? `Table ${t.number}`]),
+    ["table", "name", "size", "account", "image"],
+    ...c.tableList.map((t) => [t.number, t.name, t.size, t.account ?? `Table ${t.number}`, ""]),
   ],
   Maintenance: [
     ["id", "tables", "date", "start", "end", "note"],

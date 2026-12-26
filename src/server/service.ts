@@ -454,7 +454,7 @@ export function createService({
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     // Only ask Drive for file names when a cell looks like one (links / ids need no lookup).
     const qrRow = settings.find((x) => /^(bankqr|qr|qrcode|bankqrcode)$/i.test((x.row.key ?? "").trim()));
-    const cells = [...events.map((x) => x.row.image), ...images.map((x) => x.row.link), qrRow?.row.value];
+    const cells = [...events.map((x) => x.row.image), ...tables.map((x) => x.row.image), ...images.map((x) => x.row.link), qrRow?.row.value];
     const driveNames =
       photos && cells.some((v) => mayBeFileName(v ?? "") && !isDriveFileId((v ?? "").trim()))
         ? buildDriveNames(await photos.listImages().catch(() => []))

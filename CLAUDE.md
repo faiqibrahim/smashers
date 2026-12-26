@@ -136,6 +136,7 @@
   the day before (`regCancelOpen`); undated legacy registrations cover their week only.
 - **Code cost cap:** besides the per-IP / per-phone limits, the whole site sends at most Settings `dailyCodeLimit` (default 200) sign-up / reset codes per arena day (`rate/global/codes/<date>` in storage) → error `busy`; all messages together ≤ `dailyMessageLimit` (default 1000, a review = 1 per staff number; the sender is a counting Proxy in `service.ts`), and ≤ `dailyPaymentsPerCustomer` (default 3) payment screenshots per customer per day.
 - **Mobile menu (2026-12-26):** below 820 px the nav has a three-bar button (`nav-menu`) → `site-menu` panel with every section + Rankings (`MENU_LINKS` in `SiteNav.tsx`); it locks page scroll while open, so on the home page a link closes it first and then scrolls.
+- **Gallery / tables / rankings (2026-12-26):** gallery = 1 big + 4 (4:3, filled, duplicates by `src` removed, "View all"); Tables `image` (optional, resolved like Events `image`, also whitelisted in `api/images`); Rankings lists use `LongList` (phones: first N + "Show all", no inner scroll; `sm:` up: a fixed-height box with a sticky header) + "Find a player".
 - **Pending BRVs** are retried by the minute sweep once Settings `receiptAccount` is set (dev sheet: `Bank A/C - MEBL`, the bank the accountant's BRVs use).
 - **Accounting:** BRV after the SJV for online-paid rows (`paidOnline`, Settings
   `receiptAccount`, row `receipt` = no. / `pending`, `refund` JV on cancel);

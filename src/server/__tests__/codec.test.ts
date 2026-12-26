@@ -170,6 +170,21 @@ describe("config tabs", () => {
     expect(cfg.tables).toBe(2);
   });
 
+  it("an optional table photo: a Drive link or an Images id; blank or unknown = no photo", () => {
+    const id = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const cfg = configFromTabs({
+      settings: [], rates: [], hours: [], events: [], maintenance: [],
+      images: [{ id: "dc", link: `https://drive.google.com/file/d/${id}/view`, group: "tables" }],
+      tables: [
+        { table: "", name: "DC203", size: "", image: "dc" },
+        { table: "", name: "Onyx", size: "", image: `https://drive.google.com/file/d/${id}/view` },
+        { table: "", name: "Plain", size: "", image: "" },
+        { table: "", name: "Typo", size: "", image: "no-such-photo" },
+      ],
+    });
+    expect(cfg.tableList.map((t) => t.image)).toEqual([`/api/images/${id}`, `/api/images/${id}`, undefined, undefined]);
+  });
+
   it("reads event times in 12-hour format, ending after midnight", () => {
     const [tabs] = [configToTabs(DEFAULT_CONFIG)];
     tabs.events = [{ id: "late", title: "Late league", start: "10:00 PM", end: "2:00 AM", days: "Fri", tables: "1,2", public: "TRUE" }];

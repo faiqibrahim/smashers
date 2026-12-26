@@ -72,6 +72,11 @@ export interface TableInfo {
   /** Free text, e.g. "15 ft × 28 ft". */
   size: string;
   /**
+   * Optional photo (Tables `image`: a Drive file name / link / Images id, like
+   * an event's image) → `/api/images/<id>`. Blank = the card without a photo.
+   */
+  image?: string;
+  /**
    * Revenue account in the books (Chart of Accounts) that this table's sessions
    * are credited to, e.g. "Table 1". Blank = "Table <number>".
    */

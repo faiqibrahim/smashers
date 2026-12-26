@@ -6,18 +6,20 @@ import { createPortal } from "react-dom";
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 
-/** Posters on the wall before "View all" (two rows of four on computers). */
-const INITIAL = 8;
+/** Photos before "View all": one big + four (a full block on every screen). */
+const INITIAL = 5;
 
 /**
  * "Smash moments" — the club's own photos (Images tab, group = club, in
- * `order`; `title` = caption). An even wall of 4:5 posters, each shown whole
- * (client, 2026-12-25): 2 across on phones, 3 / 4 on bigger screens; "View
- * all" shows the rest. Tapping a photo opens it full screen
- * (‹ › / arrow keys / swipe to move, Esc / ✕ / backdrop to close). Hidden when
- * there are no club photos.
+ * `order`; `title` = caption). A tidy photo wall (client, 2026-12-26): the
+ * first photo big, the next four beside it (phones: big on top, a 2 × 2 grid
+ * below), all filling their frames; fewer than five = an even row. The same
+ * Drive file listed twice shows once. "View all" adds the rest; tapping a
+ * photo opens it whole, full screen (‹ › / arrow keys / swipe, Esc / ✕ /
+ * backdrop to close). Hidden when there are no club photos.
  */
-export function ClubGallery({ images }: { images: SiteImage[] }) {
+export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
+  const images = uniqueBySrc(listed);
   const count = images.length;
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
@@ -28,12 +30,20 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
       if (i != null) requestAnimationFrame(() => tiles.current[i]?.focus());
       return null;
     });
-  }, []);
+  }, [setOpen]);
 
   if (!count) return null;
   const shown = showAll ? images : images.slice(0, INITIAL);
-  // Few photos: a narrower wall so a single poster isn't huge.
-  const cols = count === 1 ? "grid-cols-1 max-w-[360px]" : count === 2 ? "grid-cols-2 max-w-[720px]" : count === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
+  const wall = count >= INITIAL; // big + four; fewer photos = an even row
+  const cols = wall
+    ? "grid-cols-2 lg:grid-cols-4"
+    : count === 1
+      ? "grid-cols-1 max-w-[760px]"
+      : count === 2
+        ? "grid-cols-2 max-w-[1000px]"
+        : count === 3
+          ? "grid-cols-2 sm:grid-cols-3"
+          : "grid-cols-2 lg:grid-cols-4";
 
   return (
     <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[72px] sm:px-10 sm:pt-[100px]">
@@ -47,15 +57,16 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
           </h2>
         </div>
         <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#9d9da6]">
-          {count} {count === 1 ? "photo" : "photos"}
+          {count} {count === 1 ? "photo" : "photos"} · tap to view
         </div>
       </div>
 
       <div
         data-testid="gallery"
-        className={`grid gap-2.5 sm:gap-3.5 ${cols}`}
+        className={`grid gap-2 sm:gap-3 ${cols}`}
       >
         {shown.map((img, i) => {
+          const big = wall && i === 0;
           return (
             <button
               key={img.id}
@@ -66,18 +77,27 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
               data-testid={`gallery-tile-${i}`}
               onClick={() => setOpen(i)}
               aria-label={`Open photo ${i + 1} of ${count}${img.title ? `: ${img.title}` : ""}`}
-              className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] outline-none focus-visible:border-[var(--orange)] focus-visible:ring-2 focus-visible:ring-[var(--orange)]"
+              className={`group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] outline-none focus-visible:border-[var(--orange)] focus-visible:ring-2 focus-visible:ring-[var(--orange)] ${
+                big ? "col-span-2 lg:row-span-2" : ""
+              }`}
             >
               <Poster
                 src={img.src}
                 alt={img.title || "Smashers Table Tennis Club"}
-                sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+                sizes={big ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"}
+                className={big ? "!aspect-[4/3] lg:!aspect-auto lg:h-full" : "!aspect-[4/3]"}
                 imgClassName="transition-transform duration-500 group-hover:scale-[1.04]"
                 fit="fill"
               />
+              <span aria-hidden className="pointer-events-none absolute inset-0 rounded-2xl bg-[linear-gradient(180deg,transparent_55%,rgba(10,10,12,0.55))] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
               {img.title && (
-                <span className="absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,transparent,rgba(10,10,12,0.85))] px-3.5 pb-3 pt-10 text-left text-[13px] font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
+                <span className="absolute inset-x-0 bottom-0 px-3.5 pb-3 text-left text-[13px] font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
                   {img.title}
+                </span>
+              )}
+              {big && (
+                <span className="absolute bottom-3 right-3 rounded-full bg-[rgba(10,10,12,0.7)] px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-white backdrop-blur-[6px]">
+                  {count} photos ⤢
                 </span>
               )}
             </button>
@@ -103,6 +123,12 @@ export function ClubGallery({ images }: { images: SiteImage[] }) {
         createPortal(<Lightbox images={images} index={open} onIndex={setOpen} onClose={close} />, document.body)}
     </section>
   );
+}
+
+/** The same Drive photo listed in two Images rows shows once. */
+function uniqueBySrc(images: SiteImage[]): SiteImage[] {
+  const seen = new Set<string>();
+  return images.filter((i) => (seen.has(i.src) ? false : (seen.add(i.src), true)));
 }
 
 function Lightbox({

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Config } from "@/types";
 import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
@@ -51,24 +52,39 @@ export function RatesSection({ config }: { config: Config }) {
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-5 py-5 sm:px-6"
+                className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418]"
               >
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-                    Table {String(t.number).padStart(2, "0")}
-                  </div>
-                  <div className="mt-1.5 font-display text-[28px] uppercase leading-none text-[var(--text)]">
-                    {t.name}
-                  </div>
-                </div>
-                {t.size && (
-                  <div className="text-right">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9d9da6]">
-                      Court size
-                    </div>
-                    <div className="mt-1 text-[15px] font-bold text-[#e8e8ec]">{t.size}</div>
+                {/* Optional photo (Tables `image` in the sheet); without one the card is just the details. */}
+                {t.image && (
+                  <div className="relative aspect-[16/10] w-full bg-[#0d0d11]">
+                    <Image
+                      src={t.image}
+                      alt={`${t.name} table`}
+                      fill
+                      sizes="(min-width: 1280px) 600px, (min-width: 560px) 50vw, 100vw"
+                      className="object-cover"
+                      data-testid={`table-photo-${t.number}`}
+                    />
                   </div>
                 )}
+                <div className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                  <div>
+                    <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
+                      Table {String(t.number).padStart(2, "0")}
+                    </div>
+                    <div className="mt-1.5 font-display text-[28px] uppercase leading-none text-[var(--text)]">
+                      {t.name}
+                    </div>
+                  </div>
+                  {t.size && (
+                    <div className="text-right">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9d9da6]">
+                        Court size
+                      </div>
+                      <div className="mt-1 text-[15px] font-bold text-[#e8e8ec]">{t.size}</div>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>

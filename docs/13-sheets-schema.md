@@ -224,6 +224,13 @@ see all its positions and points. Changes show within about a minute. Fixing a
 result = edit the row; removing a league = `active` FALSE (its points drop out
 of the totals). Phone numbers are never shown on the site.
 
+### Table photos (optional, client 2026-12-26)
+Tables tab, column **image**: a photo's file name from the "Smashers images"
+Drive folder, a Drive link, or an Images id (like an event's `image`). The
+"Our tables" card then shows it on top; blank = the card as before. A name the
+site can't find is ignored. Big phone photos are fine — the site fetches a
+smaller copy from Drive.
+
 ### Profile photos (client 2026-12-25)
 Players add or change their own photo under **My bookings → Profile**. It's
 shrunk in the browser, saved, and shown with their name in the rankings and

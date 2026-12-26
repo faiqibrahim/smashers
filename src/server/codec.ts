@@ -527,6 +527,8 @@ function tableFromRow(r: Row, index: number): TableInfo | null {
   const t: TableInfo = { number: n > 0 ? n : index + 1, name, size: (r.size ?? "").trim() };
   const account = (r.account ?? "").trim();
   if (account) t.account = account;
+  const image = (r.image ?? r.photo ?? "").trim();
+  if (image) t.image = image; // the sheet's text; resolved to a photo below
   return t;
 }
 
@@ -665,6 +667,13 @@ export function configFromTabs(t: ConfigTabs): Config {
 
   const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
   raw.images = images;
+  // Table photos: resolved like an event's image; one that can't be found is left out.
+  if (Array.isArray(raw.tableList)) {
+    raw.tableList = (raw.tableList as TableInfo[]).map(({ image, ...rest }) => {
+      const src = image ? resolveImage(image, images, t.driveNames) : "";
+      return src ? { ...rest, image: src } : rest;
+    });
+  }
   // The payment QR: a Drive file name / link / Images id, like an event's image.
   raw.bankQr = resolveImage(bankQrRef, images, t.driveNames);
   raw.events = t.events
@@ -767,7 +776,13 @@ export function configToTabs(c: Config): ConfigTabs {
       close: h.closed ? "Closed" : formatTime(h.closeMin),
       note: h.note,
     })),
-    tables: c.tableList.map((t) => ({ table: String(t.number), name: t.name, size: t.size, account: t.account ?? "" })),
+    tables: c.tableList.map((t) => ({
+      table: String(t.number),
+      name: t.name,
+      size: t.size,
+      account: t.account ?? "",
+      image: t.image ? (driveFileId(t.image.replace(/^\/api\/images\//, "")) ?? "") : "",
+    })),
     events: c.events.map((e) => ({
       id: e.id,
       title: e.title,

@@ -1,5 +1,6 @@
 import type { Config } from "@/types";
 import { isLink, mapsEmbedSrc, ratingLine, reviewsHref, telHref } from "@/lib/contact";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * `#visit` — where to find the club: a keyless Google Maps embed (Google's own
@@ -15,14 +16,9 @@ export function VisitSection({ config }: { config: Config }) {
   return (
     <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] pt-[30px] sm:px-10">
       <div className="mb-[34px]">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          07 / Visit us
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          Find us in
-          <br />
-          Wapda Town.
-        </h2>
+        <SectionTitle label="Visit us" sub="Directions, contact and reviews.">
+          Find us in <em>Wapda Town</em>
+        </SectionTitle>
       </div>
 
       <div className={`grid grid-cols-1 items-stretch gap-[22px] ${embed ? "min-[900px]:grid-cols-[1.5fr_1fr]" : ""}`}>

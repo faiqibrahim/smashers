@@ -4,6 +4,7 @@ import type { Config } from "@/types";
 import { useBookings } from "@/lib/hooks";
 import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { buildLiveBoard, type TableNowState } from "@/lib/schedule";
+import { SectionTitle } from "./SectionTitle";
 
 const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: string }> = {
   playing: { dot: "var(--orange)", label: "In play", text: "text-[var(--orange-2)]" },
@@ -32,17 +33,17 @@ export function LiveSection({ config }: { config: Config }) {
       className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] sm:px-10 sm:pb-[70px]"
     >
       <div className="mb-[34px]">
-        <div className="mb-3.5 flex items-center gap-2.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          03 / Live schedule
-          {board?.open && (
-            <span className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full bg-[var(--acid)] motion-reduce:animate-none" />
-          )}
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          On the tables
-          <br />
-          right now.
-        </h2>
+        <SectionTitle
+          label="Live schedule"
+          sub="Which tables are free right now, and what's on next."
+          extra={
+            board?.open && (
+              <span className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full bg-[var(--acid)] motion-reduce:animate-none" />
+            )
+          }
+        >
+          On the tables <em>now</em>
+        </SectionTitle>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1fr_1.2fr]">

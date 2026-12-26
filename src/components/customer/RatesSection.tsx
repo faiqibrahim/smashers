@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { Config } from "@/types";
 import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * `#rates`: one card per session type (Singles / Doubles / Mix) with its hourly
@@ -14,16 +15,9 @@ export function RatesSection({ config }: { config: Config }) {
   return (
     <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] pt-[72px] sm:px-10 sm:py-[110px]">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-6 sm:mb-[54px]">
-        <div>
-          <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-            02 / Rates
-          </div>
-          <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-            Pick your session.
-            <br />
-            Pay by the half hour.
-          </h2>
-        </div>
+        <SectionTitle label="Rates" sub="Prices per table. Book in half hours — half an hour is half the price.">
+          Pick your <em>session</em>
+        </SectionTitle>
       </div>
 
       <div

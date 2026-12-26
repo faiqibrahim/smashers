@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui";
 import { buildEventsView } from "@/lib/events";
 import { RegisterModal } from "../modals/RegisterModal";
 import { EventCard } from "./EventCard";
+import { SectionTitle } from "../SectionTitle";
 
 /**
  * `#events` — the live events catalog. Reads registrations for capacity/state;
@@ -61,16 +62,9 @@ export function EventsSection({
     >
       <div className="mx-auto max-w-[1280px]">
         <div className="mb-8 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-              05 / What&apos;s on
-            </div>
-            <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-              Leagues &amp;
-              <br />
-              training.
-            </h2>
-          </div>
+          <SectionTitle label="What's on" sub="Weekend Ranking League and Group Training — register by the day.">
+            Leagues &amp; <em>training</em>
+          </SectionTitle>
           <a
             href="/leagues"
             data-testid="events-rankings-link"

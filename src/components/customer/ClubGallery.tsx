@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
+import { SectionTitle } from "./SectionTitle";
 
 /** Photos before "View all": one big + four (a full block on every screen). */
 const INITIAL = 5;
@@ -48,14 +49,9 @@ export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
   return (
     <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[72px] sm:px-10 sm:pt-[100px]">
       <div className="mb-8 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
-        <div>
-          <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-            06 / Gallery
-          </div>
-          <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-            Smash moments.
-          </h2>
-        </div>
+        <SectionTitle label="Gallery" sub="Life at Smashers Table Tennis Club.">
+          Smash <em>moments</em>
+        </SectionTitle>
         <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#9d9da6]">
           {count} {count === 1 ? "photo" : "photos"} · tap to view
         </div>

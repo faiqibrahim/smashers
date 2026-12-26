@@ -6,6 +6,7 @@ import type { LeagueStanding, LeagueSummary, RankedPlayer } from "@/types";
 import { useLeagues } from "@/lib/hooks";
 import { initials } from "@/lib/leagues";
 import { fromISODate } from "@/lib/date";
+import { SectionTitle } from "../SectionTitle";
 
 /**
  * `/leagues` — the Ranking League page (client, 2026-12-25): the Top 5 players
@@ -31,13 +32,14 @@ export function LeaguesPage() {
   return (
     <div className="relative z-[2]">
       <section className="mx-auto max-w-[1280px] px-5 pb-[70px] pt-[130px] sm:px-10 sm:pt-[150px]">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">Ranking League</div>
-        <h1 className="font-display text-[clamp(44px,8vw,104px)] uppercase leading-[0.92] tracking-[-0.01em]">
-          Rankings<span className="text-[var(--orange)]">.</span>
-        </h1>
-        <p className="mt-4 max-w-[560px] text-[15px] leading-[1.6] text-[#9d9da6]">
-          Every league&apos;s ranking points, added up. Play more leagues, finish higher, climb the table.
-        </p>
+        <SectionTitle
+          as="h1"
+          size="page"
+          label="Ranking League"
+          sub="Every league's ranking points, added up. Play more leagues, finish higher, climb the table."
+        >
+          <em>Rankings</em>
+        </SectionTitle>
 
         {isPending ? (
           <Note>Loading the rankings…</Note>
@@ -113,11 +115,8 @@ function Note({ children }: { children: ReactNode }) {
 
 function SectionHead({ index, eyebrow, title }: { index: string; eyebrow: string; title: string }) {
   return (
-    <div className="mb-6">
-      <div className="mb-2.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-        {index} / {eyebrow}
-      </div>
-      <h2 className="font-display text-[clamp(30px,4vw,48px)] uppercase leading-[0.96]">{title}</h2>
+    <div className="mb-6" data-index={index}>
+      <SectionTitle label={eyebrow}>{title}</SectionTitle>
     </div>
   );
 }

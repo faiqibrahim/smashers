@@ -1,5 +1,6 @@
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * "Offers & updates" — offer / announcement banners from the sheet's Images
@@ -24,12 +25,9 @@ export function ClubSlideshow({ images: listed, seconds }: { images: SiteImage[]
   return (
     <section id="offers" className="relative z-[2] scroll-mt-24 pt-[64px] sm:pt-[90px]">
       <div className="mx-auto mb-[34px] max-w-[1280px] px-5 sm:px-10">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          01 / What&apos;s new
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          Offers &amp; updates.
-        </h2>
+        <SectionTitle label="What's new" sub="Deals, leagues and news from the club.">
+          Offers &amp; <em>updates</em>
+        </SectionTitle>
       </div>
 
       <div

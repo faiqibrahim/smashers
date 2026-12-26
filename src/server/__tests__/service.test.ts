@@ -479,10 +479,10 @@ describe("booking payment → WhatsApp approval", () => {
     await t.svc.submitPayment(asAli, b.id, png);
     t.advance(15);
     expect((await t.svc.listBookings(staff))[0]).toMatchObject({ status: "confirmed", decidedBy: "auto" });
-    expect(await t.svc.sweep()).toEqual({ expired: 0, autoConfirmed: 1 });
+    expect(await t.svc.sweep()).toMatchObject({ expired: 0, autoConfirmed: 1 });
     expect(t.store.dump(TABS.bookings)[0]).toMatchObject({ status: "confirmed", decidedBy: "auto" });
     expect(last(await t.outbox())).toMatchObject({ kind: "booking_confirmed" });
-    expect(await t.svc.sweep()).toEqual({ expired: 0, autoConfirmed: 0 });
+    expect(await t.svc.sweep()).toMatchObject({ expired: 0, autoConfirmed: 0 });
     expect((await t.svc.decide(b.id, "deny", "admin")).status).toBe("confirmed");
   });
 

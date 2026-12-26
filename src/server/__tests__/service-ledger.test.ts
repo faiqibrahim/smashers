@@ -101,14 +101,14 @@ describe("accounting sync", () => {
     const auto = await svc.createBooking(asSara, booking());
     await svc.submitPayment(asSara, auto.id, png);
     advance(15 * 60_000);
-    expect(await svc.sweep()).toEqual({ expired: 0, autoConfirmed: 1 });
+    expect(await svc.sweep()).toMatchObject({ expired: 0, autoConfirmed: 1 });
     expect(ledger.entries).toHaveLength(1);
     const denied = await svc.createBooking(asSara, booking({ tables: [2] }));
     await svc.submitPayment(asSara, denied.id, png);
     await svc.decide(denied.id, "deny", "admin");
     const lapsed = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1200, endMin: 1260 }));
     advance(11 * 60_000);
-    expect(await svc.sweep()).toEqual({ expired: 1, autoConfirmed: 0 });
+    expect(await svc.sweep()).toMatchObject({ expired: 1, autoConfirmed: 0 });
     expect(ledger.entries).toHaveLength(1);
     // Staff confirming a held booking by hand makes it a sale.
     const byHand = await svc.createBooking(asSara, booking({ tables: [2], startMin: 1320, endMin: 1380 }));
@@ -307,6 +307,20 @@ describe("bank receipts (BRV) with the sale", () => {
     expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "BRV"]);
     expect(store.dump(TABS.bookings)[0].receipt).toBe("2");
     await svc.syncAccounting(staff);
+    expect(ledger.entries).toHaveLength(2);
+  });
+
+  it("the minute sweep posts a pending BRV once the bank is named — and never twice", async () => {
+    const { svc, ledger, store } = setup();
+    await paidBooking(svc, booking());
+    expect(store.dump(TABS.bookings)[0].receipt).toBe("pending");
+    expect(await svc.sweep()).toMatchObject({ receipts: 0 }); // no bank account yet
+    const settings = store.dump(TABS.settings);
+    await store.replaceAll(TABS.settings, [...settings, { key: "receiptAccount", value: "Meezan Bank" }]);
+    expect(await svc.sweep()).toMatchObject({ receipts: 1 });
+    expect(ledger.entries.map((e) => e.type)).toEqual(["SJV", "BRV"]);
+    expect(await svc.sweep()).toMatchObject({ receipts: 0 });
+    expect(await svc.syncAccounting(staff)).toMatchObject({ posted: 0 });
     expect(ledger.entries).toHaveLength(2);
   });
 

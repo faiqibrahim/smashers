@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { Session } from "@/types";
 import { Logo } from "./Logo";
 
@@ -23,6 +27,22 @@ const NAV_LINKS = [
 ];
 
 /**
+ * Phones / tablets (< 820 px): the three-bar menu lists every section and page
+ * (client, 2026-12-26), so nobody has to scroll the whole site to find one.
+ */
+const MENU_LINKS = [
+  { href: "/#top", label: "Home", hint: "Back to the top" },
+  { href: "/#offers", label: "Offers & updates", hint: "What's new at the club" },
+  { href: "/#rates", label: "Rates & tables", hint: "Prices per hour" },
+  { href: "/#live", label: "Live schedule", hint: "What's on now" },
+  { href: "/#booking", label: "Book a table", hint: "Pick a day and time" },
+  { href: "/#events", label: "Leagues & training", hint: "Register for an event" },
+  { href: "/leagues", label: "Rankings & results", hint: "Top 5 and league standings" },
+  { href: "/#moments", label: "Gallery", hint: "Smash moments" },
+  { href: "/#visit", label: "Visit us", hint: "Address, map, directions" },
+];
+
+/**
  * Sticky translucent nav: logo, anchor links, live open/closed status pill, and
  * a context-aware right side (Log in + CTA when logged out; account + CTA when
  * logged in). Links collapse under 820px (design `navLinks`).
@@ -31,9 +51,54 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
   const statusText = openNow ? "OPEN NOW" : "CLOSED";
   const isUser = !!session;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(64);
+  const navRef = useRef<HTMLElement>(null);
+  const pathname = usePathname();
+
+  // While the menu is open: Esc closes it, the page behind doesn't scroll, and
+  // widening past the breakpoint (rotating a tablet) closes it.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    const wide = window.matchMedia("(min-width: 820px)");
+    const onWide = () => wide.matches && setMenuOpen(false);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+    };
+  }, [menuOpen]);
+  const close = () => setMenuOpen(false);
+  const toggle = () => {
+    // The panel sits right under the bar, whatever its height on this screen.
+    if (navRef.current) setMenuTop(Math.round(navRef.current.getBoundingClientRect().bottom));
+    setMenuOpen((o) => !o);
+  };
+  /**
+   * A menu link: on the home page, close first (the page is locked while the
+   * menu is open) and then scroll to the section; other pages navigate.
+   */
+  const go = (href: string) => (e: React.MouseEvent) => {
+    const hash = href.startsWith("/#") ? href.slice(2) : null;
+    if (!hash || pathname !== "/") return close();
+    const target = document.getElementById(hash);
+    if (!target) return close();
+    e.preventDefault();
+    close();
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      history.replaceState(null, "", `#${hash}`);
+    });
+  };
 
   return (
-    <nav className="fixed inset-x-0 top-0 z-[90] flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[rgba(10,10,12,0.72)] px-4 py-3 backdrop-blur-[16px] sm:px-10">
+    <>
+    <nav ref={navRef} className="fixed inset-x-0 top-0 z-[90] flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[rgba(10,10,12,0.72)] px-4 py-3 backdrop-blur-[16px] sm:px-10">
       <Link href="/#top" aria-label="Smashers Table Tennis Club — home" className="flex shrink-0 items-center no-underline">
         <Logo priority className="h-[40px] w-[108px] min-[400px]:h-[44px] min-[400px]:w-[119px] sm:h-[58px] sm:w-[157px]" />
       </Link>
@@ -60,8 +125,8 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full motion-reduce:animate-none"
             style={{ background: statusColor, boxShadow: `0 0 10px ${statusColor}` }}
           />
-          {/* Phones show just the dot (text for screen readers). */}
-          <span className="text-[10px] min-[560px]:text-[11px]">{openNow ? "OPEN" : "CLOSED"}<span className="hidden min-[560px]:inline">{openNow ? " NOW" : ""}</span></span>
+          {/* The smallest phones show just the dot (the menu says open / closed). */}
+          <span className="hidden text-[10px] min-[460px]:inline min-[560px]:text-[11px]">{openNow ? "OPEN" : "CLOSED"}<span className="hidden min-[560px]:inline">{openNow ? " NOW" : ""}</span></span>
         </span>
 
         {isUser ? (
@@ -94,10 +159,82 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
           href="/#booking"
           className="whitespace-nowrap rounded-lg bg-[var(--orange)] px-3.5 py-[11px] text-sm font-bold tracking-[0.02em] text-[#0a0a0c] shadow-[0_6px_24px_rgba(255,94,26,.35)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(255,94,26,.5)] sm:px-5"
         >
-          Book<span className="hidden min-[400px]:inline"> a table</span>
+          Book<span className="hidden min-[520px]:inline"> a table</span>
         </Link>
+
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}
+          aria-controls="site-menu"
+          data-testid="nav-menu"
+          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.05] text-[var(--text)] transition-colors hover:border-white/30 min-[820px]:hidden"
+        >
+          <MenuIcon open={menuOpen} />
+        </button>
       </div>
     </nav>
+
+    {menuOpen && (
+      <div className="fixed inset-0 z-[89] min-[820px]:hidden" data-testid="site-menu-layer">
+        <button type="button" aria-label="Close menu" onClick={close} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
+        <div
+          id="site-menu"
+          role="dialog"
+          aria-label="Site menu"
+          data-testid="site-menu"
+          style={{ top: menuTop, maxHeight: `calc(100dvh - ${menuTop}px)` }}
+          className="absolute inset-x-0 overflow-y-auto overscroll-contain border-b border-white/[0.08] bg-[#0d0d10] px-4 pb-6 pt-2 shadow-[0_24px_60px_rgba(0,0,0,.6)] sm:px-10"
+        >
+          <div className="mb-1 flex items-center gap-2 py-2 font-mono text-[11px] uppercase tracking-[0.16em]" style={{ color: statusColor }}>
+            <span className="h-2 w-2 rounded-full" style={{ background: statusColor, boxShadow: `0 0 10px ${statusColor}` }} />
+            {statusText}
+          </div>
+          <ul className="flex flex-col">
+            {MENU_LINKS.map((l) => (
+              <li key={l.href} className="border-b border-white/[0.06] last:border-b-0">
+                <Link
+                  href={l.href}
+                  onClick={go(l.href)}
+                  data-testid={`menu-${l.href.replace(/[^a-z]/g, "")}`}
+                  className="flex min-h-[54px] items-center justify-between gap-3 py-2.5 no-underline"
+                >
+                  <span>
+                    <span className="block text-[16px] font-semibold text-[var(--text)]">{l.label}</span>
+                    <span className="block text-[12.5px] text-[#9d9da6]">{l.hint}</span>
+                  </span>
+                  <span aria-hidden className="text-[18px] text-[var(--orange-2)]">→</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              (isUser ? onAccount : onLogin)?.();
+            }}
+            className="mt-4 w-full rounded-[11px] border border-white/[0.16] bg-white/[0.04] p-3.5 text-[15px] font-semibold text-[var(--text)]"
+          >
+            {isUser ? `My bookings · ${session?.firstName ?? ""}` : "Log in / Sign up"}
+          </button>
+        </div>
+      </div>
+    )}
+    </>
+  );
+}
+
+function MenuIcon({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      {open ? (
+        <path d="M6 6l12 12M18 6L6 18" />
+      ) : (
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      )}
+    </svg>
   );
 }
 

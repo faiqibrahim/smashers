@@ -1048,10 +1048,12 @@ export function createService({
      * Persist the lazy timers (expired holds, 15-minute auto-confirms), post
      * auto-confirmed sales and send their WhatsApps. Run every minute.
      */
-    async sweep(): Promise<{ expired: number; autoConfirmed: number }> {
+    async sweep(): Promise<{ expired: number; autoConfirmed: number; receipts: number }> {
       let expired = 0;
       let autoConfirmed = 0;
-      for (const x of await readBookings()) {
+      let receipts = 0;
+      const bookings = await readBookings();
+      for (const x of bookings) {
         if (x.stored.status === x.value.status) continue;
         if (x.value.status === "expired") {
           await writeBooking(x, x.value);
@@ -1064,7 +1066,22 @@ export function createService({
           if (wa) await notify(async () => wa.sendConfirmed(await forMessage(x.value)), `auto-confirm ${x.value.id}`);
         }
       }
-      return { expired, autoConfirmed };
+      // A BRV left "pending" (no Settings receiptAccount yet, or a failed post)
+      // is posted on the next sweep — once: its number then replaces "pending".
+      try {
+        const acc = await accounting();
+        if (acc?.receiptAccount) {
+          for (const x of bookings) {
+            if ((x.raw.receipt ?? "").trim() === "pending" && vouchers(x.raw.voucher).length && (await postPendingReceipt(x.value, x.raw, acc))) receipts++;
+          }
+          for (const { raw, value } of await readRegistrations()) {
+            if ((raw.receipt ?? "").trim() === "pending" && vouchers(raw.voucher).length && (await postPendingReceipt(value, raw, acc))) receipts++;
+          }
+        }
+      } catch (e) {
+        console.error("[accounting] pending BRV retry failed", e);
+      }
+      return { expired, autoConfirmed, receipts };
     },
 
     /**

@@ -52,10 +52,10 @@ export function RatesSection({ config }: { config: Config }) {
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418]"
+                className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418]"
               >
-                {/* Optional photo (Tables `image` in the sheet); without one the card is just the details. */}
-                {t.image && (
+                {/* Optional photo (Tables `image`); a table without one shows a neat drawn tile, so every card matches. */}
+                {t.image ? (
                   <div className="relative aspect-[16/10] w-full bg-[#0d0d11]">
                     <Image
                       src={t.image}
@@ -66,6 +66,8 @@ export function RatesSection({ config }: { config: Config }) {
                       data-testid={`table-photo-${t.number}`}
                     />
                   </div>
+                ) : (
+                  <TableTile name={t.name} number={t.number} />
                 )}
                 <div className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
                   <div>
@@ -116,6 +118,24 @@ function RateCard({
         <span className="font-sans text-[18px] text-[#9d9da6]">{unit}</span>
       </div>
       <div className="text-[13px] text-[#9d9da6]">Per table · {half}</div>
+    </div>
+  );
+}
+
+/** Stand-in for a table without a photo: a drawn table + its name. */
+function TableTile({ name, number }: { name: string; number: number }) {
+  return (
+    <div
+      data-testid={`table-tile-${number}`}
+      className="relative flex aspect-[16/10] w-full flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(90%_70%_at_50%_0%,rgba(255,94,26,.16),transparent_65%),linear-gradient(180deg,#17171c,#0f0f13)]"
+    >
+      <svg aria-hidden viewBox="0 0 200 110" className="w-[46%] max-w-[230px] text-white/25">
+        <path d="M30 30h140l20 50H10z" fill="rgba(47,134,216,.16)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M100 30v50M20 55h160" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+        <path d="M100 22v8" stroke="currentColor" strokeWidth="2" />
+        <path d="M24 80v22M176 80v22M50 80v14M150 80v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <div className="font-display text-[clamp(22px,3vw,30px)] uppercase leading-none text-white/30">{name}</div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export function VisitSection({ config }: { config: Config }) {
   const wa = config.social.wa;
 
   return (
-    <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] pt-[30px] sm:px-10">
+    <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-[34px]">
         <SectionTitle label="Visit us" sub="Directions, contact and reviews.">
           Find us in <em>Wapda Town</em>

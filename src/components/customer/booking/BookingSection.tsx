@@ -14,7 +14,8 @@ import { DayPicker } from "./DayPicker";
 import { EventsTodayStrip } from "./EventsTodayStrip";
 import { TimeControls } from "./TimeControls";
 import { BookingGrid } from "./BookingGrid";
-import { BookingSummary } from "./BookingSummary";
+import { BookingBar, BookingSummary } from "./BookingSummary";
+import { money } from "@/lib/format";
 import { BookingModal } from "../modals/BookingModal";
 import { useToast } from "@/components/ui";
 import { SectionTitle } from "../SectionTitle";
@@ -228,7 +229,7 @@ export function BookingSection({
   const handlePlaced = useCallback(() => setConfirmed(true), [setConfirmed]);
 
   return (
-    <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] pt-[60px] sm:px-10">
+    <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-[46px]">
         <SectionTitle label="Book a table" sub="Pick a day, a start time and a table — you see the price before you book.">
           Grab your <em>table</em>
@@ -254,6 +255,31 @@ export function BookingSection({
                 events={view.eventsToday}
                 tablesN={config.tables}
               />
+              {/* Who's playing — sets the rate (was in the summary). */}
+              <div className="mb-5">
+                <div className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">Session</div>
+                <div role="radiogroup" aria-label="Session type" className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                  {config.pricing.sessions.map((s) => {
+                    const on = s.id === view.sessionId;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        data-testid={`session-${s.id}`}
+                        onClick={() => draft.setSession(s.id)}
+                        className={`min-h-[52px] rounded-[11px] border px-2 py-2 text-center transition-colors ${
+                          on ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)]" : "border-white/[0.1] bg-white/[0.03] hover:border-white/25"
+                        }`}
+                      >
+                        <span className="block text-[14px] font-bold">{s.label}</span>
+                        <span className={`block font-mono text-[11px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <TimeControls
                 startMin={view.startMin}
                 durLabel={view.durLabel}
@@ -279,7 +305,9 @@ export function BookingSection({
           )}
         </div>
 
-        <BookingSummary
+        {/* Phones use the bar at the bottom instead. */}
+        <div className="max-[899px]:hidden">
+          <BookingSummary
           view={view}
           sumDate={sumDate}
           sessions={config.pricing.sessions}
@@ -290,8 +318,12 @@ export function BookingSection({
           isUser={isUser}
           onConfirm={handleConfirm}
           onViewBookings={onViewBookings}
-        />
+          hideSessions
+          />
+        </div>
       </div>
+
+      {!view.closed && <BookingBar view={view} sumDate={sumDate} isUser={isUser} onConfirm={handleConfirm} />}
 
       <BookingModal
         open={bookOpen}

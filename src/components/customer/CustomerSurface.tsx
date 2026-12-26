@@ -27,6 +27,8 @@ import { AccountModal } from "./modals/AccountModal";
 import { StaffModal } from "./modals/StaffModal";
 import { MembershipSection } from "./MembershipSection";
 import { LeaguesPage } from "./leagues/LeaguesPage";
+import { WhatsAppButton } from "./WhatsAppButton";
+import { isLink } from "@/lib/contact";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -109,6 +111,7 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
         <VisitSection config={config} />
       </main>
       )}
+      {isLink(config.social.wa) && <WhatsAppButton href={config.social.wa.trim()} />}
       <SiteFooter
         config={config}
         openNow={openNow}

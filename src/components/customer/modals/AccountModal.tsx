@@ -381,7 +381,7 @@ function BookingRow({
           {row.status === "held" && onPay && (
             <label
               data-testid={`account-pay-${row.id}`}
-              className="cursor-pointer rounded-[9px] bg-[var(--orange)] px-3.5 py-[7px] text-xs font-bold text-[#0a0a0c]"
+              className="cursor-pointer rounded-xl bg-[var(--orange)] px-3.5 py-[7px] text-xs font-bold text-[#0a0a0c]"
             >
               Upload payment
               <input

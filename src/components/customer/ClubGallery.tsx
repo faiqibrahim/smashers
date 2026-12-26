@@ -47,7 +47,7 @@ export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
           : "grid-cols-2 lg:grid-cols-4";
 
   return (
-    <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-[72px] sm:px-10 sm:pt-[100px]">
+    <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-8 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
         <SectionTitle label="Gallery" sub="Life at Smashers Table Tennis Club.">
           Smash <em>moments</em>
@@ -107,7 +107,7 @@ export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
             type="button"
             data-testid="gallery-more"
             onClick={() => setShowAll((v) => !v)}
-            className="rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-6 py-3 text-sm font-semibold text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
+            className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-6 py-3 text-sm font-semibold text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
           >
             {showAll ? "Show fewer" : `View all ${count} photos`}
           </button>

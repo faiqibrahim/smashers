@@ -30,7 +30,7 @@ export function LiveSection({ config }: { config: Config }) {
   return (
     <section
       id="live"
-      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] sm:px-10 sm:pb-[70px]"
+      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]"
     >
       <div className="mb-[34px]">
         <SectionTitle

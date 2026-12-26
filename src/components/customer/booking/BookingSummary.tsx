@@ -21,6 +21,7 @@ export function BookingSummary({
   isUser,
   onConfirm,
   onViewBookings,
+  hideSessions,
 }: {
   view: BookingView;
   sumDate: string;
@@ -33,6 +34,8 @@ export function BookingSummary({
   isUser: boolean;
   onConfirm: () => void;
   onViewBookings: () => void;
+  /** The session is picked above the grid; the summary only shows it. */
+  hideSessions?: boolean;
 }) {
   return (
     <div className="rounded-[20px] border border-white/10 bg-[linear-gradient(180deg,#16161b,#101013)] p-5 shadow sm:p-7-[0_24px_60px_rgba(0,0,0,.45)] lg:sticky lg:top-24">
@@ -45,7 +48,8 @@ export function BookingSummary({
         <Row label="Day" value={sumDate} />
         <Row label="Time" value={view.rangeLabel} />
         <Row label="Duration" value={view.durLabel} />
-        <div className="border-b border-white/[0.07] py-[13px]">
+        {hideSessions && <Row label="Session" value={view.rateLabel} />}
+        <div className={`border-b border-white/[0.07] py-[13px] ${hideSessions ? "hidden" : ""}`}>
           <div className="mb-2.5 text-sm text-[#9d9da6]">Session</div>
           <div role="radiogroup" aria-label="Session type" className="flex flex-col gap-2">
             {sessions.map((s) => {
@@ -140,6 +144,47 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-center justify-between border-b border-white/[0.07] py-[13px]">
       <span className="text-sm text-[#9d9da6]">{label}</span>
       <span className="text-right text-[15px] font-bold">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Phones: the summary as a bar stuck to the bottom of the screen while the
+ * booking section is in view — what's picked, the total and the Book button.
+ */
+export function BookingBar({
+  view,
+  sumDate,
+  isUser,
+  onConfirm,
+}: {
+  view: BookingView;
+  sumDate: string;
+  isUser: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <div
+      data-testid="booking-bar"
+      className="sticky bottom-0 z-[5] -mx-5 mt-4 flex items-center gap-3 border-t border-[rgba(255,94,26,0.35)] bg-[rgba(14,14,18,0.97)] px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_rgba(0,0,0,.5)] backdrop-blur-[8px] sm:-mx-10 min-[900px]:hidden"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[12px] text-[#c8c8cf]">
+          {sumDate} · {view.rangeLabel} · {view.tableLabel} · {view.rateLabel}
+        </div>
+        <div className="font-display text-[26px] leading-tight text-[var(--orange-2)]" data-testid="bar-total">
+          {money(view.total)}
+        </div>
+      </div>
+      <button
+        type="button"
+        data-testid="bar-book"
+        onClick={onConfirm}
+        disabled={!view.valid}
+        className={`min-h-[50px] shrink-0 rounded-xl px-5 text-[15px] font-bold ${view.valid ? "bg-[var(--orange)] text-[#0a0a0c]" : "bg-[#33333b] text-[#85858d]"}`}
+      >
+        {view.valid ? (isUser ? "Book now" : "Log in to book") : "Pick a table"}
+      </button>
     </div>
   );
 }

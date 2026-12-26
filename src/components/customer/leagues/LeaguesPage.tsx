@@ -53,7 +53,7 @@ export function LeaguesPage() {
         ) : ranking.length === 0 ? (
           <Note>
             Results appear here after the first league. See you at the table!
-            <Link href="/#events" className="mx-auto mt-4 block w-fit rounded-[10px] bg-[var(--orange)] px-5 py-3 text-[14px] font-bold text-[#0a0a0c] no-underline">
+            <Link href="/#events" className="mx-auto mt-4 block w-fit rounded-xl bg-[var(--orange)] px-5 py-3 text-[14px] font-bold text-[#0a0a0c] no-underline">
               See upcoming leagues →
             </Link>
           </Note>
@@ -268,7 +268,7 @@ function LongList({
           type="button"
           onClick={() => setAll((v) => !v)}
           data-testid={testId ? `${testId}-more` : undefined}
-          className="mt-3 w-full rounded-[11px] border border-white/[0.14] bg-white/[0.04] p-3 text-[14px] font-semibold text-[var(--text)] sm:hidden"
+          className="mt-3 w-full rounded-xl border border-white/[0.16] bg-white/[0.04] p-3 text-[14px] font-semibold text-[var(--text)] sm:hidden"
         >
           {all ? "Show fewer" : `Show all ${count} ${noun}`}
         </button>

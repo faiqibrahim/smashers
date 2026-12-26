@@ -17,7 +17,7 @@ export function MembershipSection({ plans }: { plans: Plan[] }) {
     <section
       id="membership"
       data-testid="membership"
-      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] sm:px-10"
+      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]"
     >
       <div className="mb-[46px]">
         <SectionTitle label="Membership">

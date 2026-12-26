@@ -15,7 +15,7 @@ export function CTABand() {
         </h2>
         <a
           href="#booking"
-          className="mt-[30px] block whitespace-nowrap rounded-[11px] bg-[var(--orange)] px-9 py-[17px] text-center text-[17px] sm:mt-[34px] sm:inline-block font-bold text-[#0a0a0c] shadow-[0_12px_40px_rgba(255,94,26,.45)] transition-transform duration-150 hover:-translate-y-[3px]"
+          className="mt-[30px] block whitespace-nowrap rounded-xl bg-[var(--orange)] px-9 py-[17px] text-center text-[17px] sm:mt-[34px] sm:inline-block font-bold text-[#0a0a0c] shadow-[0_12px_40px_rgba(255,94,26,.45)] transition-transform duration-150 hover:-translate-y-[3px]"
         >
           Book a table now →
         </a>

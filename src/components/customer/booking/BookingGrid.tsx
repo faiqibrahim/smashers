@@ -13,17 +13,17 @@ const MINE = "#1fbf75";
 const HOLD = "#f5a524";
 
 /** Row height (px) of one 30-minute slot — bars are positioned by the minute. */
-const ROW_PX = 28;
+const ROW_PX = 40;
 const PX_PER_MIN = ROW_PX / 30;
 
-const LEGEND: { label: string; swatch: string }[] = [
+const LEGEND: { label: string; swatch: string; kind?: string }[] = [
   { label: "Free", swatch: "rgba(255,255,255,.12)" },
-  { label: "Picked", swatch: "#ff5e1a" },
-  { label: "Booked", swatch: BOOKED },
-  { label: "On hold", swatch: HOLD },
-  { label: "Yours", swatch: MINE },
-  { label: "Event", swatch: "#2f86d8" },
-  { label: "Closed", swatch: CLOSED_BG },
+  { label: "Your pick", swatch: "#ff5e1a" },
+  { label: "Booked", swatch: BOOKED, kind: "booked" },
+  { label: "On hold", swatch: HOLD, kind: "hold" },
+  { label: "Yours", swatch: MINE, kind: "mine" },
+  { label: "Event", swatch: "#2f86d8", kind: "event" },
+  { label: "Closed", swatch: CLOSED_BG, kind: "closed" },
 ];
 
 /** Background for a grid cell by state. Taken cells stay dark: a bar draws over them. */
@@ -80,16 +80,24 @@ export function BookingGrid({
   }, [scrollKey, focusSlot, view.closed]);
   // Few tables fit any screen; many tables scroll sideways.
   const minWidth = tablesN > 4 ? 560 : undefined;
+  // The key lists only colours on this day's grid (Free + Your pick always).
+  const kinds = new Set<string>(view.bars.map((b) => (b.kind === "booking" ? (b.pending ? "hold" : "booked") : b.kind)));
+  const legend = LEGEND.filter((l) => !l.kind || kinds.has(l.kind));
 
   return (
     <>
       <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9d9da6]">
-          {staffView ? "Staff view · names visible" : "Tap a slot · add tables"}
+        <div className="text-[14px] font-semibold text-[var(--text)]">
+          {staffView ? (
+            "Staff view · names visible"
+          ) : (
+            <>
+              Tap a free time to pick it<span className="font-normal text-[#9d9da6]"> · tap a table name to add it</span>
+            </>
+          )}
         </div>
-        {/* Phones: a tidy 4-column key; bigger screens: one row. */}
-        <div className="grid grid-cols-4 gap-x-2 gap-y-1.5 font-mono text-[10.5px] tracking-[0.04em] text-[#a8a8b0] sm:flex sm:flex-wrap sm:gap-3 sm:text-[10px] sm:tracking-[0.06em]">
-          {LEGEND.map((l) => (
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 font-mono text-[10.5px] tracking-[0.04em] text-[#a8a8b0]">
+          {legend.map((l) => (
             <span key={l.label} className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="h-[9px] w-[9px] shrink-0 rounded-[3px]" style={{ background: l.swatch }} />
               {l.label}
@@ -101,7 +109,7 @@ export function BookingGrid({
       <div
         ref={scroller}
         data-testid="booking-grid-scroll"
-        className="max-h-[432px] overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11]"
+        className="max-h-[440px] overflow-auto sm:max-h-[480px] rounded-[14px] border border-white/[0.08] bg-[#0d0d11]"
       >
         <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
@@ -109,7 +117,7 @@ export function BookingGrid({
             className="sticky top-0 z-[4] grid bg-[#0d0d11]"
             style={{ gridTemplateColumns: gridCols }}
           >
-            <div className="sticky left-0 z-[5] flex min-h-[34px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
+            <div className="sticky left-0 z-[5] flex min-h-[44px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
               TIME
             </div>
             {view.tableHeads.map((th) => (
@@ -122,7 +130,7 @@ export function BookingGrid({
             {view.rows.map((row) => (
               <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
                 <div
-                  className="sticky left-0 z-[2] flex h-7 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
+                  className="sticky left-0 z-[2] flex h-10 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
                   style={{ color: row.onHour ? "#c8c8cf" : "#56565e" }}
                 >
                   {row.axisLabel}
@@ -177,7 +185,7 @@ function TableHeadButton({
       data-testid={`thead-${head.table}`}
       disabled={!head.available}
       onClick={() => onToggle(head.table)}
-      className="flex min-h-[34px] flex-col items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 px-1 py-1.5 text-center font-display text-[13px] leading-tight transition-[background] disabled:cursor-not-allowed"
+      className="flex min-h-[44px] flex-col items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 px-1 py-1.5 text-center font-display text-[13px] leading-tight transition-[background] disabled:cursor-not-allowed"
       style={{ background: bg, color, cursor: head.available ? "pointer" : "not-allowed" }}
     >
       <span>{head.label}</span>
@@ -195,7 +203,7 @@ function Cell({ cell, onPick }: { cell: GridCell; onPick: (table: number, slot: 
       data-testid={`cell-${cell.table}-${cell.slot}`}
       data-state={cell.state}
       onClick={cell.selectable ? () => onPick(cell.table, cell.slot) : undefined}
-      className="h-7 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
+      className="h-10 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
       style={{ background: cellBg(cell.state), cursor: cell.selectable ? "pointer" : "default" }}
     />
   );

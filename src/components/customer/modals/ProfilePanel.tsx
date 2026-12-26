@@ -110,7 +110,7 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
             data-testid="profile-photo-pick"
             disabled={busy}
             onClick={() => input.current?.click()}
-            className="rounded-[9px] bg-[var(--orange)] px-3.5 py-[7px] text-[12.5px] font-bold text-[#0a0a0c] disabled:opacity-50"
+            className="rounded-xl bg-[var(--orange)] px-3.5 py-[7px] text-[12.5px] font-bold text-[#0a0a0c] disabled:opacity-50"
           >
             {upload.isPending ? "Saving…" : photo ? "Change photo" : "Upload photo"}
           </button>
@@ -289,7 +289,7 @@ function PasswordForm({ onForgot }: { onForgot?: () => void }) {
         type="submit"
         data-testid="profile-password-save"
         disabled={change.isPending}
-        className="mt-4 w-full rounded-[11px] bg-[var(--orange)] p-3 text-[14px] font-bold text-[#0a0a0c] transition-[transform,opacity] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
+        className="mt-4 w-full rounded-xl bg-[var(--orange)] p-3 text-[14px] font-bold text-[#0a0a0c] transition-[transform,opacity] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
       >
         {change.isPending ? "Updating…" : "Update password"}
       </button>

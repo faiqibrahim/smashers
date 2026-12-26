@@ -83,13 +83,13 @@ export function Hero({ config }: { config: Config }) {
         <div className="mt-8 grid grid-cols-2 gap-3 sm:mt-9 sm:flex sm:flex-wrap sm:gap-4">
           <a
             href="#booking"
-            className="whitespace-nowrap rounded-[10px] bg-[var(--orange)] px-4 py-4 text-center text-base font-bold sm:px-[30px] text-[#0a0a0c] shadow-[0_10px_36px_rgba(255,94,26,.4)] transition-transform duration-150 hover:-translate-y-[3px] hover:shadow-[0_16px_44px_rgba(255,94,26,.55)]"
+            className="whitespace-nowrap rounded-xl bg-[var(--orange)] px-4 py-4 text-center text-base font-bold sm:px-[30px] text-[#0a0a0c] shadow-[0_10px_36px_rgba(255,94,26,.4)] transition-transform duration-150 hover:-translate-y-[3px] hover:shadow-[0_16px_44px_rgba(255,94,26,.55)]"
           >
             Book a table →
           </a>
           <a
             href="#rates"
-            className="whitespace-nowrap rounded-[10px] border border-white/[0.16] bg-white/[0.04] px-4 py-4 text-center text-base font-semibold sm:px-[30px] text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
+            className="whitespace-nowrap rounded-xl border border-white/[0.16] bg-white/[0.04] px-4 py-4 text-center text-base font-semibold sm:px-[30px] text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
           >
             View rates
           </a>

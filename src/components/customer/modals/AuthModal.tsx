@@ -536,7 +536,7 @@ function SubmitButton({
       type="submit"
       data-testid={testId}
       disabled={pending}
-      className="mt-1 w-full rounded-[11px] bg-[var(--orange)] p-3.5 text-[15px] font-bold text-[#0a0a0c] transition-transform hover:-translate-y-0.5 disabled:opacity-70"
+      className="mt-1 w-full rounded-xl bg-[var(--orange)] p-3.5 text-[15px] font-bold text-[#0a0a0c] transition-transform hover:-translate-y-0.5 disabled:opacity-70"
     >
       {pending ? "Please wait…" : children}
     </button>

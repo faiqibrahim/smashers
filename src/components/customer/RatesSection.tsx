@@ -13,7 +13,7 @@ export function RatesSection({ config }: { config: Config }) {
   const { sessions } = config.pricing;
 
   return (
-    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[56px] pt-[72px] sm:px-10 sm:py-[110px]">
+    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-6 sm:mb-[54px]">
         <SectionTitle label="Rates" sub="Prices per table. Book in half hours — half an hour is half the price.">
           Pick your <em>session</em>

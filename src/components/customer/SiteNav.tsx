@@ -157,7 +157,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
 
         <Link
           href="/#booking"
-          className="whitespace-nowrap rounded-lg bg-[var(--orange)] px-3.5 py-[11px] text-sm font-bold tracking-[0.02em] text-[#0a0a0c] shadow-[0_6px_24px_rgba(255,94,26,.35)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(255,94,26,.5)] sm:px-5"
+          className="whitespace-nowrap rounded-xl bg-[var(--orange)] px-3.5 py-[11px] text-sm font-bold tracking-[0.02em] text-[#0a0a0c] shadow-[0_6px_24px_rgba(255,94,26,.35)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(255,94,26,.5)] sm:px-5"
         >
           Book<span className="hidden min-[520px]:inline"> a table</span>
         </Link>
@@ -215,7 +215,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
               close();
               (isUser ? onAccount : onLogin)?.();
             }}
-            className="mt-4 w-full rounded-[11px] border border-white/[0.16] bg-white/[0.04] p-3.5 text-[15px] font-semibold text-[var(--text)]"
+            className="mt-4 w-full rounded-xl border border-white/[0.16] bg-white/[0.04] p-3.5 text-[15px] font-semibold text-[var(--text)]"
           >
             {isUser ? `My bookings · ${session?.firstName ?? ""}` : "Log in / Sign up"}
           </button>

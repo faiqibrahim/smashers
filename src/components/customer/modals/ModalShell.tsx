@@ -51,7 +51,7 @@ export function ModalShell({
     <div
       className={cn(
         "theme-customer fixed inset-0 z-[200] flex justify-center bg-[rgba(8,8,10,0.74)] backdrop-blur-[8px]",
-        align === "top" ? "items-start px-6 py-12" : "items-center p-6",
+        align === "top" ? "items-start px-4 py-6 sm:px-6 sm:py-12" : "items-center p-4 sm:p-6",
       )}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -64,8 +64,8 @@ export function ModalShell({
         tabIndex={-1}
         data-testid={testId}
         className={cn(
-          "relative max-h-[88vh] w-full overflow-auto rounded-[20px] border border-white/[0.12]",
-          "bg-[linear-gradient(180deg,#17171c,#101013)] p-[30px] text-[var(--text)]",
+          "relative max-h-[88vh] max-h-[88dvh] w-full overflow-auto overscroll-contain rounded-[20px] border border-white/[0.12]",
+          "bg-[linear-gradient(180deg,#17171c,#101013)] p-[22px] sm:p-[30px] text-[var(--text)]",
           "shadow-[0_30px_80px_rgba(0,0,0,0.6)] outline-none animate-[sm-rise_0.2s_ease-out]",
           maxWidth,
         )}

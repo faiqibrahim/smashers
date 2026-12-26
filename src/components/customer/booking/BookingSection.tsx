@@ -1,22 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Config, Session } from "@/types";
 import { useBookings, useStaffAuth } from "@/lib/hooks";
 import { unavailabilityReason } from "@/lib/occupancy";
 import { clockLabel, SLOT_MINUTES } from "@/lib/time";
 import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
 import { buildBookingView, tableName } from "@/lib/grid";
-import { dayWindow } from "@/lib/hours";
-import { addDaysISO, fromISODate, weekdayOf } from "@/lib/date";
-import { useToday } from "@/lib/hooks/useToday";
+import { businessNow, dayWindow } from "@/lib/hours";
+import { addDaysISO, arenaClock, fromISODate, minutesUntil, weekdayOf } from "@/lib/date";
+import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { DayPicker } from "./DayPicker";
 import { EventsTodayStrip } from "./EventsTodayStrip";
 import { TimeControls } from "./TimeControls";
 import { BookingGrid } from "./BookingGrid";
-import { BookingSummary } from "./BookingSummary";
+import { BookingBar, BookingSummary } from "./BookingSummary";
+import { money } from "@/lib/format";
 import { BookingModal } from "../modals/BookingModal";
 import { useToast } from "@/components/ui";
+import { SectionTitle } from "../SectionTitle";
 
 const DOWS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
@@ -58,8 +60,22 @@ export function BookingSection({
   onViewBookings: () => void;
   onRequestLogin: () => void;
 }) {
-  const { data: bookingsData } = useBookings();
+  // Refresh every 30 s so holds, approvals and new bookings show up promptly.
+  const { data: bookingsData } = useBookings({ pollMs: 30_000 });
   const bookings = useMemo(() => bookingsData ?? [], [bookingsData]);
+  // Re-draw the grid the moment the next unpaid hold lapses (its slot frees up).
+  const [holdTick, setHoldTick] = useState(0);
+  useEffect(() => {
+    const next = Math.min(
+      ...bookings
+        .filter((b) => b.status === "held" && b.holdExpiresAt)
+        .map((b) => Date.parse(b.holdExpiresAt!))
+        .filter((t) => t > Date.now()),
+    );
+    if (!Number.isFinite(next)) return;
+    const id = setTimeout(() => setHoldTick((n) => n + 1), next - Date.now() + 250);
+    return () => clearTimeout(id);
+  }, [bookings, holdTick]);
 
   const { toast } = useToast();
   const { data: staffView = false } = useStaffAuth();
@@ -79,7 +95,10 @@ export function BookingSection({
   // `null` during SSR/hydration (the page is prerendered at build time); the
   // real date arrives right after. Until then a fixed placeholder date keeps the
   // grid computable while the day numbers render blank.
-  const today = useToday();
+  // The club's business day: until last night's closing (1 AM / 4 AM) it is
+  // still last night, so 12:30 AM can book the 12:30 – 1 AM slot.
+  const clock = useArenaClock();
+  const today = clock ? businessNow(config, clock).dateISO : null;
   const days = useMemo(() => {
     const base = today ?? PLACEHOLDER_DATE;
     return Array.from({ length: 7 }, (_, i) => {
@@ -101,6 +120,29 @@ export function BookingSection({
   };
   const draft = useBookingDraft(windowFor);
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
+
+  // Minutes since today's opening right now (null before the client clock is
+  // known, or when the club isn't open yet / has closed for the day).
+  const sinceOpenNow = (() => {
+    if (!today || draft.dateIndex !== 0) return null;
+    const w = windowFor(0);
+    if (w.span <= 0) return null;
+    const m = -minutesUntil(today, w.openMin, arenaClock());
+    return m > 0 && m < w.span ? m : null;
+  })();
+  // Open today's grid at the current time: start the draft at the next
+  // half-hour once (later picks are the customer's own).
+  const [startedAtNow, setStartedAtNow] = useState(false);
+  if (!startedAtNow && today) {
+    setStartedAtNow(true);
+    if (sinceOpenNow != null) {
+      const w = windowFor(0);
+      draft.setStartMin(w.openMin + Math.ceil(sinceOpenNow / SLOT_MINUTES) * SLOT_MINUTES, w);
+    }
+  }
+  // Today: the grid scrolls to the current time; other days to the chosen start.
+  const focusSlot = sinceOpenNow != null ? Math.floor(sinceOpenNow / SLOT_MINUTES) : Math.floor(draft.startOffset / SLOT_MINUTES);
+  const scrollKey = `${selected.iso}:${today ? "ready" : "pending"}`;
   const sumDate = draft.dateIndex === 0 ? "Today" : `${DOWS[selected.dow]} ${selected.num}`;
 
   const view = useMemo(
@@ -116,7 +158,9 @@ export function BookingSection({
         sessionId: draft.sessionId,
         viewer: { phone: session?.phone ?? null, staff: staffView },
       }),
-    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView],
+    // holdTick: recompute when a hold lapses (availability depends on the clock).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView, holdTick],
   );
 
   /** A typed start: fit it into the day's hours and say so when it had to move. */
@@ -180,22 +224,16 @@ export function BookingSection({
     setBookOpen(true);
   };
 
-  const handlePlaced = () => {
-    setBookOpen(false);
-    draft.setConfirmed(true);
-  };
+  // The modal stays open on confirmation (it shows the outcome); just flag the summary.
+  const { setConfirmed } = draft;
+  const handlePlaced = useCallback(() => setConfirmed(true), [setConfirmed]);
 
   return (
-    <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] pt-[60px] sm:px-10">
+    <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-[46px]">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          03 / Book a table
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          Grab your table
-          <br />
-          in real time.
-        </h2>
+        <SectionTitle label="Book a table" sub="Pick a day, a start time and a table — you see the price before you book.">
+          Grab your <em>table</em>
+        </SectionTitle>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1.7fr_1fr]">
@@ -217,6 +255,31 @@ export function BookingSection({
                 events={view.eventsToday}
                 tablesN={config.tables}
               />
+              {/* Who's playing — sets the rate (was in the summary). */}
+              <div className="mb-5">
+                <div className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">Session</div>
+                <div role="radiogroup" aria-label="Session type" className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                  {config.pricing.sessions.map((s) => {
+                    const on = s.id === view.sessionId;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        data-testid={`session-${s.id}`}
+                        onClick={() => draft.setSession(s.id)}
+                        className={`min-h-[52px] rounded-[11px] border px-2 py-2 text-center transition-colors ${
+                          on ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)]" : "border-white/[0.1] bg-white/[0.03] hover:border-white/25"
+                        }`}
+                      >
+                        <span className="block text-[14px] font-bold">{s.label}</span>
+                        <span className={`block font-mono text-[11px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <TimeControls
                 startMin={view.startMin}
                 durLabel={view.durLabel}
@@ -235,12 +298,16 @@ export function BookingSection({
                 onPickCell={draft.pickCell}
                 onToggleTable={draft.toggleTable}
                 staffView={staffView}
+                focusSlot={focusSlot}
+                scrollKey={scrollKey}
               />
             </>
           )}
         </div>
 
-        <BookingSummary
+        {/* Phones use the bar at the bottom instead. */}
+        <div className="max-[899px]:hidden">
+          <BookingSummary
           view={view}
           sumDate={sumDate}
           sessions={config.pricing.sessions}
@@ -251,14 +318,19 @@ export function BookingSection({
           isUser={isUser}
           onConfirm={handleConfirm}
           onViewBookings={onViewBookings}
-        />
+          hideSessions
+          />
+        </div>
       </div>
+
+      {!view.closed && <BookingBar view={view} sumDate={sumDate} isUser={isUser} onConfirm={handleConfirm} />}
 
       <BookingModal
         open={bookOpen}
         onClose={() => setBookOpen(false)}
         session={session}
         pending={pending}
+        config={config}
         onPlaced={handlePlaced}
         onRequestLogin={() => {
           setBookOpen(false);

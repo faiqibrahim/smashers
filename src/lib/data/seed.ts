@@ -15,7 +15,7 @@ export const SEED_USER: User = {
   lastName: "Khan",
   phone: "03001234567",
   email: "ali@example.com",
-  password: "smash",
+  password: "smash", // demo only: plaintext in localStorage
 };
 
 /** The three seed bookings, dated relative to `today` (default: real today). */

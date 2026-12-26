@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { BookingView, CellState, GridBar, GridCell, TableHead } from "@/lib/grid";
 
 /** Closed tables (Maintenance tab): hatched, so they read differently from bookings. */
@@ -6,18 +9,21 @@ const CLOSED_BG = "repeating-linear-gradient(45deg,#3a3a42 0 5px,#25252b 5px 10p
 const BOOKED = "#7c5cff";
 /** The viewer's own bookings. */
 const MINE = "#1fbf75";
+/** Unpaid holds / payments pending approval (may free up). */
+const HOLD = "#f5a524";
 
 /** Row height (px) of one 30-minute slot — bars are positioned by the minute. */
-const ROW_PX = 28;
+const ROW_PX = 40;
 const PX_PER_MIN = ROW_PX / 30;
 
-const LEGEND: { label: string; swatch: string }[] = [
+const LEGEND: { label: string; swatch: string; kind?: string }[] = [
   { label: "Free", swatch: "rgba(255,255,255,.12)" },
   { label: "Your pick", swatch: "#ff5e1a" },
-  { label: "Booked", swatch: BOOKED },
-  { label: "Your booking", swatch: MINE },
-  { label: "Event", swatch: "#2f86d8" },
-  { label: "Closed", swatch: CLOSED_BG },
+  { label: "Booked", swatch: BOOKED, kind: "booked" },
+  { label: "On hold", swatch: HOLD, kind: "hold" },
+  { label: "Yours", swatch: MINE, kind: "mine" },
+  { label: "Event", swatch: "#2f86d8", kind: "event" },
+  { label: "Closed", swatch: CLOSED_BG, kind: "closed" },
 ];
 
 /** Background for a grid cell by state. Taken cells stay dark: a bar draws over them. */
@@ -46,6 +52,8 @@ export function BookingGrid({
   onPickCell,
   onToggleTable,
   staffView = false,
+  focusSlot,
+  scrollKey,
 }: {
   view: BookingView;
   tablesN: number;
@@ -53,35 +61,63 @@ export function BookingGrid({
   onToggleTable: (table: number) => void;
   /** Staff unlocked: every booking shows the customer's name. */
   staffView?: boolean;
+  /** Row to bring into view (the current time today, else the chosen start). */
+  focusSlot: number;
+  /** Scroll to `focusSlot` whenever this changes (the day, or "now" once known). */
+  scrollKey: string;
 }) {
   const gridCols = `58px repeat(${tablesN},minmax(50px,1fr))`;
+  // Open the grid at the current time (today) or at the chosen start, so the
+  // free slots ahead are in view; earlier slots stay reachable by scrolling up.
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || view.closed || scrolledFor.current === scrollKey) return;
+    scrolledFor.current = scrollKey;
+    // One row of context above, so the current slot isn't hidden under the header.
+    el.scrollTo({ top: Math.max(0, (focusSlot - 1) * ROW_PX), behavior: "auto" });
+  }, [scrollKey, focusSlot, view.closed]);
   // Few tables fit any screen; many tables scroll sideways.
   const minWidth = tablesN > 4 ? 560 : undefined;
+  // The key lists only colours on this day's grid (Free + Your pick always).
+  const kinds = new Set<string>(view.bars.map((b) => (b.kind === "booking" ? (b.pending ? "hold" : "booked") : b.kind)));
+  const legend = LEGEND.filter((l) => !l.kind || kinds.has(l.kind));
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
-          {staffView ? "Staff view · names visible" : "Tap a slot to start · tap tables to add"}
+      <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="text-[14px] font-semibold text-[var(--text)]">
+          {staffView ? (
+            "Staff view · names visible"
+          ) : (
+            <>
+              Tap a free time to pick it<span className="font-normal text-[#9d9da6]"> · tap a table name to add it</span>
+            </>
+          )}
         </div>
-        <div className="flex flex-wrap gap-3 font-mono text-[10px] tracking-[0.06em] text-[#9d9da6]">
-          {LEGEND.map((l) => (
-            <span key={l.label} className="flex items-center gap-1.5">
-              <span className="h-[9px] w-[9px] rounded-[3px]" style={{ background: l.swatch }} />
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 font-mono text-[10.5px] tracking-[0.04em] text-[#a8a8b0]">
+          {legend.map((l) => (
+            <span key={l.label} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="h-[9px] w-[9px] shrink-0 rounded-[3px]" style={{ background: l.swatch }} />
               {l.label}
             </span>
           ))}
         </div>
       </div>
 
-      <div className="max-h-[432px] overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11]">
+      <div
+        ref={scroller}
+        data-testid="booking-grid-scroll"
+        className="max-h-[440px] overflow-auto sm:max-h-[480px] rounded-[14px] border border-white/[0.08] bg-[#0d0d11]"
+      >
         <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
           <div
             className="sticky top-0 z-[4] grid bg-[#0d0d11]"
             style={{ gridTemplateColumns: gridCols }}
           >
-            <div className="sticky left-0 z-[5] flex min-h-[34px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
+            <div className="sticky left-0 z-[5] flex min-h-[44px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
               TIME
             </div>
             {view.tableHeads.map((th) => (
@@ -94,7 +130,7 @@ export function BookingGrid({
             {view.rows.map((row) => (
               <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
                 <div
-                  className="sticky left-0 z-[2] flex h-7 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
+                  className="sticky left-0 z-[2] flex h-10 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
                   style={{ color: row.onHour ? "#c8c8cf" : "#56565e" }}
                 >
                   {row.axisLabel}
@@ -122,6 +158,9 @@ export function BookingGrid({
           </div>
         </div>
       </div>
+      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74]">
+        Scroll the grid for more times ↕
+      </div>
     </>
   );
 }
@@ -146,7 +185,7 @@ function TableHeadButton({
       data-testid={`thead-${head.table}`}
       disabled={!head.available}
       onClick={() => onToggle(head.table)}
-      className="flex min-h-[34px] flex-col items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 px-1 py-1.5 text-center font-display text-[13px] leading-tight transition-[background] disabled:cursor-not-allowed"
+      className="flex min-h-[44px] flex-col items-center justify-center border-b border-l border-white/[0.05] border-b-white/10 px-1 py-1.5 text-center font-display text-[13px] leading-tight transition-[background] disabled:cursor-not-allowed"
       style={{ background: bg, color, cursor: head.available ? "pointer" : "not-allowed" }}
     >
       <span>{head.label}</span>
@@ -164,7 +203,7 @@ function Cell({ cell, onPick }: { cell: GridCell; onPick: (table: number, slot: 
       data-testid={`cell-${cell.table}-${cell.slot}`}
       data-state={cell.state}
       onClick={cell.selectable ? () => onPick(cell.table, cell.slot) : undefined}
-      className="h-7 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
+      className="h-10 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
       style={{ background: cellBg(cell.state), cursor: cell.selectable ? "pointer" : "default" }}
     />
   );
@@ -179,8 +218,31 @@ function barStyle(bar: GridBar): { background: string; edge: string; text: strin
     case "closed":
       return { background: CLOSED_BG, edge: "#8a8a93", text: "#d6d6dc" };
     default:
-      return { background: BOOKED + "e0", edge: "#c4b5ff", text: "#ffffff" };
+      return bar.pending
+        ? { background: `repeating-linear-gradient(135deg,${HOLD}d9 0 6px,${HOLD}b0 6px 12px)`, edge: "#ffe2a8", text: "#1a1203" }
+        : { background: BOOKED + "e0", edge: "#c4b5ff", text: "#ffffff" };
   }
+}
+
+/** Re-render every second while a hold countdown is visible. */
+function subscribeSecond(cb: () => void) {
+  const id = setInterval(cb, 1000);
+  return () => clearInterval(id);
+}
+const nowSec = () => Math.floor(Date.now() / 1000);
+const serverSec = () => 0;
+
+/** "08:42" until an unpaid hold lapses. */
+function HoldCountdown({ expiresAt }: { expiresAt: string }) {
+  const now = useSyncExternalStore(subscribeSecond, nowSec, serverSec);
+  if (!now) return null;
+  const left = Math.max(0, Math.floor(Date.parse(expiresAt) / 1000) - now);
+  const label = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+  return (
+    <span data-testid="hold-timer" className="font-mono font-bold tabular-nums">
+      {label}
+    </span>
+  );
 }
 
 /** One booking / event / closure, spanning its exact minutes on the table's column. */
@@ -188,6 +250,8 @@ function Bar({ bar }: { bar: GridBar }) {
   const { background, edge, text } = barStyle(bar);
   const height = bar.lengthMin * PX_PER_MIN;
   const twoLines = height >= 40;
+  // Holds show their countdown instead of the time range (the range is in the tooltip).
+  const detail = bar.holdExpiresAt ? <>frees in <HoldCountdown expiresAt={bar.holdExpiresAt} /></> : bar.detail;
   return (
     <div
       title={bar.title}
@@ -204,13 +268,13 @@ function Bar({ bar }: { bar: GridBar }) {
       {twoLines ? (
         <div className="flex h-full flex-col justify-start pt-1 leading-tight">
           <span className="truncate text-[11.5px] font-bold">{bar.label}</span>
-          <span className="truncate font-mono text-[9.5px] opacity-90">{bar.detail}</span>
+          <span className="truncate font-mono text-[9.5px] opacity-90">{detail}</span>
         </div>
       ) : (
         <div className="flex h-full items-center truncate text-[10.5px] leading-none">
           <span className="truncate">
             <b>{bar.label}</b>
-            <span className="font-mono text-[9.5px] opacity-90"> · {bar.detail}</span>
+            <span className="font-mono text-[9.5px] opacity-90"> · {detail}</span>
           </span>
         </div>
       )}

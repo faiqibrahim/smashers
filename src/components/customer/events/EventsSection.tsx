@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ArenaEvent, Session } from "@/types";
+import type { Config, Session } from "@/types";
 import { useRegistrations } from "@/lib/hooks";
-import { useToday } from "@/lib/hooks/useToday";
+import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { useToast } from "@/components/ui";
 import { buildEventsView } from "@/lib/events";
 import { RegisterModal } from "../modals/RegisterModal";
 import { EventCard } from "./EventCard";
+import { SectionTitle } from "../SectionTitle";
 
 /**
  * `#events` — the live events catalog. Reads registrations for capacity/state;
@@ -15,18 +16,22 @@ import { EventCard } from "./EventCard";
  * logged-out attempt routes to the auth modal, then continues after login.
  */
 export function EventsSection({
-  events,
+  config,
   session,
   onRequestLogin,
 }: {
-  events: ArenaEvent[];
+  /** Events + the bank-transfer details for paid registrations. */
+  config: Config;
   session: Session | null;
   onRequestLogin: () => void;
 }) {
+  const events = config.events;
   const { toast } = useToast();
   const { data: regsData } = useRegistrations();
   const registrations = useMemo(() => regsData ?? [], [regsData]);
-  const today = useToday();
+  const clock = useArenaClock();
+  const today = clock?.dateISO ?? null;
+  const nowMin = clock?.minutes;
   const [openId, setOpenId] = useState<string | null>(null);
   // Logged out: log in first, then reopen this event's register modal.
   const [resumeId, setResumeId] = useState<string | null>(null);
@@ -36,8 +41,8 @@ export function EventsSection({
   }
 
   const cards = useMemo(
-    () => buildEventsView({ events, registrations, session, today }),
-    [events, registrations, session, today],
+    () => buildEventsView({ events, registrations, session, today, nowMin }),
+    [events, registrations, session, today, nowMin],
   );
 
   const register = (eventId: string) => {
@@ -53,25 +58,28 @@ export function EventsSection({
   return (
     <section
       id="events"
-      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[100px] sm:px-10"
+      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[72px] sm:px-10 sm:py-[100px]"
     >
       <div className="mx-auto max-w-[1280px]">
-        <div className="mb-[50px] flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-              04 / What&apos;s on
-            </div>
-            <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-              Leagues &amp;
-              <br />
-              training.
-            </h2>
-          </div>
+        <div className="mb-8 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
+          <SectionTitle label="What's on" sub="Weekend Ranking League and Group Training — register by the day.">
+            Leagues &amp; <em>training</em>
+          </SectionTitle>
+          <a
+            href="/leagues"
+            data-testid="events-rankings-link"
+            className="self-start rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:self-auto"
+          >
+            Rankings &amp; results →
+          </a>
         </div>
 
+        {/* Compact cards: one column on phones, two side by side from tablets,
+            three on wide screens when there are three or more. */}
         <div
-          className={`grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 ${
-            cards.length > 2 ? "min-[920px]:grid-cols-4" : "max-w-[860px]"
+          data-testid="events-list"
+          className={`grid grid-cols-1 gap-3 sm:gap-4 min-[700px]:grid-cols-2 ${
+            cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "max-w-[960px]"
           }`}
         >
           {cards.map((vm) => (
@@ -86,6 +94,8 @@ export function EventsSection({
         session={session}
         registrations={registrations}
         today={today}
+        nowMin={nowMin}
+        config={config}
       />
     </section>
   );

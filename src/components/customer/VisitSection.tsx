@@ -1,5 +1,6 @@
 import type { Config } from "@/types";
 import { isLink, mapsEmbedSrc, ratingLine, reviewsHref, telHref } from "@/lib/contact";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * `#visit` — where to find the club: a keyless Google Maps embed (Google's own
@@ -13,21 +14,21 @@ export function VisitSection({ config }: { config: Config }) {
   const wa = config.social.wa;
 
   return (
-    <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[70px] pt-[30px] sm:px-10">
+    <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-[34px]">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          05 / Visit us
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          Find us in
-          <br />
-          Wapda Town.
-        </h2>
+        <SectionTitle label="Visit us" sub="Directions, contact and reviews.">
+          Find us in <em>Wapda Town</em>
+        </SectionTitle>
       </div>
 
       <div className={`grid grid-cols-1 items-stretch gap-[22px] ${embed ? "min-[900px]:grid-cols-[1.5fr_1fr]" : ""}`}>
         {embed && (
-          <div className="overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#111115]">
+          <div className="relative overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#111115] bg-[radial-gradient(circle_at_50%_45%,rgba(255,94,26,.18),transparent_55%),repeating-linear-gradient(0deg,transparent,transparent_39px,rgba(255,255,255,.04)_39px,rgba(255,255,255,.04)_40px),repeating-linear-gradient(90deg,transparent,transparent_39px,rgba(255,255,255,.04)_39px,rgba(255,255,255,.04)_40px)]">
+            {/* Shown while the map loads (or if it can't). */}
+            <div aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
+              <span className="text-[28px] leading-none text-[var(--orange)]">●</span>
+              Loading map…
+            </div>
             <iframe
               title={`Map — ${config.arena}`}
               src={embed}
@@ -35,14 +36,14 @@ export function VisitSection({ config }: { config: Config }) {
               referrerPolicy="no-referrer-when-downgrade"
               allowFullScreen
               data-testid="visit-map"
-              className="block h-[360px] w-full border-0 min-[900px]:h-[420px]"
+              className="relative block h-[280px] w-full border-0 sm:h-[360px] min-[900px]:h-[420px]"
             />
           </div>
         )}
 
-        <div className="flex flex-col justify-between gap-6 rounded-[20px] border border-white/[0.08] bg-[#111115] p-[26px]">
+        <div className="flex flex-col justify-between gap-6 rounded-[20px] border border-white/[0.08] bg-[#111115] p-5 sm:p-[26px]">
           <div>
-            <div className="mb-2 font-display text-[26px] uppercase leading-[1.05]">{config.arena}</div>
+            <div className="mb-2 font-display text-[clamp(22px,6.5vw,26px)] uppercase leading-[1.05] [text-wrap:balance]">{config.arena}</div>
             {isLink(config.mapsUrl) ? (
               <a
                 href={config.mapsUrl}

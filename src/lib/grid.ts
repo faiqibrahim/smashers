@@ -10,6 +10,7 @@
 import type { Booking, Config, DateISO, TableInfo, Weekday } from "@/types";
 import { closureAt, closureOn, eventOn, unavailabilityReason } from "@/lib/occupancy";
 import { closureRange } from "@/lib/occupancy";
+import { blocksSlot } from "@/lib/bookingStatus";
 import { computeTotal, sessionFor } from "@/lib/pricing";
 import { dayWindow } from "@/lib/hours";
 import { clockLabel, hourLabel, slotCount, slotStartMin, SLOT_MINUTES } from "@/lib/time";
@@ -69,6 +70,13 @@ export interface GridBar {
   title: string;
   /** Event color. */
   color?: string;
+  /**
+   * Booking status shown on the bar: `held` = "On hold" with a countdown to
+   * `holdExpiresAt` (the slot frees up if no payment arrives), `awaiting` =
+   * payment sent, pending approval. Absent = confirmed ("Booked").
+   */
+  pending?: "held" | "awaiting";
+  holdExpiresAt?: string;
 }
 
 /** Who is looking at the grid: names show only to staff and to a booking's own customer. */
@@ -447,7 +455,7 @@ function buildBars(a: {
   }
 
   for (const b of a.bookings) {
-    if (b.dateISO !== a.dateISO || b.status !== "confirmed") continue;
+    if (b.dateISO !== a.dateISO || !blocksSlot(b)) continue;
     const mine = !!viewer.phone && b.phone === viewer.phone;
     const name = `${b.firstName} ${b.lastName}`.trim();
     // Everyone sees who booked the slot (client request); the customer sees "You".
@@ -455,7 +463,10 @@ function buildBars(a: {
     const session = b.session ? sessionFor(config, b.session)?.label : "";
     const range = barRange(b.startMin, b.endMin);
     // Own bookings just say "You" (fits narrow phone columns); the name is in the tooltip.
-    const label = mine ? "You" : showName ? name : "Booked";
+    // A slot someone is still paying for says "On hold" (with a countdown) so
+    // others know it may free up; "Pending" once the payment awaits approval.
+    const pending = b.status === "held" || b.status === "awaiting" ? b.status : undefined;
+    const label = mine ? "You" : pending === "held" ? "On hold" : pending === "awaiting" ? "Pending" : showName ? name : "Booked";
     for (const t of b.tables) {
       push(
         {
@@ -463,9 +474,12 @@ function buildBars(a: {
           table: t,
           kind: mine ? "mine" : "booking",
           label,
+          ...(pending ? { pending } : {}),
+          ...(pending === "held" && b.holdExpiresAt ? { holdExpiresAt: b.holdExpiresAt } : {}),
           detail: range + (session && (viewer.staff || mine) ? " · " + session : ""),
           title:
             (mine && name ? "You · " + name : label) +
+            (pending === "held" ? " (unpaid — frees up if not paid in time)" : pending === "awaiting" ? " (payment pending approval)" : "") +
             " · " + range +
             (session && (viewer.staff || mine) ? " · " + session : "") +
             (viewer.staff && b.phone ? " · " + b.phone : ""),

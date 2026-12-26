@@ -103,9 +103,21 @@ export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
     });
   }, []);
 
-  /** Set an exact start time (absolute day-minutes, e.g. 1086 = 6:06 PM). */
-  const setStartMin = useCallback((min: number) => {
-    setState((s) => fit(s, min - windowRef.current(s.dateIndex).openMin, s.durSlots));
+  /**
+   * Set an exact start time (absolute day-minutes, e.g. 1086 = 6:06 PM). Like
+   * picking a cell, the start stays put and the duration shortens if it would
+   * run past closing (12:30 AM, 1 hr → 12:30 – 1 AM, not 12:00 – 1 AM).
+   */
+  const setStartMin = useCallback((min: number, win?: DraftWindow) => {
+    setState((s) => {
+      // `win`: the caller's current hours, for calls made during render (the
+      // ref is only refreshed after it, e.g. on the first render with the date).
+      const w = win ?? windowRef.current(s.dateIndex);
+      const { openMin, span } = w;
+      const start = min - openMin;
+      const dur = Math.max(1, Math.min(s.durSlots, Math.floor((span - start) / SLOT_MINUTES)));
+      return fitDraft(s, w, start, dur);
+    });
   }, []);
 
   // ± moves to the previous / next half-hour mark (6:06 → 6:30 / 6:00).

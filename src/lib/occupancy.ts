@@ -8,6 +8,7 @@
  */
 
 import type { ArenaEvent, Booking, Config, DateISO, Maintenance, Weekday } from "@/types";
+import { blocksSlot } from "@/lib/bookingStatus";
 
 /** Do two half-open intervals `[aStart, aEnd)` and `[bStart, bEnd)` overlap? */
 function overlaps(
@@ -79,6 +80,8 @@ export interface AvailabilityQuery {
   endMin: number;
   /** Booking id to ignore (e.g. the one being edited in the staff composer). */
   ignoreBookingId?: string;
+  /** Clock for the hold / approval timers (defaults to now). */
+  now?: Date;
 }
 
 /** Why a table is unavailable, or `null` if it is free. */
@@ -109,7 +112,8 @@ export function unavailabilityReason(q: AvailabilityQuery): Unavailability {
   for (const b of bookings) {
     if (
       b.id !== q.ignoreBookingId &&
-      b.status === "confirmed" &&
+      // Held (unpaid, 10 min), awaiting approval and confirmed bookings all take the slot.
+      blocksSlot(b, q.now) &&
       b.dateISO === dateISO &&
       b.tables.includes(table) &&
       overlaps(startMin, endMin, b.startMin, b.endMin)

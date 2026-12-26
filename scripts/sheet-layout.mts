@@ -31,19 +31,32 @@ export const TABS: Record<string, Cell[][]> = {
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",
-     "deal", "voucher", "reversal"],
+     "deal", "voucher", "reversal",
+     // WhatsApp payment flow (docs/14-whatsapp-booking.md)
+     "holdExpiresAt", "submittedAt", "decidedBy", "decidedAt", "screenshot",
+     // Customer edits (date / time / tables, same length + session): when, and what it was before.
+     "changedAt", "changedFrom",
+     // Bank receipt (BRV no. / "pending") and its refund JV — written by the accounting sync.
+     "receipt", "refund"],
   ],
   Customers: [["phone", "firstName", "lastName", "email", "passwordHash", "walkIn", "createdAt", "source",
-    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil"]],
+    "resetHash", "resetExpires", "resetAttempts", "resetSent", "account", "discount", "plan", "planUntil",
+    "updatedAt", "updatedWhat",
+    // Profile picture (drive:<fileId> / app:<key>) — set by the player from their account.
+    "photo"]],
   Registrations: [["id", "createdAt", "eventId", "phone", "name", "status", "dates", "total",
-    "baseTotal", "deal", "voucher", "reversal"]],
+    "baseTotal", "deal", "voucher", "reversal",
+    // Payment approval (docs/14-whatsapp-booking.md)
+    "submittedAt", "decidedBy", "decidedAt", "screenshot", "cancelledBy",
+    // Bank receipt (BRV no. / "pending") and its refund JV — written by the accounting sync.
+    "receipt", "refund"]],
   Events: [
     ["id", "title", "desc", "day", "month", "time", "price", "color", "public", "capacity",
-     "tables", "start", "end", "days", "date", "fee", "status", "account"],
+     "tables", "start", "end", "days", "date", "fee", "status", "account", "image", "whatsapp"],
     ...c.events.map((e) => [
       e.id, e.title, e.desc, e.day, e.month, e.time, e.price, e.color, e.public, e.capacity,
       list(e.tables), clock(e.startMin), clock(e.endMin), days(e.days), e.dateISO ? date(e.dateISO) : "",
-      e.fee || "", "", e.account ?? "",
+      e.fee || "", "", e.account ?? "", "", e.whatsapp ?? "",
     ]),
   ],
   Rates: [
@@ -60,8 +73,8 @@ export const TABS: Record<string, Cell[][]> = {
     ]),
   ],
   Tables: [
-    ["table", "name", "size", "account"],
-    ...c.tableList.map((t) => [t.number, t.name, t.size, t.account ?? `Table ${t.number}`]),
+    ["table", "name", "size", "account", "image"],
+    ...c.tableList.map((t) => [t.number, t.name, t.size, t.account ?? `Table ${t.number}`, ""]),
   ],
   Maintenance: [
     ["id", "tables", "date", "start", "end", "note"],
@@ -78,6 +91,10 @@ export const TABS: Record<string, Cell[][]> = {
     ["footerBlurb", c.footerBlurb],
     ["closingBuffer", c.closingBuffer],
     ["cancelCutoff", c.cancelCutoff],
+    ["slideshowSeconds", c.slideshowSeconds],
+    ["dailyCodeLimit", c.dailyCodeLimit],
+    ["dailyMessageLimit", c.dailyMessageLimit],
+    ["dailyPaymentsPerCustomer", c.dailyPaymentsPerCustomer],
     ["contactPhone", c.contactPhone],
     ["contactEmail", c.contactEmail],
     ["address", c.address],
@@ -90,16 +107,38 @@ export const TABS: Record<string, Cell[][]> = {
     ["fb", c.social.fb],
     ["yt", c.social.yt],
     ["wa", c.social.wa],
+    // Bank-transfer details shown when paying for a held booking (WhatsApp flow).
+    ["bankName", c.bankName],
+    ["bankAccountTitle", c.bankAccountTitle],
+    ["bankAccountNumber", c.bankAccountNumber],
+    ["bankIban", c.bankIban],
+    // Payment QR: the picture's file name in the "Smashers images" Drive folder (or a Drive link).
+    ["bankQr", ""],
     // Accounting sync (server-only keys; off until the owner switches it on at cut-over).
     ["accountingSync", "FALSE"],
     ["accountingFrom", ""],
     ["customerCategory", "Current Assets"],
+    // The bank account (exact Chart of Accounts name) online payments are received in — BRV debit side.
+    ["receiptAccount", ""],
   ],
   // Membership plans: none active today. Set active = TRUE to show a plan on the site.
   Plans: [
     ["id", "name", "price", "period", "desc", "discount", "eventDiscount", "active"],
     ["example-monthly", "Monthly Member (example)", 6000, "month",
      "Example only — edit or delete. Set active to TRUE to show it on the site.", 20, 10, "FALSE"],
+  ],
+  // Site photos (Google Drive folder shared with the app's Google account as Viewer).
+  // link = the Drive "Share → Copy link"; group = where it's used (events, slideshow, club, gallery…).
+  Images: [
+    ["id", "link", "group", "title", "order", "active", "url", "note"],
+  ],
+  // Ranking League results, typed by staff (client, 2026-12-25): one row per league…
+  Leagues: [
+    ["id", "name", "date", "note", "active"],
+  ],
+  // …and one row per player per league. phone (optional) links the row to their account + photo.
+  "League Results": [
+    ["league", "position", "player", "phone", "points"],
   ],
   // Deals & discounts (server-only — codes never reach the browser). Examples are switched off.
   Deals: [

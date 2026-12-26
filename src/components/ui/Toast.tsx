@@ -76,7 +76,7 @@ export function ToastProvider({
       {children}
       {mounted &&
         createPortal(
-          <div className={cn(themeClass, "pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2")}>
+          <div className={cn(themeClass, "pointer-events-none fixed bottom-4 left-4 right-4 z-[300] flex flex-col items-end gap-2 sm:left-auto")}>
             {toasts.map((t) => (
               <div
                 key={t.id}

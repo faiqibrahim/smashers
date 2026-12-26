@@ -5,12 +5,15 @@
  * edit the sheet by hand (Sheets may also reformat what they type).
  */
 
+import { driveFileId, imageSrc, lookupFileId, resolveImage, safeUrl, type DriveNames, type SiteImage } from "@/lib/images";
 import type {
   ArenaEvent,
   Booking,
   BookingStatus,
   Config,
   HoursRule,
+  League,
+  LeagueResult,
   Maintenance,
   Plan,
   Registration,
@@ -152,8 +155,20 @@ export function normalizePhone(v: string): string {
   return d;
 }
 
-const BOOKING_STATUS: BookingStatus[] = ["confirmed", "cancelled", "no-show"];
-const REG_STATUS: RegistrationStatus[] = ["confirmed", "cancelled"];
+/**
+ * Every status must be listed: an unknown value falls back to "confirmed", so a
+ * missing entry would turn an unpaid hold into a paid booking.
+ */
+const BOOKING_STATUS: BookingStatus[] = [
+  "held", "awaiting", "confirmed", "denied", "expired", "cancelled", "no-show",
+];
+const DECIDERS = ["admin", "auto", "staff"] as const;
+
+/** WhatsApp-capable Pakistani mobile in canonical form: `03` + 9 digits. */
+export function isWhatsAppMobile(phone: string): boolean {
+  return /^03\d{9}$/.test(phone);
+}
+const REG_STATUS: RegistrationStatus[] = ["awaiting", "confirmed", "denied", "cancelled"];
 
 function oneOf<T extends string>(v: string, allowed: T[], fallback: T): T {
   const t = v.trim().toLowerCase() as T;
@@ -191,6 +206,12 @@ export interface CustomerRecord {
   plan: string;
   /** Last day of the membership (`YYYY-MM-DD`); "" = open-ended. */
   planUntil: string;
+  /** Last time the customer changed their details / password, arena time ("6 Dec 2026, 4:35 PM"); for the owner. */
+  updatedAt: string;
+  /** Profile picture reference (`drive:<fileId>` / `app:<key>`, src/server/photos.ts); "" = none. */
+  photo: string;
+  /** What that change was: "name, email", "password", "password reset", "signed up". */
+  updatedWhat: string;
 }
 
 /** Name used for exact-spelling matching: trimmed, inner whitespace collapsed. */
@@ -229,6 +250,16 @@ export function bookingFromRow(r: Row): Booking | null {
   if (r.deal?.trim()) b.deal = r.deal.trim();
   const created = parseDate(r.createdAt ?? "");
   if (created) b.createdAt = created;
+  // WhatsApp payment flow: ISO timestamps (never shown to staff as clock times).
+  for (const k of ["holdExpiresAt", "submittedAt", "decidedAt"] as const) {
+    const v = (r[k] ?? "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) b[k] = new Date(v).toISOString();
+  }
+  const by = (r.decidedBy ?? "").trim().toLowerCase();
+  if ((DECIDERS as readonly string[]).includes(by)) b.decidedBy = by as Booking["decidedBy"];
+  if (r.screenshot?.trim()) b.screenshot = r.screenshot.trim();
+  if (r.changedAt?.trim()) b.changedAt = r.changedAt.trim();
+  if (r.changedFrom?.trim()) b.changedFrom = r.changedFrom.trim();
   return b;
 }
 
@@ -252,6 +283,13 @@ export function bookingToRow(b: Booking): Row {
     cancelledBy: b.cancelledBy ?? "",
     source: b.source ?? "",
     deal: b.deal ?? "",
+    holdExpiresAt: b.holdExpiresAt ?? "",
+    submittedAt: b.submittedAt ?? "",
+    decidedBy: b.decidedBy ?? "",
+    decidedAt: b.decidedAt ?? "",
+    screenshot: b.screenshot ?? "",
+    changedAt: b.changedAt ?? "",
+    changedFrom: b.changedFrom ?? "",
   };
 }
 
@@ -279,6 +317,9 @@ export function customerFromRow(r: Row): CustomerRecord | null {
     discount: Math.min(100, Math.max(0, parsePercent(r.discount ?? ""))),
     plan: (r.plan ?? "").trim().toLowerCase(),
     planUntil: parseDate(r.planUntil ?? "") ?? "",
+    updatedAt: (r.updatedAt ?? "").trim(),
+    updatedWhat: (r.updatedWhat ?? "").trim(),
+    photo: (r.photo ?? "").trim(),
   };
 }
 
@@ -300,6 +341,38 @@ export function customerToRow(c: CustomerRecord): Row {
     discount: c.discount ? String(c.discount) : "",
     plan: c.plan,
     planUntil: c.planUntil ? formatDate(c.planUntil) : "",
+    updatedAt: c.updatedAt,
+    updatedWhat: c.updatedWhat,
+    photo: c.photo,
+  };
+}
+
+// ── Leagues (Leagues + League Results tabs, typed by staff) ──
+
+/** A Leagues row: id · name · date · note. `active` FALSE hides it. */
+export function leagueFromRow(r: Row): League | null {
+  const id = (r.id ?? "").trim();
+  if (!id || /^(false|no|off|hidden|hide)$/i.test((r.active ?? "").trim())) return null;
+  return {
+    id,
+    name: (r.name ?? "").trim() || id,
+    dateISO: parseDate(r.date ?? "") ?? "",
+    note: (r.note ?? "").trim(),
+  };
+}
+
+/** A League Results row: league · position · player · phone · points. */
+export function leagueResultFromRow(r: Row): LeagueResult | null {
+  const leagueId = (r.league ?? r.leagueId ?? "").trim();
+  const player = (r.player ?? r.name ?? "").trim();
+  if (!leagueId || !player) return null;
+  const points = Number((r.points ?? "").replace(/[,\s]/g, ""));
+  return {
+    leagueId,
+    position: parseInt0((r.position ?? "").replace(/\D/g, "")),
+    player,
+    phone: normalizePhone(r.phone ?? ""),
+    points: Number.isFinite(points) ? points : 0,
   };
 }
 
@@ -321,6 +394,16 @@ export function registrationFromRow(r: Row): Registration | null {
   if ((r.total ?? "").trim()) reg.total = parseInt0(r.total);
   if ((r.baseTotal ?? "").trim()) reg.baseTotal = parseInt0(r.baseTotal);
   if ((r.deal ?? "").trim()) reg.deal = r.deal.trim();
+  // Payment approval (docs/14-whatsapp-booking.md).
+  for (const k of ["submittedAt", "decidedAt"] as const) {
+    const v = (r[k] ?? "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) reg[k] = new Date(v).toISOString();
+  }
+  const by = (r.decidedBy ?? "").trim().toLowerCase();
+  if ((DECIDERS as readonly string[]).includes(by)) reg.decidedBy = by as Registration["decidedBy"];
+  if (r.screenshot?.trim()) reg.screenshot = r.screenshot.trim();
+  const cb = (r.cancelledBy ?? "").trim().toLowerCase();
+  if (cb === "admin" || cb === "user") reg.cancelledBy = cb;
   return reg;
 }
 
@@ -336,6 +419,11 @@ export function registrationToRow(r: Registration): Row {
     total: r.total != null ? String(r.total) : "",
     baseTotal: r.baseTotal != null ? String(r.baseTotal) : "",
     deal: r.deal ?? "",
+    submittedAt: r.submittedAt ?? "",
+    decidedBy: r.decidedBy ?? "",
+    decidedAt: r.decidedAt ?? "",
+    screenshot: r.screenshot ?? "",
+    cancelledBy: r.cancelledBy ?? "",
   };
 }
 
@@ -353,16 +441,26 @@ export interface ConfigTabs {
   maintenance: Row[];
   /** Membership plans: id · name · price · period · desc · discount · eventDiscount · active. */
   plans?: Row[];
+  /** Site photos: id · link · group · title · order · active · note (Drive links or file names). */
+  images?: Row[];
+  /** File names in the shared Drive folder → file id (lets cells hold `league.jpg`). */
+  driveNames?: DriveNames;
 }
 
-const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff"]);
+const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff", "slideshowSeconds", "dailyCodeLimit", "dailyMessageLimit", "dailyPaymentsPerCustomer"]);
 /** Optional numbers: blank = not set (`null`). Decimals allowed (a 4.8 rating). */
 const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
 const TEXT_SETTINGS = new Set([
   "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
   "mapsUrl", "mapsEmbedQuery", "reviewsUrl",
+  "bankName", "bankAccountTitle", "bankAccountNumber", "bankIban",
 ]);
+/** Other spellings owners use for a setting's key (e.g. a mistyped IBAN row). */
+const SETTING_ALIASES: Record<string, string> = {
+  iban: "bankIban", bankaccountiban: "bankIban", bankaccountiiban: "bankIban", bankiban: "bankIban",
+  bankqr: "bankQr", qr: "bankQr", qrcode: "bankQr", bankqrcode: "bankQr",
+};
 /** Settings where a blank value means "hide it" rather than "use the default". */
 const BLANK_MEANS_HIDE = new Set(["contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa"]);
 
@@ -429,10 +527,33 @@ function tableFromRow(r: Row, index: number): TableInfo | null {
   const t: TableInfo = { number: n > 0 ? n : index + 1, name, size: (r.size ?? "").trim() };
   const account = (r.account ?? "").trim();
   if (account) t.account = account;
+  const image = (r.image ?? r.photo ?? "").trim();
+  if (image) t.image = image; // the sheet's text; resolved to a photo below
   return t;
 }
 
 /** A Plans row → membership plan (inactive rows are kept but not offered). */
+/**
+ * An Images row → site image. Needs a Drive link, a file name from the shared
+ * folder (`names`) or a file id; `id` defaults to
+ * the file id, `group` to "gallery"; `active` blank = on, FALSE = hidden.
+ */
+export function imageFromRow(r: Row, names?: DriveNames): SiteImage | null {
+  const fileId = lookupFileId(r.link ?? "", names);
+  if (!fileId) return null;
+  if ((r.active ?? "").trim() && !parseBool(r.active ?? "")) return null;
+  const id = ((r.id ?? "").trim() || fileId).toLowerCase().replace(/\s+/g, "-");
+  return {
+    id,
+    fileId,
+    src: imageSrc(fileId),
+    group: ((r.group ?? "").trim() || "gallery").toLowerCase(),
+    title: (r.title ?? "").trim(),
+    order: parseInt0(r.order ?? ""),
+    ...(safeUrl(r.url ?? "") ? { url: safeUrl(r.url ?? "") } : {}),
+  };
+}
+
 export function planFromRow(r: Row): Plan | null {
   const name = (r.name ?? "").trim();
   const id = ((r.id ?? "").trim() || name).toLowerCase().replace(/\s+/g, "-");
@@ -503,8 +624,10 @@ export function dealFromRow(r: Row): Deal | null {
 export function configFromTabs(t: ConfigTabs): Config {
   const raw: Record<string, unknown> = {};
   const social: Record<string, unknown> = {};
+  let bankQrRef = "";
   for (const row of t.settings) {
-    const key = (row.key ?? "").trim();
+    const rawKey = (row.key ?? "").trim();
+    const key = SETTING_ALIASES[rawKey.toLowerCase()] ?? rawKey;
     const value = row.value ?? "";
     if (!key) continue;
     if (value.trim() === "" || value.trim() === "#") {
@@ -522,7 +645,8 @@ export function configFromTabs(t: ConfigTabs): Config {
       const n = parseInt0(value, NaN);
       if (Number.isFinite(n)) raw[key] = n;
     } else if (SOCIAL_SETTINGS.has(key)) social[key] = value.trim();
-    else if (TEXT_SETTINGS.has(key)) raw[key] = value;
+    else if (TEXT_SETTINGS.has(key)) raw[key] = value.trim();
+    else if (key === "bankQr") bankQrRef = value.trim();
   }
 
   raw.pricing = {
@@ -541,6 +665,17 @@ export function configFromTabs(t: ConfigTabs): Config {
     .map((x, i) => ({ ...x, number: i + 1 }));
   if (tables.length) raw.tableList = tables;
 
+  const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
+  raw.images = images;
+  // Table photos: resolved like an event's image; one that can't be found is left out.
+  if (Array.isArray(raw.tableList)) {
+    raw.tableList = (raw.tableList as TableInfo[]).map(({ image, ...rest }) => {
+      const src = image ? resolveImage(image, images, t.driveNames) : "";
+      return src ? { ...rest, image: src } : rest;
+    });
+  }
+  // The payment QR: a Drive file name / link / Images id, like an event's image.
+  raw.bankQr = resolveImage(bankQrRef, images, t.driveNames);
   raw.events = t.events
     .map((r): ArenaEvent | null => {
       // status = cancelled (or off / hidden) takes an event off the site and the grid.
@@ -567,15 +702,53 @@ export function configFromTabs(t: ConfigTabs): Config {
         dateISO: parseDate(r.date ?? ""),
         fee: Math.max(0, parseInt0(r.fee ?? "")),
         ...((r.account ?? "").trim() ? { account: r.account.trim() } : {}),
+        ...(resolveImage(r.image ?? "", images, t.driveNames)
+          ? { image: resolveImage(r.image ?? "", images, t.driveNames) }
+          : {}),
+        ...(eventMessages(r.whatsapp) ? { whatsapp: eventMessages(r.whatsapp) } : {}),
       };
     })
     .filter((x): x is ArenaEvent => x !== null);
+  raw.events = uniqueEventIds(raw.events as ArenaEvent[]);
   raw.maintenance = t.maintenance.map(maintenanceFromRow).filter((x): x is Maintenance => x !== null);
   raw.plans = (t.plans ?? []).map(planFromRow).filter((x): x is Plan => x !== null);
 
   const cfg = mergeConfig(raw);
   cfg.staffPass = ""; // never served from the sheet; the passcode lives in env
   return cfg;
+}
+
+/** Events `whatsapp` cell → which message family (blank / unknown = decided from id / title). */
+function eventMessages(cell: string | undefined): ArenaEvent["whatsapp"] {
+  const v = (cell ?? "").trim().toLowerCase();
+  if (/^(league|ranking|ranking league)$/.test(v)) return "league";
+  if (/^(training|group training)$/.test(v)) return "training";
+  if (/^(cup|tournament|smashers cup)$/.test(v)) return "cup";
+  if (/^(general|other|generic|event)$/.test(v)) return "general";
+  return undefined;
+}
+
+/**
+ * Every event needs its own id — registrations, capacity and "Registered ✓"
+ * are keyed by it. When the owner copies a row and keeps the id (e.g. a second
+ * "ranking-league"), the copy used to show the first event's details and its
+ * registrations (client, 2026-12-25). The first row keeps the id; later
+ * copies become `<id>-2`, `<id>-3` … (stable while the rows stay in order).
+ */
+export function uniqueEventIds<T extends { id: string }>(events: T[]): T[] {
+  const seen = new Set<string>();
+  return events.map((e) => {
+    if (!seen.has(e.id)) {
+      seen.add(e.id);
+      return e;
+    }
+    let n = 2;
+    while (seen.has(`${e.id}-${n}`)) n++;
+    const id = `${e.id}-${n}`;
+    seen.add(id);
+    console.warn(`[sheet] Events: id "${e.id}" is used twice — the later row is "${id}". Give each event its own id.`);
+    return { ...e, id };
+  });
 }
 
 const DOW_FULL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -586,6 +759,10 @@ export function configToTabs(c: Config): ConfigTabs {
     ...[...TEXT_SETTINGS].map((key) => ({ key, value: String(c[key as keyof Config] ?? "") })),
     { key: "closingBuffer", value: String(c.closingBuffer) },
     { key: "cancelCutoff", value: String(c.cancelCutoff) },
+    { key: "slideshowSeconds", value: String(c.slideshowSeconds) },
+    { key: "dailyCodeLimit", value: String(c.dailyCodeLimit) },
+    { key: "dailyMessageLimit", value: String(c.dailyMessageLimit) },
+    { key: "dailyPaymentsPerCustomer", value: String(c.dailyPaymentsPerCustomer) },
     { key: "googleRating", value: c.googleRating != null ? String(c.googleRating) : "" },
     { key: "googleReviews", value: c.googleReviews != null ? String(c.googleReviews) : "" },
     ...[...SOCIAL_SETTINGS].map((key) => ({ key, value: c.social[key as keyof Config["social"]] })),
@@ -599,7 +776,13 @@ export function configToTabs(c: Config): ConfigTabs {
       close: h.closed ? "Closed" : formatTime(h.closeMin),
       note: h.note,
     })),
-    tables: c.tableList.map((t) => ({ table: String(t.number), name: t.name, size: t.size, account: t.account ?? "" })),
+    tables: c.tableList.map((t) => ({
+      table: String(t.number),
+      name: t.name,
+      size: t.size,
+      account: t.account ?? "",
+      image: t.image ? (driveFileId(t.image.replace(/^\/api\/images\//, "")) ?? "") : "",
+    })),
     events: c.events.map((e) => ({
       id: e.id,
       title: e.title,
@@ -619,6 +802,8 @@ export function configToTabs(c: Config): ConfigTabs {
       fee: e.fee ? String(e.fee) : "",
       account: e.account ?? "",
       status: "",
+      image: e.image ? (driveFileId(e.image.replace(/^\/api\/images\//, "")) ?? "") : "",
+      whatsapp: e.whatsapp ?? "",
     })),
     maintenance: c.maintenance.map((m) => ({
       id: m.id,
@@ -637,6 +822,15 @@ export function configToTabs(c: Config): ConfigTabs {
       discount: p.discount ? String(p.discount) : "",
       eventDiscount: p.eventDiscount ? String(p.eventDiscount) : "",
       active: p.active ? "TRUE" : "FALSE",
+    })),
+    images: c.images.map((i) => ({
+      id: i.id,
+      link: i.fileId,
+      group: i.group,
+      title: i.title,
+      order: i.order ? String(i.order) : "",
+      active: "TRUE",
+      url: i.url ?? "",
     })),
   };
 }

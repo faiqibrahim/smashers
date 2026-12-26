@@ -1,6 +1,8 @@
+import Image from "next/image";
 import type { Config } from "@/types";
 import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * `#rates`: one card per session type (Singles / Doubles / Mix) with its hourly
@@ -11,18 +13,11 @@ export function RatesSection({ config }: { config: Config }) {
   const { sessions } = config.pricing;
 
   return (
-    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 py-[110px] sm:px-10">
-      <div className="mb-[54px] flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-            01 / Rates
-          </div>
-          <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-            Pick your session.
-            <br />
-            Pay by the half hour.
-          </h2>
-        </div>
+    <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-6 sm:mb-[54px]">
+        <SectionTitle label="Rates" sub="Prices per table. Book in half hours — half an hour is half the price.">
+          Pick your <em>session</em>
+        </SectionTitle>
       </div>
 
       <div
@@ -42,7 +37,7 @@ export function RatesSection({ config }: { config: Config }) {
       </div>
 
       {config.tableList.length > 0 && (
-        <div className="mt-14">
+        <div className="mt-10 sm:mt-14">
           <div className="mb-5 font-mono text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
             Our tables
           </div>
@@ -51,24 +46,41 @@ export function RatesSection({ config }: { config: Config }) {
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-6 py-5"
+                className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418]"
               >
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-                    Table {String(t.number).padStart(2, "0")}
+                {/* Optional photo (Tables `image`); a table without one shows a neat drawn tile, so every card matches. */}
+                {t.image ? (
+                  <div className="relative aspect-[16/10] w-full bg-[#0d0d11]">
+                    <Image
+                      src={t.image}
+                      alt={`${t.name} table`}
+                      fill
+                      sizes="(min-width: 1280px) 600px, (min-width: 560px) 50vw, 100vw"
+                      className="object-cover"
+                      data-testid={`table-photo-${t.number}`}
+                    />
                   </div>
-                  <div className="mt-1.5 font-display text-[28px] uppercase leading-none text-[var(--text)]">
-                    {t.name}
-                  </div>
-                </div>
-                {t.size && (
-                  <div className="text-right">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9d9da6]">
-                      Court size
-                    </div>
-                    <div className="mt-1 text-[15px] font-bold text-[#e8e8ec]">{t.size}</div>
-                  </div>
+                ) : (
+                  <TableTile name={t.name} number={t.number} />
                 )}
+                <div className="flex items-center justify-between gap-4 px-5 py-5 sm:px-6">
+                  <div>
+                    <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
+                      Table {String(t.number).padStart(2, "0")}
+                    </div>
+                    <div className="mt-1.5 font-display text-[28px] uppercase leading-none text-[var(--text)]">
+                      {t.name}
+                    </div>
+                  </div>
+                  {t.size && (
+                    <div className="text-right">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9d9da6]">
+                        Court size
+                      </div>
+                      <div className="mt-1 text-[15px] font-bold text-[#e8e8ec]">{t.size}</div>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -90,16 +102,34 @@ function RateCard({
   half: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-7 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
+    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 transition sm:p-7-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
       {/* Two lines reserved so prices align when a long name wraps. */}
       <div className="font-mono text-xs uppercase leading-[1.4] tracking-[0.16em] text-[#9d9da6] min-[760px]:min-h-[2.8em]">
         {eyebrow}
       </div>
-      <div className="my-[22px] mb-1.5 font-display text-[46px] text-[var(--text)]">
+      <div className="mb-1 mt-2.5 font-display text-[40px] leading-none text-[var(--text)] sm:my-[22px] sm:mb-1.5 sm:text-[46px] sm:leading-normal">
         {price}
         <span className="font-sans text-[18px] text-[#9d9da6]">{unit}</span>
       </div>
       <div className="text-[13px] text-[#9d9da6]">Per table · {half}</div>
+    </div>
+  );
+}
+
+/** Stand-in for a table without a photo: a drawn table + its name. */
+function TableTile({ name, number }: { name: string; number: number }) {
+  return (
+    <div
+      data-testid={`table-tile-${number}`}
+      className="relative flex aspect-[16/10] w-full flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(90%_70%_at_50%_0%,rgba(255,94,26,.16),transparent_65%),linear-gradient(180deg,#17171c,#0f0f13)]"
+    >
+      <svg aria-hidden viewBox="0 0 200 110" className="w-[46%] max-w-[230px] text-white/25">
+        <path d="M30 30h140l20 50H10z" fill="rgba(47,134,216,.16)" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M100 30v50M20 55h160" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
+        <path d="M100 22v8" stroke="currentColor" strokeWidth="2" />
+        <path d="M24 80v22M176 80v22M50 80v14M150 80v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <div className="font-display text-[clamp(22px,3vw,30px)] uppercase leading-none text-white/30">{name}</div>
     </div>
   );
 }

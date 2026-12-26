@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Quote } from "@/lib/data/types";
 import { money } from "@/lib/format";
+import { codeMessage } from "@/lib/discounts";
 
 /**
  * Total block for the confirm modals: subtotal, the discount the server gave
@@ -18,6 +19,7 @@ export function PromoPrice({
   totalLabel = "Total",
   totalTestId = "modal-total",
   what = "booking",
+  allowCode = true,
 }: {
   quote: Quote | undefined;
   /** Shown until the quote arrives (the plain price). */
@@ -29,6 +31,8 @@ export function PromoPrice({
   totalTestId?: string;
   /** "booking" / "registration" — for the messages. */
   what?: string;
+  /** Offer the "Have a promo code?" field (bookings only since 2026-12-06). */
+  allowCode?: boolean;
 }) {
   const [code, setCode] = useState(appliedCode);
   const [open, setOpen] = useState(!!appliedCode);
@@ -56,6 +60,7 @@ export function PromoPrice({
         </span>
       </div>
 
+      {allowCode && (
       <div className="mt-1">
         {!open ? (
           <button
@@ -68,7 +73,7 @@ export function PromoPrice({
           </button>
         ) : (
           <form
-            className="flex gap-2"
+            className="flex flex-wrap gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               onApply(code.trim());
@@ -82,7 +87,7 @@ export function PromoPrice({
               aria-label="Promo code"
               maxLength={40}
               autoCapitalize="characters"
-              className="min-w-0 flex-1 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3 py-2 font-mono text-[13px] uppercase tracking-[0.08em] text-[var(--text)] outline-none focus:border-[var(--orange-2)]"
+              className="min-w-[150px] flex-1 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3 py-2 font-mono text-[13px] uppercase tracking-[0.08em] text-[var(--text)] outline-none focus:border-[var(--orange-2)]"
             />
             <button
               type="submit"
@@ -92,9 +97,23 @@ export function PromoPrice({
             >
               {loading ? "…" : "Apply"}
             </button>
+            <button
+              type="button"
+              data-testid="promo-cancel"
+              aria-label="Close promo code and go back"
+              onClick={() => {
+                // Back to the plain booking view: drop the field and any code.
+                setOpen(false);
+                setCode("");
+                if (appliedCode) onApply("");
+              }}
+              className="rounded-lg border border-white/15 px-3 text-[13px] font-semibold text-[#c8c8cf] transition-colors hover:border-white/30"
+            >
+              ← Back
+            </button>
           </form>
         )}
-        {status && status !== "none" && (
+        {open && status && status !== "none" && (
           <div
             role="status"
             data-testid="promo-status"
@@ -102,12 +121,13 @@ export function PromoPrice({
           >
             {status === "applied"
               ? `Code ${appliedCode} applied.`
-              : status === "invalid"
-                ? `Code ${appliedCode} isn't valid for this ${what}.`
-                : `You already get a bigger discount, so code ${appliedCode} isn't needed.`}
+              : status === "not-better"
+                ? `You already get a bigger discount, so code ${appliedCode} isn't needed.`
+                : codeMessage(status, appliedCode, what)}
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

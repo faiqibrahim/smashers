@@ -78,7 +78,7 @@ const OLD_EVENT_PRICE: Record<string, string> = {
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
 ]);
-const NEW_TABS = ["Hours", "Tables", "Plans", "Deals"];
+const NEW_TABS = ["Hours", "Tables", "Plans", "Deals", "Images", "Leagues", "League Results"];
 /** Revenue accounts in the books for the default events (accounting sync). */
 const EVENT_ACCOUNTS: Record<string, string> = { "ranking-league": "Leagues", "group-training": "Training Session" };
 
@@ -128,9 +128,10 @@ async function main() {
     });
   };
 
-  const meta = await api<{ properties: { title: string }; sheets: { properties: { sheetId: number; title: string } }[] }>(
-    "?fields=properties.title,sheets.properties(sheetId,title)",
-  );
+  const meta = await api<{
+    properties: { title: string };
+    sheets: { properties: { sheetId: number; title: string; gridProperties?: { columnCount?: number } } }[];
+  }>("?fields=properties.title,sheets.properties(sheetId,title,gridProperties.columnCount)");
   console.log(`Sheet: "${meta.properties.title}" — ${WRITE ? "WRITING" : "dry run (add --write to apply)"}\n`);
   const existing = new Set(meta.sheets.map((s) => s.properties.title));
   const plan: string[] = [];
@@ -181,14 +182,23 @@ async function main() {
   }
 
   // 2. Missing header columns on existing app tabs
-  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables"]) {
+  for (const tab of ["Bookings", "Customers", "Registrations", "Events", "Maintenance", "Tables", "Images"]) {
     if (!existing.has(tab)) continue;
     const head = (await readTab(tab))[0] ?? [];
     const missing = (TABS[tab][0] as string[]).filter((h) => !head.includes(h));
     if (!missing.length) continue;
     plan.push(`+ ${tab}: add column(s) ${missing.join(", ")}`);
     const col = colName(head.length);
+    const sheet = meta.sheets.find((s) => s.properties.title === tab)!.properties;
+    const needCols = head.length + missing.length - (sheet.gridProperties?.columnCount ?? 26);
     steps.push(async () => {
+      // A tab only has so many columns: widen it first when the new headers don't fit.
+      if (needCols > 0) {
+        await api(":batchUpdate", {
+          method: "POST",
+          body: JSON.stringify({ requests: [{ appendDimension: { sheetId: sheet.sheetId, dimension: "COLUMNS", length: needCols } }] }),
+        });
+      }
       await api(`/values/${range(tab, `${col}1`)}?valueInputOption=RAW`, {
         method: "PUT",
         body: JSON.stringify({ values: [missing] }),

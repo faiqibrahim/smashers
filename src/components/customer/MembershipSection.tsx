@@ -1,5 +1,6 @@
 import type { Plan } from "@/types";
 import { money } from "@/lib/format";
+import { SectionTitle } from "./SectionTitle";
 
 /**
  * `#membership`: the active plans from the sheet's Plans tab. Hidden while no
@@ -16,17 +17,12 @@ export function MembershipSection({ plans }: { plans: Plan[] }) {
     <section
       id="membership"
       data-testid="membership"
-      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 pb-[110px] sm:px-10"
+      className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]"
     >
       <div className="mb-[46px]">
-        <div className="mb-3.5 font-mono text-xs uppercase tracking-[0.2em] text-[var(--orange)]">
-          Membership
-        </div>
-        <h2 className="font-display text-[clamp(34px,5vw,64px)] uppercase leading-[0.96] tracking-[-0.01em]">
-          Play more.
-          <br />
-          Pay less.
-        </h2>
+        <SectionTitle label="Membership">
+          Play more. <em>Pay less.</em>
+        </SectionTitle>
       </div>
       <div className="grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 min-[900px]:grid-cols-3">
         {active.map((p) => (

@@ -23,6 +23,8 @@ Read in order, or jump to what you need:
 | [11-observations.md](./11-observations.md) | Quirks, dead code, and conflicts to decide on |
 | [12-deploy.md](./12-deploy.md) | Netlify hosting: connect, custom domain, env vars |
 | [13-sheets-schema.md](./13-sheets-schema.md) | Google Sheets backend: access, tabs, value formats, init script |
+| [14-whatsapp-booking.md](./14-whatsapp-booking.md) | WhatsApp login + booking payment approval, Meta setup ([templates](./whatsapp-templates.md)) |
+| [STATUS.md](./STATUS.md) | **Current status + resume checklist** |
 
 ## Reference material
 - [`../design-reference/`](../design-reference/) — the original imported design

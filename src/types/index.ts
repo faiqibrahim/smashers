@@ -1,3 +1,4 @@
+import type { SiteImage } from "@/lib/images";
 /**
  * Domain types for Smashers Arena.
  *
@@ -21,8 +22,29 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** A date in `YYYY-MM-DD` form. */
 export type DateISO = string;
 
-export type BookingStatus = "confirmed" | "cancelled" | "no-show";
-export type RegistrationStatus = "confirmed" | "cancelled";
+/**
+ * Booking lifecycle (docs/14-whatsapp-booking.md):
+ * `held` (10-min hold, awaiting payment screenshot) → `awaiting` (staff to
+ * approve on WhatsApp; auto-confirms after 15 min) → `confirmed` | `denied`.
+ * Unpaid holds become `expired`. `cancelled` / `no-show` as before.
+ */
+export type BookingStatus =
+  | "held"
+  | "awaiting"
+  | "confirmed"
+  | "denied"
+  | "expired"
+  | "cancelled"
+  | "no-show";
+/** Who approved a payment: staff via WhatsApp, the 15-min auto-confirm, or staff directly. */
+export type Decider = "admin" | "auto" | "staff";
+/**
+ * Event registration (League / Group Training): `awaiting` (payment screenshot
+ * sent; stays pending until staff Confirm/Deny on WhatsApp — no hold, no
+ * auto-confirm) → `confirmed` | `denied`; `cancelled` by the customer (≥ 24 h
+ * before the event) or staff. Free events are confirmed straight away.
+ */
+export type RegistrationStatus = "awaiting" | "confirmed" | "denied" | "cancelled";
 /** Who performed a destructive action (e.g. a cancellation). */
 export type Actor = "admin" | "user";
 
@@ -49,6 +71,11 @@ export interface TableInfo {
   name: string;
   /** Free text, e.g. "15 ft × 28 ft". */
   size: string;
+  /**
+   * Optional photo (Tables `image`: a Drive file name / link / Images id, like
+   * an event's image) → `/api/images/<id>`. Blank = the card without a photo.
+   */
+  image?: string;
   /**
    * Revenue account in the books (Chart of Accounts) that this table's sessions
    * are credited to, e.g. "Table 1". Blank = "Table <number>".
@@ -107,6 +134,14 @@ export interface ArenaEvent {
   fee: number;
   /** Revenue account in the books, e.g. "Leagues" / "Training Session" (blank = not posted). */
   account?: string;
+  /** Banner photo: `/api/images/<driveFileId>` (Events `image` = an Images id or a Drive link); absent = colour banner. */
+  image?: string;
+  /**
+   * Which WhatsApp texts its registrations use (Events `whatsapp`): the club's
+   * own Ranking League / Group Training / Cup templates, or `general` (event
+   * name, days and time filled in). Blank = decided from the id / title.
+   */
+  whatsapp?: "league" | "training" | "cup" | "general";
 }
 
 /**
@@ -172,8 +207,19 @@ export interface Config {
   hours: HoursRule[];
   /** Minutes before closing by which the last booking must end. */
   closingBuffer: number;
-  /** Customers can cancel online until this many minutes before the start (default 60). */
+  /** Customers can cancel online until this many minutes before the start (default 90). */
   cancelCutoff: number;
+  /**
+   * Most WhatsApp sign-up / reset codes the whole site sends per day (default
+   * 200): a cost cap against bots using many networks and numbers at once.
+   */
+  dailyCodeLimit: number;
+  /** Most WhatsApp messages of any kind the site sends per day (default 1000; a review = 1 per staff number). */
+  dailyMessageLimit: number;
+  /** Most payment screenshots one customer can send per day (default 3). */
+  dailyPaymentsPerCustomer: number;
+  /** Club slideshow: seconds per photo (default 5). */
+  slideshowSeconds: number;
   contactPhone: string;
   /** Blank = hidden. */
   contactEmail: string;
@@ -190,12 +236,23 @@ export interface Config {
   /** Where "Google reviews" links to; blank = `mapsUrl`. */
   reviewsUrl: string;
   social: Social;
+  /** Bank-transfer details shown when a customer pays for a held slot (blank = not set up). */
+  bankName: string;
+  bankAccountTitle: string;
+  /** Account number or IBAN. */
+  bankAccountNumber: string;
+  /** IBAN (Settings `bankIban`; blank = not shown). */
+  bankIban: string;
+  /** Payment QR picture: an image URL (`/api/images/<id>`) from Settings `bankQr`; blank = none. */
+  bankQr: string;
   /** Staff portal passcode. Plaintext in the design only — never persist client-side in the port. */
   staffPass: string;
   events: ArenaEvent[];
   maintenance: Maintenance[];
   /** Membership plans (none = no membership offered). */
   plans: Plan[];
+  /** Site photos from the Images tab (active only; see `lib/images.ts`). */
+  images: SiteImage[];
 }
 
 export interface Booking {
@@ -228,6 +285,20 @@ export interface Booking {
   source?: string;
   /** `YYYY-MM-DD` the booking was created. */
   createdAt?: DateISO;
+  /** `held` only: ISO timestamp when the unpaid hold lapses. */
+  holdExpiresAt?: string;
+  /** ISO timestamp the payment screenshot was uploaded (`awaiting` from then). */
+  submittedAt?: string;
+  /** Who decided the payment (WhatsApp tap / 15-min auto / staff). */
+  decidedBy?: Decider;
+  /** ISO timestamp of that decision. */
+  decidedAt?: string;
+  /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
+  screenshot?: string;
+  /** ISO timestamp of the customer's last change of date / time / tables. */
+  changedAt?: string;
+  /** What it was before that change, e.g. "Fri 4 Dec, 6:00 PM – 7:00 PM · DC203". */
+  changedFrom?: string;
 }
 
 export interface User {
@@ -235,7 +306,7 @@ export interface User {
   lastName: string;
   /** Unique key / identity. */
   phone: string;
-  /** Plaintext in the design only; `null` for walk-ins. */
+  /** Demo mode only (plaintext in localStorage); always `null` from the API — hashes never leave the server. */
   password: string | null;
   /** Contact email (required at sign-up; older accounts may have none). */
   email?: string;
@@ -263,6 +334,15 @@ export interface Registration {
   baseTotal?: number;
   /** The discount / deal applied (blank = none). */
   deal?: string;
+  /** ISO timestamp the payment screenshot was uploaded. */
+  submittedAt?: string;
+  /** Who decided the payment (WhatsApp tap / staff). */
+  decidedBy?: Decider;
+  decidedAt?: string;
+  /** Server: storage link to the payment screenshot. Owner sees only "uploaded". Never public. */
+  screenshot?: string;
+  /** Present when `status === 'cancelled'`. */
+  cancelledBy?: Actor;
 }
 
 /** The logged-in customer. Role is always `user`; `null` when logged out. */
@@ -271,4 +351,65 @@ export interface Session {
   phone: string;
   firstName: string;
   lastName: string;
+}
+
+// ── Leagues: rankings + results (sheet tabs Leagues / League Results, client 2026-12-25) ──
+
+/** A league that was played (Leagues tab). */
+export interface League {
+  id: string;
+  name: string;
+  /** The day it was played (`YYYY-MM-DD`), "" when not given. */
+  dateISO: string;
+  /** Optional free text (format, venue note …). */
+  note: string;
+}
+
+/** One player's final result in one league (League Results tab, typed by staff). */
+export interface LeagueResult {
+  leagueId: string;
+  /** Final position (1 = winner); 0 when not given. */
+  position: number;
+  /** The player's name as typed. */
+  player: string;
+  /** Optional: links the row to the player's website account (and photo). */
+  phone: string;
+  /** Ranking points awarded in this league (decided by the club, typed by hand). */
+  points: number;
+}
+
+/** A player as shown publicly: name, points, photo — never their phone. */
+export interface RankedPlayer {
+  /** 1-based rank; tied points share a rank (1, 2, 2, 4). */
+  rank: number;
+  name: string;
+  points: number;
+  /** Leagues this player has results in. */
+  leagues: number;
+  /** Best final position across leagues (0 = unknown). */
+  best: number;
+  /** Profile photo URL, when the player uploaded one. */
+  photo?: string;
+}
+
+export interface LeagueStanding {
+  position: number;
+  name: string;
+  points: number;
+  photo?: string;
+}
+
+export interface LeagueSummary extends League {
+  players: number;
+  /** Position-1 player's name ("" when none). */
+  winner: string;
+  standings: LeagueStanding[];
+}
+
+/** Everything the Leagues page shows. */
+export interface LeagueBoard {
+  /** Every player, highest total first (the Top 5 are the first five). */
+  ranking: RankedPlayer[];
+  /** Leagues with results, newest first. */
+  leagues: LeagueSummary[];
 }

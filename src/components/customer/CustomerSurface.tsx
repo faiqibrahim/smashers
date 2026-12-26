@@ -12,6 +12,9 @@ import { NoiseOverlay } from "./NoiseOverlay";
 import { SiteNav } from "./SiteNav";
 import { Hero } from "./Hero";
 import { Marquee } from "./Marquee";
+import { ClubSlideshow } from "./ClubSlideshow";
+import { ClubGallery } from "./ClubGallery";
+import { imagesIn } from "@/lib/images";
 import { RatesSection } from "./RatesSection";
 import { CTABand } from "./CTABand";
 import { SiteFooter } from "./SiteFooter";
@@ -23,6 +26,10 @@ import { AuthModal } from "./modals/AuthModal";
 import { AccountModal } from "./modals/AccountModal";
 import { StaffModal } from "./modals/StaffModal";
 import { MembershipSection } from "./MembershipSection";
+import { LeaguesPage } from "./leagues/LeaguesPage";
+import { WhatsAppButton } from "./WhatsAppButton";
+import { AppServiceWorker } from "./InstallApp";
+import { isLink } from "@/lib/contact";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -34,29 +41,29 @@ function subscribeToClock(onChange: () => void) {
  * Customer site orchestrator. The `ToastProvider` wraps the body so feature
  * components can raise toasts; the actual page lives in `CustomerContent`.
  */
-export function CustomerSurface() {
+export function CustomerSurface({ page = "home" }: { page?: "home" | "leagues" }) {
   return (
     <ToastProvider>
-      <CustomerContent />
+      <CustomerContent page={page} />
     </ToastProvider>
   );
 }
 
-function CustomerContent() {
+function CustomerContent({ page }: { page: "home" | "leagues" }) {
   const { data: configData } = useConfig();
   const { data: sessionData } = useSession();
   const config = configData ?? DEFAULT_CONFIG;
   const session = sessionData ?? null;
 
   // Modal state: the auth modal (with its initial tab) and the account modal.
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
   const { data: staffView = false } = useStaffAuth();
   const staffLogout = useStaffLogout();
 
-  const openAuth = useCallback((tab: "login" | "register" = "login") => {
+  const openAuth = useCallback((tab: "login" | "register" | "forgot" = "login") => {
     setAuthTab(tab);
     setAuthOpen(true);
   }, []);
@@ -77,9 +84,15 @@ function CustomerContent() {
         onAccount={openAccount}
         onLogin={() => openAuth("login")}
       />
+      {page === "leagues" ? (
+        <main>
+          <LeaguesPage />
+        </main>
+      ) : (
       <main>
         <Hero config={config} />
         <Marquee />
+        <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} />
         <RatesSection config={config} />
         <LiveSection config={config} />
         <BookingSection
@@ -89,14 +102,18 @@ function CustomerContent() {
           onRequestLogin={() => openAuth("login")}
         />
         <EventsSection
-          events={config.events}
+          config={config}
           session={session}
           onRequestLogin={() => openAuth("login")}
         />
         <MembershipSection plans={config.plans} />
+        <ClubGallery images={imagesIn(config.images, "club")} />
         <CTABand />
         <VisitSection config={config} />
       </main>
+      )}
+      <AppServiceWorker />
+      {isLink(config.social.wa) && <WhatsAppButton href={config.social.wa.trim()} />}
       <SiteFooter
         config={config}
         openNow={openNow}
@@ -114,6 +131,10 @@ function CustomerContent() {
         tableList={config.tableList}
         sessions={config.pricing.sessions}
         cancelCutoff={config.cancelCutoff}
+        onForgotPassword={() => {
+          setAccountOpen(false);
+          openAuth("forgot");
+        }}
       />
     </>
   );

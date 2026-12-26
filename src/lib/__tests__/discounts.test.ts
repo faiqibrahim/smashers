@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activePlan, bestDiscount, type Deal, type DiscountContext } from "@/lib/discounts";
+import { activePlan, bestDiscount, codeMessage, codeRejected, type Deal, type DiscountContext } from "@/lib/discounts";
 import type { Plan } from "@/types";
 
 const deal = (over: Partial<Deal> = {}): Deal => ({
@@ -60,6 +60,20 @@ describe("bestDiscount", () => {
     const members = deal({ plans: ["gold"], percent: 50 });
     expect(bestDiscount([members], ctx()).amount).toBe(0);
     expect(bestDiscount([members], ctx({ plan: gold })).amount).toBe(1000);
+  });
+});
+
+describe("promo code rejection reasons", () => {
+  const code = (over: Partial<Deal>) => deal({ code: "SUMMER", ...over });
+  it("unknown, switched off, expired, or conditions don't fit", () => {
+    expect(bestDiscount([], ctx({ code: "nope" })).codeStatus).toBe("invalid");
+    expect(bestDiscount([code({ active: false })], ctx({ code: "summer" })).codeStatus).toBe("inactive");
+    expect(bestDiscount([code({ to: "2026-12-01" })], ctx({ code: "SUMMER" })).codeStatus).toBe("expired");
+    expect(bestDiscount([code({ days: [6] })], ctx({ code: "SUMMER" })).codeStatus).toBe("not-eligible");
+    expect(bestDiscount([code({})], ctx({ code: "SUMMER" }))).toMatchObject({ codeStatus: "applied", amount: 200 });
+    expect(codeRejected("expired")).toBe(true);
+    expect(codeRejected("not-better")).toBe(false);
+    expect(codeMessage("expired", "SUMMER")).toBe("Code SUMMER has expired.");
   });
 });
 

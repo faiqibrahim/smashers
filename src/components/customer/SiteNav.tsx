@@ -57,6 +57,26 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
   const [menuTop, setMenuTop] = useState(64);
   const navRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
+  // Computers: the menu link of the section on screen is underlined in orange (client, 2026-12-28).
+  const [section, setSection] = useState<string | null>(null);
+  useEffect(() => {
+    if (pathname !== "/") return;
+    const els = NAV_LINKS.map((l) => l.href.split("#")[1]).flatMap((id) => {
+      const el = id ? document.getElementById(id) : null;
+      return el ? [el] : [];
+    });
+    const seen = new Map<string, boolean>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+        setSection(els.find((el) => seen.get(el.id))?.id ?? null);
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [pathname]);
+  const isActive = (href: string) => (href.startsWith("/#") ? pathname === "/" && section === href.slice(2) : pathname === href);
 
   // While the menu is open: Esc closes it, the page behind doesn't scroll, and
   // widening past the breakpoint (rotating a tablet) closes it.
@@ -110,7 +130,10 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
           <Link
             key={l.href}
             href={l.href}
-            className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)]"
+            aria-current={isActive(l.href) ? "true" : undefined}
+            className={`relative py-1.5 no-underline transition-colors hover:text-[var(--orange-2)] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:origin-left after:rounded-full after:bg-[var(--orange)] after:transition-transform after:duration-300 ${
+              isActive(l.href) ? "text-white after:scale-x-100" : "text-[#c8c8cf] after:scale-x-0"
+            }`}
           >
             {l.label}
           </Link>
@@ -180,22 +203,26 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
 
     {menuOpen && (
       <div className="fixed inset-0 z-[89] min-[820px]:hidden" data-testid="site-menu-layer">
-        <button type="button" aria-label="Close menu" onClick={close} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
+        <button type="button" aria-label="Close menu" onClick={close} className="absolute inset-0 animate-[sm-fade-in_0.2s_ease-out] bg-black/60 backdrop-blur-[2px] motion-reduce:animate-none" />
         <div
           id="site-menu"
           role="dialog"
           aria-label="Site menu"
           data-testid="site-menu"
           style={{ top: menuTop, maxHeight: `calc(100dvh - ${menuTop}px)` }}
-          className="absolute inset-x-0 overflow-y-auto overscroll-contain border-b border-white/[0.08] bg-[#0d0d10] px-4 pb-6 pt-2 shadow-[0_24px_60px_rgba(0,0,0,.6)] sm:px-10"
+          className="absolute inset-x-0 animate-[sm-appear_0.26s_cubic-bezier(0.22,0.8,0.3,1)] overflow-y-auto overscroll-contain border-b border-white/[0.08] bg-[#0d0d10] px-4 pb-6 pt-2 shadow-[0_24px_60px_rgba(0,0,0,.6)] motion-reduce:animate-none sm:px-10"
         >
           <div className="mb-1 flex items-center gap-2 py-2 font-mono text-[11px] uppercase tracking-[0.16em]" style={{ color: statusColor }}>
             <span className="h-2 w-2 rounded-full" style={{ background: statusColor, boxShadow: `0 0 10px ${statusColor}` }} />
             {statusText}
           </div>
           <ul className="flex flex-col">
-            {MENU_LINKS.map((l) => (
-              <li key={l.href} className="border-b border-white/[0.06] last:border-b-0">
+            {MENU_LINKS.map((l, i) => (
+              <li
+                key={l.href}
+                className="animate-[sm-appear_0.32s_ease-out_both] border-b border-white/[0.06] last:border-b-0 motion-reduce:animate-none"
+                style={{ animationDelay: `${40 + i * 28}ms` }}
+              >
                 <Link
                   href={l.href}
                   onClick={go(l.href)}

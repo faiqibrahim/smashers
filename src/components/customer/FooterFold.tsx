@@ -27,7 +27,7 @@ export function FooterFold({ title, aside, children, testId }: { title: string; 
           </span>
         </span>
       </button>
-      <div className={`${open ? "" : "max-[559px]:hidden"} max-[559px]:pb-5`}>{children}</div>
+      <div className={`${open ? "max-[559px]:animate-[sm-appear_0.26s_ease-out]" : "max-[559px]:hidden"} max-[559px]:pb-5`}>{children}</div>
     </div>
   );
 }

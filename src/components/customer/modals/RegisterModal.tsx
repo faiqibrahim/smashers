@@ -9,6 +9,7 @@ import { money } from "@/lib/format";
 import { clockLabel } from "@/lib/time";
 import { fromISODate } from "@/lib/date";
 import { ModalShell, ModalError } from "./ModalShell";
+import { SentCard } from "./SentCard";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
 
@@ -124,13 +125,10 @@ export function RegisterModal({
       <ModalShell open={open} onClose={onClose} maxWidth="max-w-[460px]" testId="register-modal">
         <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">Registration sent</div>
         <h3 className="mb-4 pr-8 font-display text-[26px] uppercase leading-[1.05]">{event.title}</h3>
-        <div
-          data-testid="reg-awaiting"
-          className="mb-4 rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13.5px] leading-[1.55] text-[#c8c8cf]"
-        >
-          <b>Payment received.</b> Your registration is <b>pending</b>{" "}until Smashers checks the payment — you&apos;ll get
-          a WhatsApp message once it&apos;s approved. You can see it under <b>My bookings</b>.
-        </div>
+        <SentCard testId="reg-awaiting" title="Request sent" steps={["Days picked", "Payment sent", "Club confirms"]}>
+          Your registration is <b className="text-white">pending</b>{" "}until Smashers checks the payment — you&apos;ll get
+          a WhatsApp message once it&apos;s approved. You can see it under <b className="text-white">My bookings</b>.
+        </SentCard>
         <button
           type="button"
           data-testid="reg-done"

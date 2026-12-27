@@ -7,6 +7,7 @@ import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 import { SectionTitle } from "./SectionTitle";
 import { Skeleton } from "./Skeleton";
+import { SwipeRow } from "./SwipeRow";
 
 /** Photos before "View all": one big + four (a full block on every screen). */
 const INITIAL = 5;
@@ -187,7 +188,7 @@ function Lightbox({
       role="dialog"
       aria-modal="true"
       aria-label={`Photo ${index + 1} of ${count}`}
-      className="fixed inset-0 z-[100] flex flex-col bg-[rgba(6,6,8,0.96)] backdrop-blur-[4px]"
+      className="fixed inset-0 z-[100] flex animate-[sm-fade-in_0.2s_ease-out] flex-col bg-[rgba(6,6,8,0.96)] backdrop-blur-[4px] motion-reduce:animate-none"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -281,18 +282,16 @@ function NavButton({ dir, onClick }: { dir: "prev" | "next"; onClick: () => void
  * next), dots underneath, tap = full screen. Bigger screens keep the photo wall.
  */
 function PhoneStrip({ images, onOpen }: { images: SiteImage[]; onOpen: (i: number) => void }) {
-  const row = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
-  const onScroll = () => {
-    const el = row.current;
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
     const first = el?.firstElementChild as HTMLElement | null;
     if (!el || !first) return;
     setAt(Math.min(images.length - 1, Math.round(el.scrollLeft / (first.offsetWidth + 10))));
   };
   return (
     <div className="sm:hidden" data-testid="gallery-strip">
-      <div
-        ref={row}
+      <SwipeRow
         onScroll={onScroll}
         className="-mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
@@ -310,7 +309,7 @@ function PhoneStrip({ images, onOpen }: { images: SiteImage[]; onOpen: (i: numbe
             </span>
           </button>
         ))}
-      </div>
+      </SwipeRow>
       {images.length > 1 && (
         <div className="mt-3.5 flex justify-center gap-1.5" aria-hidden>
           {images.map((img, i) => (

@@ -33,7 +33,12 @@ export interface StoredRow {
 }
 
 export interface TableStore {
-  read(tab: TabName, opts?: { fresh?: boolean }): Promise<StoredRow[]>;
+  /**
+   * `fresh`: always ask the sheet. `maxAgeMs`: a copy up to that old is fine, and
+   * visitors asking at the same moment share one sheet read (busy times — the
+   * public bookings list, client 2026-12-28). Never use `maxAgeMs` before a write.
+   */
+  read(tab: TabName, opts?: { fresh?: boolean; maxAgeMs?: number }): Promise<StoredRow[]>;
   append(tab: TabName, row: Row): Promise<void>;
   update(tab: TabName, rowNumber: number, row: Row): Promise<void>;
   /** Replace every data row (keeps the header row). */
@@ -117,14 +122,38 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
   const { api } = "api" in creds ? creds : createSheetsClient(creds);
   const headers = new Map<TabName, string[]>();
   const cache = new Map<TabName, { at: number; rows: StoredRow[] }>();
+  // Reads under way (shared by `maxAgeMs` readers) and a write counter per tab, so a
+  // read that started before a write never refills the cache with the old rows.
+  const inflight = new Map<TabName, Promise<StoredRow[]>>();
+  const writes = new Map<TabName, number>();
+  const wrote = (tab: TabName) => {
+    writes.set(tab, (writes.get(tab) ?? 0) + 1);
+    cache.delete(tab);
+    inflight.delete(tab);
+  };
 
   const range = (tab: TabName, a1 = "") => encodeURIComponent(`'${tab}'${a1 ? `!${a1}` : ""}`);
 
-  async function read(tab: TabName, opts: { fresh?: boolean } = {}): Promise<StoredRow[]> {
+  async function read(tab: TabName, opts: { fresh?: boolean; maxAgeMs?: number } = {}): Promise<StoredRow[]> {
     const hit = cache.get(tab);
-    if (!opts.fresh && hit && CACHED_TABS.has(tab) && Date.now() - hit.at < CACHE_MS) {
+    if (opts.maxAgeMs) {
+      if (hit && Date.now() - hit.at < opts.maxAgeMs) return hit.rows;
+      const running = inflight.get(tab);
+      if (running) return running;
+    } else if (!opts.fresh && hit && CACHED_TABS.has(tab) && Date.now() - hit.at < CACHE_MS) {
       return hit.rows;
     }
+    const gen = writes.get(tab) ?? 0;
+    const p = load(tab, gen);
+    inflight.set(tab, p);
+    try {
+      return await p;
+    } finally {
+      if (inflight.get(tab) === p) inflight.delete(tab);
+    }
+  }
+
+  async function load(tab: TabName, gen: number): Promise<StoredRow[]> {
     const data = await api<{ values?: string[][] }>(
       `/values/${range(tab)}?valueRenderOption=FORMATTED_VALUE`,
     );
@@ -140,7 +169,7 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
       });
       rows.push({ rowNumber: i + 2, row });
     });
-    cache.set(tab, { at: Date.now(), rows });
+    if ((writes.get(tab) ?? 0) === gen) cache.set(tab, { at: Date.now(), rows });
     return rows;
   }
 
@@ -161,7 +190,7 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
         method: "POST",
         body: JSON.stringify({ values: [toCells(head, row)] }),
       });
-      cache.delete(tab);
+      wrote(tab);
     },
     async update(tab, rowNumber, row) {
       const head = await headerOf(tab);
@@ -169,7 +198,7 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
         method: "PUT",
         body: JSON.stringify({ values: [toCells(head, row)] }),
       });
-      cache.delete(tab);
+      wrote(tab);
     },
     async replaceAll(tab, rows) {
       const head = await headerOf(tab);
@@ -180,7 +209,7 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
           body: JSON.stringify({ values: rows.map((r) => toCells(head, r)) }),
         });
       }
-      cache.delete(tab);
+      wrote(tab);
     },
   };
 }

@@ -43,7 +43,7 @@ export function ViewablePhoto({ src, name, className = "", children }: { src: st
             aria-label={`${name}'s photo`}
             data-testid="photo-viewer"
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-[300] flex flex-col items-center justify-center gap-4 bg-[rgba(6,6,8,0.94)] p-5 backdrop-blur-[6px]"
+            className="fixed inset-0 z-[300] flex animate-[sm-fade-in_0.2s_ease-out] flex-col items-center justify-center gap-4 motion-reduce:animate-none bg-[rgba(6,6,8,0.94)] p-5 backdrop-blur-[6px]"
           >
             <button
               type="button"

@@ -53,7 +53,7 @@ export function SiteFooter({
                 aria-label={s.name}
                 title={s.name}
                 data-testid={`social-${s.key}`}
-                className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.05] text-[#e6e6ea] no-underline transition-colors hover:border-transparent hover:bg-[var(--brand)] hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-[10px] border sm:h-10 sm:w-10 border-white/10 bg-white/[0.05] text-[#e6e6ea] no-underline transition-colors hover:border-transparent hover:bg-[var(--brand)] hover:text-white"
                 style={{ "--brand": BRAND[s.key] } as CSSProperties}
               >
                 <SocialIcon name={s.key} size={19} />
@@ -78,12 +78,12 @@ export function SiteFooter({
           )}
           <div className="mt-3 flex flex-col text-sm leading-[1.8] text-[#9d9da6]">
             {config.contactPhone && (
-              <a href={telHref(config.contactPhone)} className="no-underline hover:text-[var(--orange-2)]">
+              <a href={telHref(config.contactPhone)} className="no-underline hover:text-[var(--orange-2)] max-sm:inline-block max-sm:py-2">
                 {config.contactPhone}
               </a>
             )}
             {config.contactEmail && (
-              <a href={`mailto:${config.contactEmail}`} className="no-underline hover:text-[var(--orange-2)]">
+              <a href={`mailto:${config.contactEmail}`} className="no-underline hover:text-[var(--orange-2)] max-sm:inline-block max-sm:py-2">
                 {config.contactEmail}
               </a>
             )}
@@ -118,7 +118,7 @@ export function SiteFooter({
         </FooterFold>
 
         <FooterFold title="Explore" testId="footer-explore">
-          <div className="flex flex-col gap-[11px] text-sm">
+          <div className="flex flex-col gap-[11px] text-sm max-sm:gap-0">
             {[
               { href: "/#rates", label: "Rates" },
               { href: "/#booking", label: "Book a table" },
@@ -130,7 +130,7 @@ export function SiteFooter({
               <a
                 key={i}
                 href={l.href}
-                className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)]"
+                className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)] max-sm:py-2.5 max-sm:text-[15px]"
               >
                 {l.label}
               </a>

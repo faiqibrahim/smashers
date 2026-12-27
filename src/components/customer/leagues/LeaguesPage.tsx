@@ -132,7 +132,7 @@ function TopFive({ players }: { players: RankedPlayer[] }) {
           <div
             key={`${p.rank}-${p.name}`}
             data-testid={`top-${i + 1}`}
-            className={`group relative overflow-hidden rounded-2xl border bg-[#141418] ${
+            className={`group relative overflow-hidden rounded-2xl border bg-[#141418] transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_18px_44px_rgba(0,0,0,.45)] ${
               i === 0
                 ? "col-span-2 border-[rgba(255,94,26,0.55)] shadow-[0_20px_60px_rgba(255,94,26,0.18)] sm:col-span-1"
                 : "border-white/[0.08]"

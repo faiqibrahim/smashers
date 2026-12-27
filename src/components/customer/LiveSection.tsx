@@ -63,7 +63,7 @@ export function LiveSection({ config, loading = false }: { config: Config; loadi
                   key={t.table}
                   data-testid={`live-table-${t.table}`}
                   data-state={board ? t.state : undefined}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] px-4 py-3.5 sm:px-5 sm:py-4 min-[900px]:min-h-[96px]"
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141418] transition-[border-color,background-color] duration-300 hover:border-[rgba(255,94,26,0.3)] hover:bg-[#17171c] px-4 py-3.5 sm:px-5 sm:py-4 min-[900px]:min-h-[96px]"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-display text-[19px] uppercase leading-none sm:text-[22px]">{t.name}</div>
@@ -112,7 +112,7 @@ export function LiveSection({ config, loading = false }: { config: Config; loadi
             {board?.upcoming.map((u, i) => (
               <div
                 key={u.key}
-                className={`${!more && i >= PHONE_N ? "max-sm:hidden " : ""}grid grid-cols-[86px_1fr] items-center gap-3 border-b border-white/[0.06] py-2.5 last:border-b-0 min-[480px]:grid-cols-[96px_1fr_auto]`}
+                className={`${!more && i >= PHONE_N ? "max-sm:hidden " : i >= PHONE_N ? "max-sm:animate-[sm-appear_0.3s_ease-out] " : ""}grid grid-cols-[86px_1fr] items-center gap-3 border-b border-white/[0.06] py-2.5 last:border-b-0 min-[480px]:grid-cols-[96px_1fr_auto]`}
               >
                 <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#9d9da6]">{u.day}</div>
                 <div className="min-w-0">

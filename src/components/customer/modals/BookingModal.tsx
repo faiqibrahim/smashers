@@ -6,7 +6,8 @@ import type { BookingPending } from "../booking/BookingSection";
 import { useBookings, useCreateBooking, useQuote, useSubmitPayment } from "@/lib/hooks";
 import { useToast } from "@/components/ui";
 import { money } from "@/lib/format";
-import { APPROVAL_MINUTES } from "@/lib/bookingStatus";
+import { APPROVAL_MINUTES, approvalDeadline } from "@/lib/bookingStatus";
+import { SentCard } from "./SentCard";
 import { ModalShell, ModalError } from "./ModalShell";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
@@ -155,6 +156,9 @@ export function BookingModal({
   };
 
   const secsLeft = (iso?: string) => (iso ? Math.max(0, Math.floor(Date.parse(iso) / 1000) - now) : 0);
+  // Seconds until an awaiting booking confirms by itself (15 min after the screenshot).
+  const deadline = booking ? approvalDeadline(booking) : null;
+  const autoLeft = deadline ? Math.max(0, Math.floor(deadline / 1000) - now) : null;
   const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const total = booking?.total ?? quote.data?.total ?? pending.total;
 
@@ -242,10 +246,15 @@ export function BookingModal({
 
       {/* 4. Awaiting staff approval / outcomes. */}
       {heldId && status === "awaiting" && (
-        <Note testId="book-awaiting">
-          <b>Payment received.</b>{" "}Smashers is checking it now — you&apos;ll get a WhatsApp confirmation, usually
-          within {APPROVAL_MINUTES} minutes. Your slot stays reserved meanwhile; you can close this window.
-        </Note>
+        <SentCard
+          testId="book-awaiting"
+          title="Request sent"
+          steps={["Slot held", "Payment sent", "Club confirms"]}
+          secsLeft={autoLeft}
+        >
+          Smashers is checking your payment. You&apos;ll get a <b className="text-white">WhatsApp confirmation</b>, usually
+          within {APPROVAL_MINUTES} minutes. Your slot stays reserved — you can close this window.
+        </SentCard>
       )}
       {heldId && status === "confirmed" && (
         <Note testId="book-confirmed" tone="ok">

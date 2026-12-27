@@ -324,7 +324,8 @@ export function AuthModal({
       )}
 
       <form
-        className="flex flex-col gap-3"
+        key={`${tab}-${step}`}
+        className="flex animate-[sm-appear_0.24s_ease-out] flex-col gap-3 motion-reduce:animate-none"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

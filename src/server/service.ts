@@ -69,7 +69,11 @@ import type { League, LeagueBoard, LeagueResult } from "@/types";
 import type { BookingMessage, Decision, RegistrationMessage, WhatsApp } from "./whatsapp";
 import { eventKind, eventKindFor, longDate, timeRange } from "./whatsapp";
 
+/** How old the shared public bookings list may be (ms); the grid polls every few seconds anyway. */
+const LIST_MAX_AGE_MS = 4000;
+
 /** WhatsApp codes for sign-up and password reset (docs/14-whatsapp-booking.md). */
+
 export const CODE_TTL_MS = 10 * 60_000;
 export const CODE_MAX_ATTEMPTS = 5;
 export const SENDS_PER_PHONE = 3; // per 15 minutes
@@ -482,9 +486,10 @@ export function createService({
    * Bookings with the hold / approval timers applied as of now: `value` is the
    * effective booking (expired holds, auto-confirms), `stored` is the sheet row.
    */
-  async function readBookings() {
+  /** Bookings, always fresh — `maxAgeMs` only for the public list (listBookings), never before a write. */
+  async function readBookings(opts: { maxAgeMs?: number } = {}) {
     const t = now();
-    return (await store.read(TABS.bookings, { fresh: true }))
+    return (await store.read(TABS.bookings, opts.maxAgeMs ? { maxAgeMs: opts.maxAgeMs } : { fresh: true }))
       .map((s) => ({ rowNumber: s.rowNumber, raw: s.row, stored: bookingFromRow(s.row) }))
       .filter((x): x is { rowNumber: number; raw: Row; stored: Booking } => x.stored !== null)
       .map((x) => ({ ...x, value: effectiveBooking(x.stored, t) }));
@@ -863,7 +868,9 @@ export function createService({
 
     // ── Bookings ──
     async listBookings(caller: Caller): Promise<Booking[]> {
-      const all = (await readBookings()).map((x) => x.value);
+      // Busy times (client, 2026-12-28): everyone looking at the grid within a few seconds
+      // shares one sheet read; booking, paying and cancelling still read fresh.
+      const all = (await readBookings({ maxAgeMs: LIST_MAX_AGE_MS })).map((x) => x.value);
       if (caller.staff) return all;
       const mine = caller.customer?.phone;
       return all.map((b) => (mine && b.phone === mine ? forOwner(b) : redactBooking(b)));

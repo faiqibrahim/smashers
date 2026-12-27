@@ -137,7 +137,7 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
           )}
         </div>
         {choosing && !busy && (
-          <div className="mt-2.5 flex flex-col gap-2 rounded-xl border border-white/10 bg-[#16161b] p-2" data-testid="photo-source">
+          <div className="mt-2.5 flex animate-[sm-appear_0.22s_ease-out] flex-col gap-2 rounded-xl border border-white/10 bg-[#16161b] p-2 motion-reduce:animate-none" data-testid="photo-source">
             <button
               type="button"
               data-testid="photo-camera"

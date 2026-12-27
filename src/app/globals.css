@@ -38,6 +38,8 @@
   so alias them once here (single source of truth stays the `@theme` block).
 */
 :root {
+  /* Phones: height of the bottom tab bar (TabBar.tsx); 0 from 640 px up. */
+  --tabbar-h: 0px;
   --orange: var(--color-orange);
   --orange-2: var(--color-orange-2);
   --acid: var(--color-acid);
@@ -146,6 +148,67 @@ html {
   }
 }
 
+/* Smooth, app-like motion (client, 2026-12-28). */
+@keyframes sm-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sm-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+/* Phones: windows slide up from the bottom and back down. */
+@keyframes sm-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sm-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+/* Phones: full-screen pages (My bookings) slide in from the right and back out. */
+@keyframes sm-page-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes sm-page-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* A soft ring spreading out (SentCard). */
+@keyframes sm-ripple {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+/* The ✓ drawing itself (SentCard). */
+@keyframes sm-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* Content that appears (menus, folds, "Show more"): a soft fade + lift. */
+@keyframes sm-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 /* The bouncing ball (hero + CTA band). */
 @keyframes sm-bounce {
   0%,
@@ -174,5 +237,29 @@ html {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* Phones: the app tab bar (TabBar.tsx) — the page ends above it. */
+@media (max-width: 639.98px) {
+  :root {
+    --tabbar-h: calc(62px + env(safe-area-inset-bottom));
+  }
+  body {
+    padding-bottom: var(--tabbar-h);
+  }
+  /* Easier to read in sunlight (client, 2026-12-28): the small grey texts a shade lighter on phones. */
+  .theme-customer,
+  :root {
+    --text-faint: #8e8e98;
+  }
+  [class~="text-[#6b6b74]"] {
+    color: #8e8e98;
+  }
+  [class~="text-[#85858d]"] {
+    color: #a0a0aa;
+  }
+  [class~="text-[#9d9da6]"] {
+    color: #b2b2bb;
   }
 }

@@ -166,7 +166,7 @@ export function BookingBar({
   return (
     <div
       data-testid="booking-bar"
-      className="sticky bottom-0 z-[5] -mx-5 mt-4 flex items-center gap-3 border-t border-[rgba(255,94,26,0.35)] bg-[rgba(14,14,18,0.97)] px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_rgba(0,0,0,.5)] backdrop-blur-[8px] sm:-mx-10 min-[900px]:hidden"
+      className="sticky bottom-[var(--tabbar-h)] z-[5] -mx-5 mt-4 flex items-center gap-3 border-t border-[rgba(255,94,26,0.35)] bg-[rgba(14,14,18,0.97)] px-4 pb-3 pt-3 sm:bottom-0 sm:pb-[max(14px,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_rgba(0,0,0,.5)] backdrop-blur-[8px] sm:-mx-10 min-[900px]:hidden"
     >
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] text-[#c8c8cf]">

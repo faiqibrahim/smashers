@@ -160,8 +160,8 @@ export function AccountModal({
   };
 
   return (
-    <ModalShell open={open} onClose={onClose} maxWidth="max-w-[580px]" align="top" testId="account-modal">
-      <div className="mb-6 flex items-end justify-between pr-[30px]">
+    <ModalShell open={open} onClose={onClose} maxWidth="max-w-[580px]" align="top" testId="account-modal" phoneFull>
+      <div className="mb-6 flex items-end justify-between sm:pr-[30px]">
         <div>
           <div className="mb-1.5 font-mono text-[11px] tracking-[0.16em] text-[var(--orange-2)]">
             Your account
@@ -178,7 +178,7 @@ export function AccountModal({
         </button>
       </div>
 
-      <div className="mb-4 flex gap-1 rounded-[11px] border border-white/[0.08] bg-white/[0.03] p-1" role="tablist">
+      <div className="mb-4 flex gap-1 rounded-[11px] border border-white/[0.08] bg-white/[0.03] p-1 max-sm:sticky max-sm:top-[calc(60px+env(safe-area-inset-top))] max-sm:z-[5] max-sm:bg-[#141418] max-sm:shadow-[0_8px_20px_rgba(0,0,0,0.45)]" role="tablist">
         {(
           [
             ["upcoming", "Upcoming", view.upcoming.length],
@@ -204,11 +204,11 @@ export function AccountModal({
       </div>
 
       {tab === "profile" ? (
-        <div className="sm:-mr-2 sm:max-h-[min(640px,66vh)] sm:overflow-y-auto sm:overscroll-contain sm:pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
+        <div key="profile" className="animate-[sm-appear_0.24s_ease-out] motion-reduce:animate-none sm:-mr-2 sm:max-h-[min(640px,66vh)] sm:overflow-y-auto sm:overscroll-contain sm:pr-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.18)_transparent]">
           <ProfilePanel onForgot={onForgotPassword} />
         </div>
       ) : (
-      <>
+      <div key={tab} className="animate-[sm-appear_0.24s_ease-out] motion-reduce:animate-none">
       {tab === "history" && view.stats.sessions > 0 && (
         <div data-testid="account-stats" className="mb-3 grid grid-cols-3 gap-2 text-center">
           <Stat value={String(view.stats.sessions)} label={view.stats.sessions === 1 ? "session played" : "sessions played"} />
@@ -292,7 +292,7 @@ export function AccountModal({
       ) : (
         <EmptyNote>No event registrations yet.</EmptyNote>
       )}
-      </>
+      </div>
       )}
 
       {changing && config && (

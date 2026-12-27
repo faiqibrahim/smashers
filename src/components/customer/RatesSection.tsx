@@ -4,6 +4,7 @@ import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
 import { SectionTitle } from "./SectionTitle";
 import { Skeleton } from "./Skeleton";
+import { SwipeRow } from "./SwipeRow";
 
 /**
  * `#rates`: one card per session type (Singles / Doubles / Mix) with its hourly
@@ -71,22 +72,22 @@ export function RatesSection({ config, loading = false }: { config: Config; load
           <div className="mb-4 font-mono sm:mb-5 text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
             Our tables
           </div>
-          <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-2 min-[560px]:gap-[18px] min-[560px]:overflow-visible min-[560px]:px-0 min-[560px]:pb-0 [&::-webkit-scrollbar]:hidden">
+          <SwipeRow className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-2 min-[560px]:gap-[18px] min-[560px]:overflow-visible min-[560px]:px-0 min-[560px]:pb-0 [&::-webkit-scrollbar]:hidden">
             {config.tableList.map((t) => (
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className={`flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] max-[559px]:scroll-ml-5 ${config.tableList.length > 1 ? "max-[559px]:w-[84%]" : "max-[559px]:w-full"}`}
+                className={`group flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_18px_44px_rgba(0,0,0,.45),0_0_0_1px_rgba(255,94,26,0.12)] max-[559px]:scroll-ml-5 ${config.tableList.length > 1 ? "max-[559px]:w-[84%]" : "max-[559px]:w-full"}`}
               >
                 {/* Optional photo (Tables `image`); a table without one shows a neat drawn tile, so every card matches. */}
                 {t.image ? (
-                  <div className="relative aspect-[16/10] w-full bg-[#0d0d11]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0d0d11]">
                     <Image
                       src={t.image}
                       alt={`${t.name} table`}
                       fill
                       sizes="(min-width: 1280px) 600px, (min-width: 560px) 50vw, 100vw"
-                      className="object-cover"
+                      className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                       data-testid={`table-photo-${t.number}`}
                     />
                   </div>
@@ -113,7 +114,7 @@ export function RatesSection({ config, loading = false }: { config: Config; load
                 </div>
               </div>
             ))}
-          </div>
+          </SwipeRow>
         </div>
       )}
     </section>

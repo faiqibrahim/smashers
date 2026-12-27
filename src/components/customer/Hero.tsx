@@ -35,16 +35,21 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
       {/* Vertical pinstripe field */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 max-sm:hidden"
         style={{
           backgroundImage:
             "repeating-linear-gradient(90deg,transparent,transparent 119px,rgba(255,255,255,.035) 119px,rgba(255,255,255,.035) 120px)",
         }}
       />
+      {/* Phones: a soft orange light behind the title. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -left-24 top-[70px] h-[380px] w-[520px] rounded-full bg-[radial-gradient(closest-side,rgba(255,94,26,0.20),transparent)] sm:hidden"
+      />
       {/* The ball + its streak */}
       <div
         aria-hidden
-        className="absolute right-5 top-[110px] h-7 w-7 sm:right-[9%] sm:top-[18%] sm:h-40 sm:w-40 animate-[sm-bounce_3.4s_ease-in-out_infinite] rounded-full shadow-[0_0_70px_rgba(255,94,26,.6),inset_-8px_-10px_26px_rgba(120,30,0,.5)] motion-reduce:animate-none"
+        className="absolute -right-6 top-[88px] h-[76px] w-[76px] sm:right-[9%] sm:top-[18%] sm:h-40 sm:w-40 animate-[sm-bounce_3.4s_ease-in-out_infinite] rounded-full shadow-[0_0_70px_rgba(255,94,26,.6),inset_-8px_-10px_26px_rgba(120,30,0,.5)] motion-reduce:animate-none"
         style={{
           background:
             "radial-gradient(circle at 34% 30%,#ffd9a8,#ff7a33 38%,#ff5e1a 64%,#c9410d 100%)",
@@ -59,7 +64,7 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
       />
       <div
         aria-hidden
-        className="absolute -bottom-[90px] -left-[60px] h-[420px] w-[420px] rounded-full border-2 border-white/5"
+        className="absolute -bottom-[90px] -left-[60px] h-[420px] w-[420px] rounded-full border-2 border-white/5 max-sm:hidden"
       />
 
       <div className="relative z-[2] max-w-[1180px]">
@@ -70,11 +75,11 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
         </div>
         )}
         <h1 data-testid="hero-title" className="font-display font-normal uppercase leading-[0.88] tracking-[-0.01em]">
-          <span className="block bg-[linear-gradient(176deg,#ff8a3d,#ff5e1a)] bg-clip-text text-[clamp(64px,13vw,190px)] text-transparent [text-shadow:0_0_50px_rgba(255,94,26,.35)]">
+          <span className="block bg-[linear-gradient(176deg,#ff8a3d,#ff5e1a)] bg-clip-text text-[clamp(64px,13vw,190px)] max-sm:text-[clamp(60px,18.5vw,76px)] text-transparent [text-shadow:0_0_50px_rgba(255,94,26,.35)]">
             {first}
           </span>
           {rest.length > 0 && (
-            <span className="mt-2 block bg-[linear-gradient(176deg,#ffffff,#9d9da6)] sm:mt-1 bg-clip-text text-[clamp(32px,6.6vw,96px)] text-transparent">
+            <span className="mt-2 block bg-[linear-gradient(176deg,#ffffff,#9d9da6)] sm:mt-1 bg-clip-text text-[clamp(32px,6.6vw,96px)] text-transparent max-sm:text-[clamp(30px,9.4vw,40px)]">
               {rest.join(" ")}
             </span>
           )}
@@ -92,7 +97,7 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
         {/* Phones (client, 2026-12-28): one glassy info card instead of the big numbers. */}
         <div
           data-testid="hero-info"
-          className="mt-8 grid grid-cols-3 divide-x divide-white/[0.1] rounded-2xl border border-white/[0.1] bg-white/[0.04] py-3.5 text-center backdrop-blur-[8px] sm:hidden"
+          className="mt-8 grid grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.1] bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.02))] py-4 text-center shadow-[0_16px_40px_rgba(0,0,0,0.35)] backdrop-blur-[10px] sm:hidden"
         >
           <div className="px-2">
             <div className={`flex items-center justify-center gap-1.5 font-display text-[19px] uppercase leading-none ${openNow ? "text-[var(--acid)]" : "text-[var(--orange-2)]"}`}>
@@ -129,7 +134,7 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
           </a>
           )}
           {config.heroButton2 && (
-            <a href="#rates" className="font-semibold text-[15px] text-[var(--orange-2)] no-underline sm:hidden">
+            <a href="#rates" className="-my-3 px-1 py-3 font-semibold text-[15px] text-[var(--orange-2)] no-underline sm:hidden">
               {config.heroButton2.replace(/\s*→\s*$/, "")} →
             </a>
           )}

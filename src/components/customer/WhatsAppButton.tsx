@@ -37,7 +37,7 @@ export function WhatsAppButton({ href }: { href: string }) {
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"
       data-testid="whatsapp-fab"
-      className={`group fixed bottom-5 right-4 z-[40] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_10px_30px_rgba(0,0,0,.45)] transition-[transform,opacity] duration-300 hover:scale-105 sm:bottom-7 sm:right-7 ${
+      className={`group fixed bottom-[calc(var(--tabbar-h)+14px)] right-4 z-[40] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_10px_30px_rgba(0,0,0,.45)] transition-[transform,opacity] duration-300 hover:scale-105 sm:bottom-7 sm:right-7 ${
         hide ? "pointer-events-none translate-y-4 opacity-0" : ""
       }`}
     >

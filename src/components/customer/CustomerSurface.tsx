@@ -31,6 +31,8 @@ import { WhatsAppButton } from "./WhatsAppButton";
 import { AppServiceWorker } from "./InstallApp";
 import { isLink } from "@/lib/contact";
 import { glideTo, samePageHash } from "@/lib/smoothScroll";
+import { BackToTop } from "./BackToTop";
+import { TabBar } from "./TabBar";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -137,6 +139,13 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
       </main>
       )}
       <AppServiceWorker />
+      <BackToTop />
+      <TabBar
+        page={page}
+        loggedIn={!!session}
+        meOpen={accountOpen || authOpen}
+        onMe={() => (session ? openAccount() : openAuth("login"))}
+      />
       {isLink(config.social.wa) && <WhatsAppButton href={config.social.wa.trim()} />}
       <SiteFooter
         config={config}

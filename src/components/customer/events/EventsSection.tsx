@@ -10,6 +10,7 @@ import { RegisterModal } from "../modals/RegisterModal";
 import { EventCard } from "./EventCard";
 import { SectionTitle } from "../SectionTitle";
 import { Skeleton } from "../Skeleton";
+import { SwipeRow } from "../SwipeRow";
 
 /**
  * `#events` — the live events catalog. Reads registrations for capacity/state;
@@ -80,8 +81,8 @@ export function EventsSection({
 
         {/* Compact cards: one column on phones, two side by side from tablets,
             three on wide screens when there are three or more. */}
-        <div
-          data-testid="events-list"
+        <SwipeRow
+          testId="events-list"
           className={`-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[700px]:mx-0 min-[700px]:grid min-[700px]:grid-cols-2 min-[700px]:gap-4 min-[700px]:overflow-visible min-[700px]:px-0 min-[700px]:pb-0 ${
             cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "min-[700px]:max-w-[960px]"
           }`}
@@ -92,7 +93,7 @@ export function EventsSection({
               <EventCard vm={vm} onRegister={() => register(vm.id)} />
             </div>
           ))}
-        </div>
+        </SwipeRow>
         <a
           href="/leagues"
           className="mt-5 flex min-h-[48px] items-center justify-center rounded-xl border border-white/[0.16] bg-white/[0.04] text-[14.5px] font-semibold text-[var(--text)] no-underline sm:hidden"

@@ -19,7 +19,7 @@ export function EventCard({ vm, onRegister }: { vm: EventCardVM; onRegister: () 
   const thumb = "w-[96px] shrink-0 self-start overflow-hidden rounded-xl border border-white/[0.08] min-[400px]:w-[108px] sm:w-[120px]";
 
   return (
-    <div className="flex h-full gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141418] p-3 transition-colors duration-200 hover:border-[rgba(255,94,26,0.35)] sm:gap-4 sm:p-3.5">
+    <div className="flex h-full gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141418] p-3 transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_18px_44px_rgba(0,0,0,.45),0_0_0_1px_rgba(255,94,26,0.12)] sm:gap-4 sm:p-3.5">
       {vm.image ? (
         <a
           href={vm.image}

@@ -14,13 +14,13 @@ export function VisitSection({ config }: { config: Config }) {
 
   return (
     <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
-      <div className="mb-[34px]">
+      <div className="mb-6 sm:mb-[34px]">
         <SectionTitle label="Visit us" sub="Directions, contact and reviews.">
           Find us in <em>Wapda Town</em>
         </SectionTitle>
       </div>
 
-      <div className={`grid grid-cols-1 items-stretch gap-[22px] ${embed ? "min-[900px]:grid-cols-[1.5fr_1fr]" : ""}`}>
+      <div className={`grid grid-cols-1 items-stretch gap-3 sm:gap-[22px] ${embed ? "min-[900px]:grid-cols-[1.5fr_1fr]" : ""}`}>
         {embed && (
           <div className="relative overflow-hidden rounded-[20px] border border-white/[0.1] bg-[#111115] bg-[radial-gradient(circle_at_50%_45%,rgba(255,94,26,.18),transparent_55%),repeating-linear-gradient(0deg,transparent,transparent_39px,rgba(255,255,255,.04)_39px,rgba(255,255,255,.04)_40px),repeating-linear-gradient(90deg,transparent,transparent_39px,rgba(255,255,255,.04)_39px,rgba(255,255,255,.04)_40px)]">
             {/* Shown while the map loads (or if it can't). */}
@@ -35,12 +35,12 @@ export function VisitSection({ config }: { config: Config }) {
               referrerPolicy="no-referrer-when-downgrade"
               allowFullScreen
               data-testid="visit-map"
-              className="relative block h-[280px] w-full border-0 sm:h-[360px] min-[900px]:h-[420px]"
+              className="relative block h-[210px] w-full border-0 sm:h-[360px] min-[900px]:h-[420px]"
             />
           </div>
         )}
 
-        <div className="flex flex-col justify-between gap-6 rounded-[20px] border border-white/[0.08] bg-[#111115] p-5 sm:p-[26px]">
+        <div className="flex flex-col justify-between gap-5 rounded-[20px] border border-white/[0.08] bg-[#111115] p-5 sm:gap-6 sm:p-[26px]">
           <div>
             <div className="mb-2 font-display text-[clamp(22px,6.5vw,26px)] uppercase leading-[1.05] [text-wrap:balance]">{config.arena}</div>
             {isLink(config.mapsUrl) ? (
@@ -57,7 +57,7 @@ export function VisitSection({ config }: { config: Config }) {
             )}
             <div className="mt-4 flex flex-col gap-1.5 text-sm">
               {config.contactPhone && (
-                <a href={telHref(config.contactPhone)} className="text-[#c8c8cf] no-underline hover:text-[var(--orange-2)]">
+                <a href={telHref(config.contactPhone)} className="text-[#c8c8cf] no-underline hover:text-[var(--orange-2)] max-sm:hidden">
                   Call {config.contactPhone}
                 </a>
               )}
@@ -69,16 +69,27 @@ export function VisitSection({ config }: { config: Config }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5">
+          {/* Phones (client, 2026-12-28): Directions | Call side by side, reviews under them. */}
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-col">
             {isLink(config.mapsUrl) && (
               <a
                 href={config.mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="visit-directions"
-                className="rounded-xl bg-[var(--orange)] px-5 py-3.5 text-center text-[15px] font-bold text-[#0a0a0c] no-underline shadow-[0_10px_30px_rgba(255,94,26,.35)] transition-transform hover:-translate-y-0.5"
+                className={`${config.contactPhone ? "" : "col-span-2 "}rounded-xl bg-[var(--orange)] px-5 py-3.5 text-center text-[15px] font-bold text-[#0a0a0c] no-underline shadow-[0_10px_30px_rgba(255,94,26,.35)] transition-transform hover:-translate-y-0.5`}
               >
-                Get directions →
+                <span className="sm:hidden">Directions</span>
+                <span className="max-sm:hidden">Get directions →</span>
+              </a>
+            )}
+            {config.contactPhone && (
+              <a
+                href={telHref(config.contactPhone)}
+                data-testid="visit-call"
+                className={`rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3.5 text-center text-[15px] font-semibold text-[var(--text)] no-underline sm:hidden ${isLink(config.mapsUrl) ? "" : "col-span-2"}`}
+              >
+                Call
               </a>
             )}
             {isLink(reviewsHref(config)) && (
@@ -87,7 +98,7 @@ export function VisitSection({ config }: { config: Config }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="visit-reviews"
-                className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3.5 text-center text-[15px] font-semibold text-[var(--text)] no-underline transition-colors hover:border-white/30"
+                className="col-span-2 rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3.5 text-center text-[15px] font-semibold text-[var(--text)] no-underline transition-colors hover:border-white/30"
               >
                 {rating ? (
                   <>

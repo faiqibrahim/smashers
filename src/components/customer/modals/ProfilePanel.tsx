@@ -7,6 +7,7 @@ import { initials } from "@/lib/leagues";
 import { useToast } from "@/components/ui";
 import { fromISODate } from "@/lib/date";
 import { ModalError, modalInputClass } from "./ModalShell";
+import { ViewablePhoto } from "../PhotoViewer";
 
 const MIN_PASSWORD = 6;
 
@@ -76,6 +77,9 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
   const { upload, remove } = useProfilePhoto();
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  // Phones / tablets: "Take a photo" or "Choose from gallery" (client, 2026-12-28); computers open the file picker.
+  const [choosing, setChoosing] = useState(false);
   const [err, setErr] = useState("");
   const busy = upload.isPending || remove.isPending;
 
@@ -95,8 +99,10 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
     <div className="flex items-center gap-4 rounded-[14px] border border-white/[0.08] bg-white/[0.03] p-4" data-testid="profile-photo">
       <div className="relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-full border border-white/15 bg-[#1d1d23]">
         {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- own API route / demo data URL
-          <img src={photo} alt="Your profile photo" className="h-full w-full object-cover" data-testid="profile-photo-img" />
+          <ViewablePhoto src={photo} name={name} className="block h-full w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element -- own API route / demo data URL */}
+            <img src={photo} alt="Your profile photo" className="h-full w-full object-cover" data-testid="profile-photo-img" />
+          </ViewablePhoto>
         ) : (
           <span className="flex h-full w-full items-center justify-center font-display text-[26px] text-[#9d9da6]">{initials(name)}</span>
         )}
@@ -109,7 +115,11 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
             type="button"
             data-testid="profile-photo-pick"
             disabled={busy}
-            onClick={() => input.current?.click()}
+            aria-expanded={choosing}
+            onClick={() => {
+              if (window.matchMedia("(pointer: coarse)").matches) setChoosing((c) => !c);
+              else input.current?.click();
+            }}
             className="rounded-xl bg-[var(--orange)] px-3.5 py-[7px] text-[12.5px] font-bold text-[#0a0a0c] disabled:opacity-50"
           >
             {upload.isPending ? "Saving…" : photo ? "Change photo" : "Upload photo"}
@@ -126,6 +136,52 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
             </button>
           )}
         </div>
+        {choosing && !busy && (
+          <div className="mt-2.5 flex flex-col gap-2 rounded-xl border border-white/10 bg-[#16161b] p-2" data-testid="photo-source">
+            <button
+              type="button"
+              data-testid="photo-camera"
+              onClick={() => {
+                setChoosing(false);
+                camera.current?.click();
+              }}
+              className="flex min-h-[46px] items-center gap-3 rounded-lg px-3 text-left text-[14px] font-semibold text-[var(--text)] hover:bg-white/[0.05]"
+            >
+              <CameraIcon /> Take a photo
+            </button>
+            <button
+              type="button"
+              data-testid="photo-gallery"
+              onClick={() => {
+                setChoosing(false);
+                input.current?.click();
+              }}
+              className="flex min-h-[46px] items-center gap-3 rounded-lg px-3 text-left text-[14px] font-semibold text-[var(--text)] hover:bg-white/[0.05]"
+            >
+              <GalleryIcon /> Choose from gallery
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoosing(false)}
+              className="min-h-[40px] rounded-lg text-[13px] font-semibold text-[#9d9da6] hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        {/* Front camera straight away (phones); ignored on computers. */}
+        <input
+          ref={camera}
+          type="file"
+          accept="image/*"
+          capture="user"
+          className="hidden"
+          data-testid="profile-photo-camera"
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
         <input
           ref={input}
           type="file"
@@ -346,5 +402,24 @@ function Field({
         </span>
       )}
     </label>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--orange-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+function GalleryIcon() {
+  return (
+    <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--orange-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="M21 16l-5-5-8 8" />
+    </svg>
   );
 }

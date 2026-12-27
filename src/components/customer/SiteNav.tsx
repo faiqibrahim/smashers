@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Session } from "@/types";
 import { Logo } from "./Logo";
 import { InstallAppButton } from "./InstallApp";
+import { glideTo } from "@/lib/smoothScroll";
 
 export interface SiteNavProps {
   /** Whether the arena is currently open (drives the status pill). */
@@ -92,7 +93,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
     e.preventDefault();
     close();
     requestAnimationFrame(() => {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      glideTo(target);
       history.replaceState(null, "", `#${hash}`);
     });
   };

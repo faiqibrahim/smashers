@@ -30,12 +30,12 @@ export function SectionTitle({
       </div>
       <Tag
         className={`font-display uppercase leading-none tracking-[0.005em] [&_em]:not-italic [&_em]:text-[var(--orange)] ${
-          size === "page" ? "text-[clamp(44px,8vw,96px)] leading-[0.92]" : "text-[clamp(32px,4.4vw,54px)]"
+          size === "page" ? "text-[clamp(44px,8vw,96px)] leading-[0.92]" : "text-[clamp(28px,4.4vw,54px)]"
         }`}
       >
         {children}
       </Tag>
-      {sub && <p className="mt-3 max-w-[540px] text-[15px] leading-[1.55] text-[#9d9da6]">{sub}</p>}
+      {sub && <p className="mt-2.5 max-w-[540px] text-[14px] leading-[1.55] text-[#9d9da6] sm:mt-3 sm:text-[15px]">{sub}</p>}
     </div>
   );
 }

@@ -62,17 +62,17 @@ export function EventsSection({
   return (
     <section
       id="events"
-      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[72px] sm:px-10 sm:py-[100px]"
+      className="relative z-[2] scroll-mt-24 border-t border-white/[0.06] bg-[#0d0d10] px-5 py-[48px] sm:px-10 sm:py-[100px]"
     >
       <div className="mx-auto max-w-[1280px]">
-        <div className="mb-8 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-6 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
           <SectionTitle label="What's on" sub="Weekend Ranking League and Group Training — register by the day.">
             Leagues &amp; <em>training</em>
           </SectionTitle>
           <a
             href="/leagues"
             data-testid="events-rankings-link"
-            className="self-start rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:self-auto"
+            className="self-start max-sm:hidden rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-[var(--text)] no-underline transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:self-auto"
           >
             Rankings &amp; results →
           </a>
@@ -82,15 +82,23 @@ export function EventsSection({
             three on wide screens when there are three or more. */}
         <div
           data-testid="events-list"
-          className={`grid grid-cols-1 gap-3 sm:gap-4 min-[700px]:grid-cols-2 ${
-            cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "max-w-[960px]"
+          className={`-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[700px]:mx-0 min-[700px]:grid min-[700px]:grid-cols-2 min-[700px]:gap-4 min-[700px]:overflow-visible min-[700px]:px-0 min-[700px]:pb-0 ${
+            cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "min-[700px]:max-w-[960px]"
           }`}
         >
-          {loading && [0, 1].map((i) => <Skeleton key={i} className="h-[170px] rounded-2xl" />)}
+          {loading && [0, 1].map((i) => <Skeleton key={i} className="h-[170px] w-[88%] shrink-0 rounded-2xl min-[700px]:w-auto" />)}
           {!loading && cards.map((vm) => (
-            <EventCard key={vm.id} vm={vm} onRegister={() => register(vm.id)} />
+            <div key={vm.id} className={`shrink-0 snap-start max-[699px]:scroll-ml-5 min-[700px]:w-auto ${cards.length > 1 ? "w-[88%]" : "w-full"}`}>
+              <EventCard vm={vm} onRegister={() => register(vm.id)} />
+            </div>
           ))}
         </div>
+        <a
+          href="/leagues"
+          className="mt-5 flex min-h-[48px] items-center justify-center rounded-xl border border-white/[0.16] bg-white/[0.04] text-[14.5px] font-semibold text-[var(--text)] no-underline sm:hidden"
+        >
+          Rankings &amp; results →
+        </a>
       </div>
       <RegisterModal
         open={!!openId}

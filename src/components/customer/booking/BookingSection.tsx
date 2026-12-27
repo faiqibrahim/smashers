@@ -165,6 +165,7 @@ export function BookingSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, bookings, selected.iso, selected.dow, draft.startOffset, draft.durSlots, draft.selectedTables, draft.sessionId, session?.phone, staffView, holdTick],
   );
+  const selectedSession = config.pricing.sessions.find((s) => s.id === view.sessionId);
 
   /** A typed start: fit it into the day's hours and say so when it had to move. */
   const handleStartSet = (min: number) => {
@@ -261,7 +262,7 @@ export function BookingSection({
               {/* Who's playing — sets the rate (was in the summary). */}
               <div className="mb-5">
                 <div className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">Session</div>
-                <div role="radiogroup" aria-label="Session type" className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                <div role="radiogroup" aria-label="Session type" className="grid grid-cols-3 gap-1 rounded-[12px] bg-white/[0.04] p-1 sm:gap-2.5 sm:rounded-none sm:bg-transparent sm:p-0">
                   {config.pricing.sessions.map((s) => {
                     const on = s.id === view.sessionId;
                     return (
@@ -272,8 +273,8 @@ export function BookingSection({
                         aria-checked={on}
                         data-testid={`session-${s.id}`}
                         onClick={() => draft.setSession(s.id)}
-                        className={`min-h-[52px] rounded-[11px] border px-1 py-2 text-center min-[400px]:px-2 transition-colors ${
-                          on ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)]" : "border-white/[0.1] bg-white/[0.03] hover:border-white/25"
+                        className={`min-h-[42px] rounded-[9px] border px-1 py-1.5 text-center min-[400px]:px-2 sm:min-h-[52px] sm:rounded-[11px] sm:py-2 transition-colors ${
+                          on ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)]" : "border-transparent sm:border-white/[0.1] sm:bg-white/[0.03] hover:border-white/25"
                         }`}
                       >
                         {/* Phones: a long name ("Singles & Doubles Mix") shows its last word, so all three fit on one line. */}
@@ -281,11 +282,16 @@ export function BookingSection({
                           <span className="sm:hidden">{shortSession(s.label)}</span>
                           <span className="max-sm:hidden">{s.label}</span>
                         </span>
-                        <span className={`block whitespace-nowrap font-mono text-[10.5px] tracking-[-0.02em] min-[400px]:text-[11px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
+                        <span className={`block whitespace-nowrap font-mono text-[11px] max-sm:hidden ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
                       </button>
                     );
                   })}
                 </div>
+                {selectedSession && (
+                  <div className="mt-2 font-mono text-[11.5px] text-[#a8a8b0] sm:hidden" data-testid="session-price">
+                    <span className="text-[var(--orange-2)]">{money(selectedSession.price)}/hr</span> per table · 30 min = half
+                  </div>
+                )}
               </div>
               <TimeControls
                 startMin={view.startMin}

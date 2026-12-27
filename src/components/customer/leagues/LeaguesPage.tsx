@@ -7,6 +7,7 @@ import { useLeagues } from "@/lib/hooks";
 import { initials } from "@/lib/leagues";
 import { fromISODate } from "@/lib/date";
 import { SectionTitle } from "../SectionTitle";
+import { ViewablePhoto } from "../PhotoViewer";
 
 /**
  * `/leagues` — the Ranking League page (client, 2026-12-25): the Top 5 players
@@ -157,6 +158,12 @@ function TopFive({ players }: { players: RankedPlayer[] }) {
                   {p.leagues} {p.leagues === 1 ? "league" : "leagues"}
                 </div>
               </div>
+              {/* Tap the card to see the photo big. */}
+              {p.photo && (
+                <ViewablePhoto src={p.photo} name={p.name} className="absolute inset-0 z-[3]">
+                  <span className="sr-only">View photo</span>
+                </ViewablePhoto>
+              )}
             </div>
           </div>
         ))}
@@ -341,8 +348,10 @@ function Avatar({ photo, name }: { photo?: string; name: string }) {
   return (
     <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border border-white/10 bg-[#1d1d23]">
       {photo ? (
-        // eslint-disable-next-line @next/next/no-img-element -- our own /api/photos route (or a demo data URL)
-        <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
+        <ViewablePhoto src={photo} name={name} className="block h-full w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element -- our own /api/photos route (or a demo data URL) */}
+          <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
+        </ViewablePhoto>
       ) : (
         <span className="flex h-full w-full items-center justify-center font-mono text-[11px] text-[#9d9da6]">{initials(name)}</span>
       )}

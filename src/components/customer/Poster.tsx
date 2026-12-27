@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 
 /**
@@ -39,6 +39,15 @@ export function Poster({
   // A photo that can't be loaded (removed from Drive, not shared, …) shows a
   // neat club tile instead of the browser's broken-image icon + alt text.
   const [failed, setFailed] = useState(false);
+  // Photos fade in softly once loaded (client, 2026-12-28) instead of popping in;
+  // shown anyway after 3 s in case a browser never reports the load.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLoaded(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [src]);
+  const fade = cn("absolute inset-0 transition-opacity duration-500 ease-out motion-reduce:transition-none", loaded ? "opacity-100" : "opacity-0");
+  const onLoad = () => setLoaded(true);
   if (failed) {
     return (
       <div
@@ -53,21 +62,25 @@ export function Poster({
   if (fit === "fill") {
     return (
       <div className={cn("relative aspect-[4/5] w-full overflow-hidden bg-[#141418]", className)}>
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          sizes={sizes}
-          loading={eager ? "eager" : "lazy"}
-          className={cn("object-cover", imgClassName)}
-          data-testid={testId}
-          onError={onError}
-        />
+        <div className={fade}>
+          <Image
+            src={src}
+            alt={alt}
+            fill
+            sizes={sizes}
+            loading={eager ? "eager" : "lazy"}
+            className={cn("object-cover", imgClassName)}
+            data-testid={testId}
+            onError={onError}
+            onLoad={onLoad}
+          />
+        </div>
       </div>
     );
   }
   return (
     <div className={cn("relative aspect-[4/5] w-full overflow-hidden bg-[#141418]", className)}>
+      <div className={fade}>
       {/* Backdrop: the same picture, tiny, blurred — fills the frame around a non-4:5 photo. */}
       <Image
         src={src}
@@ -87,7 +100,9 @@ export function Poster({
         className={cn("object-contain", imgClassName)}
         data-testid={testId}
         onError={onError}
+        onLoad={onLoad}
       />
+      </div>
     </div>
   );
 }

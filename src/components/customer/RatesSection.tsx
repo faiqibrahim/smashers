@@ -21,8 +21,31 @@ export function RatesSection({ config, loading = false }: { config: Config; load
         </SectionTitle>
       </div>
 
+      {/* Phones (client, 2026-12-28): one card listing every session's price. */}
+      <div className="sm:hidden" data-testid="rates-list">
+        {loading ? (
+          <Skeleton className="h-[200px] rounded-2xl" />
+        ) : (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#141418] px-5">
+            {sessions.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-4 border-b border-white/[0.06] py-4 last:border-b-0">
+                <div className="min-w-0">
+                  <div className="text-[15px] font-bold text-[var(--text)]">{s.label}</div>
+                  <div className="mt-0.5 text-[12.5px] text-[#9d9da6]">{money(slotPrice(s.price, 1))} / 30 min</div>
+                </div>
+                <div className="shrink-0 text-right font-display text-[28px] leading-none text-[var(--text)]">
+                  {money(s.price)}
+                  <span className="font-sans text-[13px] text-[#9d9da6]">/hr</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-2.5 px-1 text-[12px] text-[#6b6b74]">Prices are per table.</div>
+      </div>
+
       <div
-        className={`grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 ${
+        className={`grid grid-cols-1 gap-[18px] max-sm:hidden min-[560px]:grid-cols-2 ${
           sessions.length >= 3 ? "min-[760px]:grid-cols-3" : ""
         }`}
       >
@@ -44,16 +67,16 @@ export function RatesSection({ config, loading = false }: { config: Config; load
         </div>
       )}
       {!loading && config.tableList.length > 0 && (
-        <div className="mt-10 sm:mt-14">
-          <div className="mb-5 font-mono text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
+        <div className="mt-9 sm:mt-14">
+          <div className="mb-4 font-mono sm:mb-5 text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
             Our tables
           </div>
-          <div className="grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2">
+          <div className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-2 min-[560px]:gap-[18px] min-[560px]:overflow-visible min-[560px]:px-0 min-[560px]:pb-0 [&::-webkit-scrollbar]:hidden">
             {config.tableList.map((t) => (
               <div
                 key={t.number}
                 data-testid={`table-card-${t.number}`}
-                className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418]"
+                className={`flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] max-[559px]:scroll-ml-5 ${config.tableList.length > 1 ? "max-[559px]:w-[84%]" : "max-[559px]:w-full"}`}
               >
                 {/* Optional photo (Tables `image`); a table without one shows a neat drawn tile, so every card matches. */}
                 {t.image ? (

@@ -94,6 +94,38 @@ body {
   }
 }
 
+/* Phones / tablets: buttons and button-like links press in slightly when tapped,
+   like app buttons (client, 2026-12-28). `scale` (not `transform`) so it never
+   clashes with an element's own transform; in the base layer so a component's own
+   transition classes still win. No grey tap flash. Grid cells are left alone. */
+@layer base {
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: none) {
+    button,
+    a[class*="rounded"] {
+      transition: scale 0.12s ease-out;
+    }
+    button:not(:disabled):not([data-testid^="cell-"]):active,
+    a[class*="rounded"]:active {
+      scale: 0.97;
+    }
+  }
+}
+
+/* Links to a section glide there instead of jumping (client, 2026-12-28);
+   "reduce motion" keeps the instant jump. */
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 @keyframes sm-marquee {
   from {
     transform: translateX(0);

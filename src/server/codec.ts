@@ -462,7 +462,11 @@ const SETTING_ALIASES: Record<string, string> = {
   bankqr: "bankQr", qr: "bankQr", qrcode: "bankQr", bankqrcode: "bankQr",
 };
 /** Settings where a blank value means "hide it" rather than "use the default". */
-const BLANK_MEANS_HIDE = new Set(["contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa"]);
+const BLANK_MEANS_HIDE = new Set([
+  "contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa",
+  // Hero lines the owner can switch off by emptying the value (client, 2026-12-28); a missing row = default.
+  "heroEyebrow", "heroTagline", "heroSub", "heroButton2", "heroStatTables", "heroStatHours",
+]);
 
 const CLOSED = /^(closed|close|off|-|—)$/i;
 

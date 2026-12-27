@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useConfig } from "@/lib/hooks/useConfig";
 import { useSession } from "@/lib/hooks/useSession";
 import { useStaffAuth, useStaffLogout } from "@/lib/hooks/useStaffAuth";
@@ -30,6 +30,7 @@ import { LeaguesPage } from "./leagues/LeaguesPage";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { AppServiceWorker } from "./InstallApp";
 import { isLink } from "@/lib/contact";
+import { glideTo, samePageHash } from "@/lib/smoothScroll";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -77,6 +78,25 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
   const getOpenNow = useCallback(() => isOpenAt(config, arenaClock()), [config]); // arena time, not the device's
   const openNow = useSyncExternalStore(subscribeToClock, getOpenNow, () => true);
 
+  // Section links glide instead of jumping (client, 2026-12-28). Runs before
+  // Next.js's own link handling (capture phase), which would jump; the phone
+  // menu's links close the menu first and glide themselves (SiteNav).
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!a || a.closest("[data-testid=site-menu-layer]")) return;
+      const id = samePageHash(a.getAttribute("href") ?? "", window.location.pathname);
+      const target = id ? document.getElementById(id) : null;
+      if (!target) return;
+      e.preventDefault();
+      glideTo(target);
+      history.replaceState(null, "", `#${id}`);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
   return (
     <>
       <NoiseOverlay />
@@ -92,7 +112,7 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
         </main>
       ) : (
       <main>
-        <Hero config={config} />
+        <Hero config={config} openNow={openNow} />
         <Marquee />
         <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} loading={loading} />
         <RatesSection config={config} loading={loading} />

@@ -21,7 +21,7 @@ export function ClubSlideshow({ images: listed, seconds, loading = false }: { im
   if (!images.length && !loading) return null;
 
   return (
-    <section id="offers" className="relative z-[2] scroll-mt-24 pt-[64px] sm:pt-[90px]">
+    <section id="offers" className="relative z-[2] scroll-mt-24 pt-[52px] sm:pt-[90px]">
       <div className="mx-auto mb-[34px] max-w-[1280px] px-5 sm:px-10">
         <SectionTitle label="What's new" sub="Deals, leagues and news from the club.">
           Offers &amp; <em>updates</em>
@@ -31,7 +31,7 @@ export function ClubSlideshow({ images: listed, seconds, loading = false }: { im
         {loading ? (
           <div className="flex justify-center gap-3 py-8">
             {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className={`aspect-[4/5] w-[62vw] max-w-[320px] shrink-0 rounded-2xl sm:w-[280px] lg:w-[320px] ${i === 2 ? "" : "scale-[0.8] opacity-60"}`} />
+              <Skeleton key={i} className={`aspect-[4/5] w-[54vw] max-w-[320px] shrink-0 rounded-2xl sm:w-[280px] lg:w-[320px] ${i === 2 ? "" : "scale-[0.8] opacity-60"}`} />
             ))}
           </div>
         ) : (
@@ -82,7 +82,7 @@ function Strip({ images, secs }: { images: SiteImage[]; secs: number }) {
   }, [half.length]);
 
   return (
-    <div className="py-8">
+    <div className="py-10 sm:py-8">
       <EdgeFades />
       <div>
         <div
@@ -97,7 +97,7 @@ function Strip({ images, secs }: { images: SiteImage[]; secs: number }) {
               return (
                 <div key={`${copy}-${i}`} data-card className="mr-[6px] sm:mr-3">
                   <div className="will-change-transform">
-                    <Banner img={img} primary={primary} index={i} className="w-[62vw] max-w-[320px] sm:w-[280px] lg:w-[320px]" />
+                    <Banner img={img} primary={primary} index={i} className="w-[54vw] max-w-[320px] sm:w-[280px] lg:w-[320px]" />
                   </div>
                 </div>
               );

@@ -73,7 +73,7 @@ malformed rows rather than fail.
 | Key | Default | Notes |
 |---|---|---|
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
-| heroEyebrow, heroTagline, heroSub, footerBlurb | (marketing copy) | heroTagline = the line under the club name ("Where Lahore comes to smash."); its **last word is orange**. |
+| heroEyebrow, heroTagline, heroSub, footerBlurb | (marketing copy) | heroTagline = the line under the club name ("Where Lahore comes to smash."); its **last word is orange**. **Empty value = hidden** (also for heroEyebrow, heroSub, heroButton2, heroStatTables, heroStatHours); a missing row = the default text. |
 | heroButton, heroButton2 | Book a table → / View rates | The two hero buttons (main → booking, second → rates). |
 | heroStatTables, heroStatHours | Pro tables / Latest close | Labels under the hero numbers (the numbers come from the Tables and Hours tabs). |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |

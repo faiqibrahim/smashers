@@ -12,8 +12,9 @@ export function EventsTodayStrip({
   events: EventToday[];
   tablesN: number;
 }) {
+  // Phones (client, 2026-12-28): a day without events shows nothing here — "all tables open" adds nothing.
   return (
-    <>
+    <div className={events.length === 0 ? "max-sm:hidden" : undefined}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[#9d9da6]">
           On the schedule<span className="hidden min-[420px]:inline"> · {sumDate}</span>
@@ -47,6 +48,6 @@ export function EventsTodayStrip({
           ))
         )}
       </div>
-    </>
+    </div>
   );
 }

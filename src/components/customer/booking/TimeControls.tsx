@@ -29,10 +29,10 @@ export function TimeControls({
   onDurSet: (slots: number) => void;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap gap-3.5">
-      <div className="min-w-[170px] flex-1">
+    <div className="mb-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
+      <div className="min-w-0 sm:min-w-[170px] sm:flex-1">
         {/* Same height as the Duration label row (it holds the 1h/2h/3h buttons), so both boxes line up. */}
-        <div className="mb-2.5 flex min-h-[40px] items-center font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6] sm:min-h-[28px]">
+        <div className="mb-2 flex items-center font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6] sm:mb-2.5 sm:min-h-[28px]">
           Start time
         </div>
         <Stepper onDec={() => onStartStep(-1)} onInc={() => onStartStep(1)} label="start time">
@@ -49,7 +49,7 @@ export function TimeControls({
               const min = fromTimeInput(e.target.value);
               if (min != null) onStartSet(min);
             }}
-            className="w-full min-w-0 cursor-text bg-transparent text-center text-[15px] font-bold text-[var(--text)] outline-none [color-scheme:dark] focus:text-[var(--orange-2)]"
+            className="w-full min-w-0 cursor-text bg-transparent text-center text-[13px] font-bold max-sm:tracking-[-0.03em] min-[400px]:text-[14px] max-sm:[&::-webkit-calendar-picker-indicator]:hidden sm:text-[15px] text-[var(--text)] outline-none [color-scheme:dark] focus:text-[var(--orange-2)]"
           />
         </Stepper>
         {startNote && (
@@ -58,12 +58,12 @@ export function TimeControls({
           </div>
         )}
       </div>
-      <div className="min-w-[210px] flex-1">
-        <div className="mb-2.5 flex min-h-[40px] items-center justify-between sm:min-h-[28px]">
+      <div className="min-w-0 sm:min-w-[210px] sm:flex-1">
+        <div className="mb-2 flex items-center justify-between sm:mb-2.5 sm:min-h-[28px]">
           <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
             Duration
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 max-sm:hidden">
             {[
               { label: "1h", slots: 2 },
               { label: "2h", slots: 4 },
@@ -81,7 +81,7 @@ export function TimeControls({
           </div>
         </div>
         <Stepper onDec={() => onDurStep(-1)} onInc={() => onDurStep(1)} label="duration">
-          <div className="text-center text-[15px] font-bold">{durLabel}</div>
+          <div className="text-center text-[14px] font-bold sm:text-[15px]">{durLabel}</div>
         </Stepper>
       </div>
     </div>
@@ -105,7 +105,7 @@ function Stepper({
         type="button"
         onClick={onDec}
         aria-label={`Decrease ${label}`}
-        className="h-[46px] w-[46px] text-xl leading-none text-[var(--text)] transition-colors hover:bg-white/[0.06]"
+        className="h-[46px] w-[34px] shrink-0 text-xl sm:w-[46px] leading-none text-[var(--text)] transition-colors hover:bg-white/[0.06]"
       >
         −
       </button>
@@ -114,7 +114,7 @@ function Stepper({
         type="button"
         onClick={onInc}
         aria-label={`Increase ${label}`}
-        className="h-[46px] w-[46px] text-xl leading-none text-[var(--text)] transition-colors hover:bg-white/[0.06]"
+        className="h-[46px] w-[34px] shrink-0 text-xl sm:w-[46px] leading-none text-[var(--text)] transition-colors hover:bg-white/[0.06]"
       >
         +
       </button>

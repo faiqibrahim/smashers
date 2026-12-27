@@ -60,18 +60,20 @@ export function ClubGallery({ images: listed, loading = false }: { images: SiteI
 
   return (
     <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
-      <div className="mb-8 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+      <div className="mb-6 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
         <SectionTitle label="Gallery" sub="Life at Smashers Table Tennis Club.">
           Smash <em>moments</em>
         </SectionTitle>
-        <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#9d9da6]">
+        <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#9d9da6] max-sm:hidden">
           {count} {count === 1 ? "photo" : "photos"} · tap to view
         </div>
       </div>
 
+      <PhoneStrip images={images} onOpen={setOpen} />
+
       <div
         data-testid="gallery"
-        className={`grid gap-2 sm:gap-3 ${cols}`}
+        className={`grid gap-2 max-sm:hidden sm:gap-3 ${cols}`}
       >
         {shown.map((img, i) => {
           const big = wall && i === 0;
@@ -114,7 +116,7 @@ export function ClubGallery({ images: listed, loading = false }: { images: SiteI
       </div>
 
       {count > INITIAL && (
-        <div className="mt-6 flex justify-center">
+        <div className="mt-6 flex justify-center max-sm:hidden">
           <button
             type="button"
             data-testid="gallery-more"
@@ -271,5 +273,51 @@ function NavButton({ dir, onClick }: { dir: "prev" | "next"; onClick: () => void
         />
       </svg>
     </button>
+  );
+}
+
+/**
+ * Phones (client, 2026-12-28): every photo in one swipeable row (a peek of the
+ * next), dots underneath, tap = full screen. Bigger screens keep the photo wall.
+ */
+function PhoneStrip({ images, onOpen }: { images: SiteImage[]; onOpen: (i: number) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const onScroll = () => {
+    const el = row.current;
+    const first = el?.firstElementChild as HTMLElement | null;
+    if (!el || !first) return;
+    setAt(Math.min(images.length - 1, Math.round(el.scrollLeft / (first.offsetWidth + 10))));
+  };
+  return (
+    <div className="sm:hidden" data-testid="gallery-strip">
+      <div
+        ref={row}
+        onScroll={onScroll}
+        className="-mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {images.map((img, i) => (
+          <button
+            key={img.id}
+            type="button"
+            onClick={() => onOpen(i)}
+            aria-label={`Open photo ${i + 1} of ${images.length}${img.title ? `: ${img.title}` : ""}`}
+            className={`relative shrink-0 snap-start scroll-ml-5 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] ${images.length > 1 ? "w-[86%]" : "w-full"}`}
+          >
+            <Poster src={img.src} alt={img.title || "Smashers Table Tennis Club"} sizes="86vw" className="!aspect-[4/3]" fit="fill" />
+            <span className="absolute bottom-2.5 right-2.5 rounded-full bg-[rgba(10,10,12,0.7)] px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-white backdrop-blur-[6px]">
+              {i + 1} / {images.length}
+            </span>
+          </button>
+        ))}
+      </div>
+      {images.length > 1 && (
+        <div className="mt-3.5 flex justify-center gap-1.5" aria-hidden>
+          {images.map((img, i) => (
+            <span key={img.id} className={`h-1.5 rounded-full transition-all duration-300 ${i === at ? "w-5 bg-[var(--orange)]" : "w-1.5 bg-white/25"}`} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

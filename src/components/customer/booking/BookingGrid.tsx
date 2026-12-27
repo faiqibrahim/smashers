@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { BookingView, CellState, GridBar, GridCell, TableHead } from "@/lib/grid";
 
 /** Closed tables (Maintenance tab): hatched, so they read differently from bookings. */
@@ -74,6 +74,8 @@ export function BookingGrid({
   // free slots ahead are in view; earlier slots stay reachable by scrolling up.
   const scroller = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef<string | null>(null);
+  // Phones: a ~3-hour window around now / the chosen start; "Show all times" opens the whole day (no inner scroll).
+  const [allTimes, setAllTimes] = useState(false);
   useEffect(() => {
     const el = scroller.current;
     if (!el || view.closed || scrolledFor.current === scrollKey) return;
@@ -89,13 +91,13 @@ export function BookingGrid({
 
   return (
     <>
-      <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="text-[14px] font-semibold text-[var(--text)]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 sm:gap-2.5">
+        <div className="text-[13.5px] font-semibold text-[var(--text)] sm:text-[14px]">
           {staffView ? (
             "Staff view · names visible"
           ) : (
             <>
-              Tap a free time to pick it<span className="font-normal text-[#9d9da6]"> · tap a table name to add it</span>
+              Tap a free time to pick it<span className="font-normal text-[#9d9da6] max-sm:hidden"> · tap a table name to add it</span>
             </>
           )}
         </div>
@@ -121,7 +123,7 @@ export function BookingGrid({
       <div
         ref={scroller}
         data-testid="booking-grid-scroll"
-        className="max-h-[440px] overflow-auto sm:max-h-[480px] rounded-[14px] border border-white/[0.08] bg-[#0d0d11]"
+        className={`overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11] sm:max-h-[480px] ${allTimes ? "max-sm:overflow-y-visible" : "max-h-[296px]"}`}
       >
         <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
@@ -171,9 +173,23 @@ export function BookingGrid({
         </div>
       </div>
       </div>
-      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74]">
+      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74] max-sm:hidden">
         Scroll the grid for more times ↕
       </div>
+      <button
+        type="button"
+        data-testid="grid-all-times"
+        aria-expanded={allTimes}
+        onClick={() => {
+          const next = !allTimes;
+          setAllTimes(next);
+          // Back to the short window: bring "now" / the chosen start into view again.
+          if (!next) requestAnimationFrame(() => scroller.current?.scrollTo({ top: Math.max(0, (focusSlot - 1) * ROW_PX) }));
+        }}
+        className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.03] text-[13.5px] font-semibold text-[#c8c8cf] sm:hidden"
+      >
+        {allTimes ? "Show fewer times ↑" : "Show all times ↓"}
+      </button>
     </>
   );
 }

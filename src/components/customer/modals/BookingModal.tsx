@@ -280,7 +280,7 @@ export function BookingModal({
 
       <ModalError message={err} />
       {!heldId && (
-        <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
+        <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#85858d]">
           Pay by bank transfer · confirmed on WhatsApp
         </div>
       )}

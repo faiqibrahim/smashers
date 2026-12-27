@@ -122,7 +122,7 @@ export function ModalShell({
 
 /** Shared input style for the dark customer modal forms. */
 export const modalInputClass =
-  "w-full min-w-0 rounded-[10px] border border-white/[0.14] bg-white/[0.04] px-3.5 py-[13px] text-sm text-[#f4f4f2] outline-none transition-colors placeholder:text-[#6b6b74] focus:border-[var(--orange-2)]";
+  "w-full min-w-0 rounded-[10px] border border-white/[0.14] bg-white/[0.04] px-3.5 py-[13px] text-sm text-[#f4f4f2] outline-none transition-colors placeholder:text-[#85858d] focus:border-[var(--orange-2)]";
 
 /** Shared error caption for the customer modals. */
 export function ModalError({ message }: { message: string }) {

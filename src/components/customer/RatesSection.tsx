@@ -42,7 +42,7 @@ export function RatesSection({ config, loading = false }: { config: Config; load
             ))}
           </div>
         )}
-        <div className="mt-2.5 px-1 text-[12px] text-[#6b6b74]">Prices are per table.</div>
+        <div className="mt-2.5 px-1 text-[12px] text-[#85858d]">Prices are per table.</div>
       </div>
 
       <div

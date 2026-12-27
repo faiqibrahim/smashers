@@ -131,7 +131,7 @@ export function BookingGrid({
             className="sticky top-0 z-[4] grid bg-[#0d0d11]"
             style={{ gridTemplateColumns: gridCols }}
           >
-            <div className="sticky left-0 z-[5] flex min-h-[44px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#6b6b74]">
+            <div className="sticky left-0 z-[5] flex min-h-[44px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#85858d]">
               TIME
             </div>
             {view.tableHeads.map((th) => (
@@ -145,7 +145,7 @@ export function BookingGrid({
               <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
                 <div
                   className="sticky left-0 z-[2] flex h-10 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
-                  style={{ color: row.onHour ? "#c8c8cf" : "#56565e" }}
+                  style={{ color: row.onHour ? "#c8c8cf" : "#85858d" }}
                 >
                   {row.axisLabel}
                 </div>
@@ -173,7 +173,7 @@ export function BookingGrid({
         </div>
       </div>
       </div>
-      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74] max-sm:hidden">
+      <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#85858d] max-sm:hidden">
         Scroll the grid for more times ↕
       </div>
       <button
@@ -219,7 +219,7 @@ function TableHeadButton({
     >
       <span>{head.label}</span>
       {head.size && (
-        <span className="mt-0.5 font-mono text-[9px] font-normal tracking-[0.02em] opacity-70">{head.size}</span>
+        <span className="mt-0.5 font-mono text-[9px] font-normal tracking-[0.02em] opacity-90">{head.size}</span>
       )}
     </button>
   );

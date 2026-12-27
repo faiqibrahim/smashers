@@ -77,7 +77,7 @@ export function EventCard({ vm, onRegister }: { vm: EventCardVM; onRegister: () 
             {vm.btnLabel}
           </button>
           {vm.regNote && (
-            <div className="mt-1.5 text-center font-mono text-[9.5px] tracking-[0.08em] text-[#6b6b74]">{vm.regNote}</div>
+            <div className="mt-1.5 text-center font-mono text-[9.5px] tracking-[0.08em] text-[#85858d]">{vm.regNote}</div>
           )}
         </div>
       </div>

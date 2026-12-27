@@ -274,7 +274,7 @@ export function AuthModal({
         autoComplete="new-password"
         className={modalInputClass}
       />
-      <div className="-mt-1 text-[11.5px] text-[#6b6b74]">At least {MIN_PASSWORD} characters.</div>
+      <div className="-mt-1 text-[11.5px] text-[#85858d]">At least {MIN_PASSWORD} characters.</div>
     </>
   );
 
@@ -402,7 +402,7 @@ export function AuthModal({
             <SubmitButton testId="auth-submit" pending={pending}>
               Create account
             </SubmitButton>
-            <p className="text-center text-[11.5px] text-[#6b6b74]">We&apos;ll send a code to your WhatsApp to verify the number.</p>
+            <p className="text-center text-[11.5px] text-[#85858d]">We&apos;ll send a code to your WhatsApp to verify the number.</p>
           </>
         )}
 
@@ -469,7 +469,7 @@ export function AuthModal({
 
       {/* The seeded demo account only exists in the in-browser demo mode. */}
       {DATA_BACKEND === "local" && tab === "login" && (
-        <div className="mt-5 border-t border-white/[0.08] pt-4 font-mono text-[10.5px] leading-[1.8] tracking-[0.03em] text-[#6b6b74]">
+        <div className="mt-5 border-t border-white/[0.08] pt-4 font-mono text-[10.5px] leading-[1.8] tracking-[0.03em] text-[#85858d]">
           DEMO PLAYER · 03001234567 / smash
         </div>
       )}
@@ -515,7 +515,7 @@ function RememberMe({ checked, onChange }: { checked: boolean; onChange: (v: boo
       />
       <span>
         Keep me logged in
-        <span className="block text-[11.5px] text-[#6b6b74]">
+        <span className="block text-[11.5px] text-[#85858d]">
           Stay signed in on this device for 30 days. Untick on a shared device.
         </span>
       </span>

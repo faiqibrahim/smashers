@@ -231,5 +231,5 @@ export function ChangeBookingDialog({
 }
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]">{children}</div>;
+  return <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#85858d]">{children}</div>;
 }

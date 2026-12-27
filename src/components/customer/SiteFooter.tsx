@@ -143,7 +143,7 @@ export function SiteFooter({
         <InstallAppButton className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-[14px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]" />
       </div>
 
-      <div className="mx-auto mt-6 flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
+      <div className="mx-auto mt-6 flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#85858d]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
         <span className="flex items-center gap-4">
           <span>LAHORE · PAKISTAN</span>
@@ -152,7 +152,7 @@ export function SiteFooter({
               type="button"
               data-testid="staff-link"
               onClick={onStaff}
-              className="border-l border-white/10 pl-4 uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
+              className="border-l border-white/10 pl-4 uppercase tracking-[0.1em] text-[#7d7d86] transition-colors hover:text-[var(--orange-2)]"
             >
               {staffView ? "Staff view · lock" : "Staff"}
             </button>

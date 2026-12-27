@@ -52,7 +52,7 @@
   --surface-raised: #16161b;
   --text: #f4f4f2;
   --text-muted: #c8c8cf;
-  --text-faint: #6b6b74;
+  --text-faint: #85858d; /* 5:1 on the dark background (readability, 2026-12-28) */
   --hairline: rgba(255, 255, 255, 0.1);
   --cell-booked: #26262d;
   --cell-maintenance: #3a3b42;
@@ -252,9 +252,6 @@ html {
   .theme-customer,
   :root {
     --text-faint: #8e8e98;
-  }
-  [class~="text-[#6b6b74]"] {
-    color: #8e8e98;
   }
   [class~="text-[#85858d]"] {
     color: #a0a0aa;

@@ -389,7 +389,7 @@ function Field({
       </span>
       {children}
       {hint && (
-        <span className="text-[11.5px] leading-[1.4] text-[#6b6b74]">
+        <span className="text-[11.5px] leading-[1.4] text-[#85858d]">
           {hint}
         </span>
       )}

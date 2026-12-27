@@ -87,14 +87,15 @@ export function ClubGallery({ images: listed, loading = false }: { images: SiteI
               }}
               data-testid={`gallery-tile-${i}`}
               onClick={() => setOpen(i)}
-              aria-label={`Open photo ${i + 1} of ${count}${img.title ? `: ${img.title}` : ""}`}
               className={`group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] outline-none focus-visible:border-[var(--orange)] focus-visible:ring-2 focus-visible:ring-[var(--orange)] ${
                 big ? "col-span-2 lg:row-span-2" : ""
               }`}
             >
+              {/* The button's name comes from its text (screen readers): "Open photo 1 of 5" + the caption. */}
+              <span className="sr-only">{`Open photo ${i + 1} of ${count}${img.title ? ":" : ""}`}</span>
               <Poster
                 src={img.src}
-                alt={img.title || "Smashers Table Tennis Club"}
+                alt=""
                 sizes={big ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"}
                 className={big ? "!aspect-[4/3] lg:!aspect-auto lg:h-full" : "!aspect-[4/3]"}
                 imgClassName="transition-transform duration-500 group-hover:scale-[1.04]"
@@ -300,11 +301,11 @@ function PhoneStrip({ images, onOpen }: { images: SiteImage[]; onOpen: (i: numbe
             key={img.id}
             type="button"
             onClick={() => onOpen(i)}
-            aria-label={`Open photo ${i + 1} of ${images.length}${img.title ? `: ${img.title}` : ""}`}
             className={`relative shrink-0 snap-start scroll-ml-5 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] ${images.length > 1 ? "w-[86%]" : "w-full"}`}
           >
-            <Poster src={img.src} alt={img.title || "Smashers Table Tennis Club"} sizes="86vw" className="!aspect-[4/3]" fit="fill" />
-            <span className="absolute bottom-2.5 right-2.5 rounded-full bg-[rgba(10,10,12,0.7)] px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-white backdrop-blur-[6px]">
+            <span className="sr-only">{`Open photo ${i + 1} of ${images.length}${img.title ? `: ${img.title}` : ""}`}</span>
+            <Poster src={img.src} alt="" sizes="86vw" className="!aspect-[4/3]" fit="fill" />
+            <span aria-hidden className="absolute bottom-2.5 right-2.5 rounded-full bg-[rgba(10,10,12,0.7)] px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-white backdrop-blur-[6px]">
               {i + 1} / {images.length}
             </span>
           </button>

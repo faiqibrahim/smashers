@@ -190,7 +190,7 @@ function OverallTable({ players }: { players: RankedPlayer[] }) {
             placeholder={`Find a player (${players.length})`}
             aria-label="Find a player"
             data-testid="ranking-search"
-            className="min-h-[46px] w-full bg-transparent text-[15px] text-[var(--text)] outline-none placeholder:text-[#6b6b74]"
+            className="min-h-[46px] w-full bg-transparent text-[15px] text-[var(--text)] outline-none placeholder:text-[#85858d]"
           />
           {q && (
             <button type="button" onClick={() => setQ("")} aria-label="Clear" className="text-[18px] leading-none text-[#9d9da6]">
@@ -228,7 +228,7 @@ function OverallTable({ players }: { players: RankedPlayer[] }) {
 /** Column titles; they stay at the top while a computer's list box scrolls. */
 function TableHead({ cols, labels }: { cols: string; labels: string[] }) {
   return (
-    <div className={`sticky top-0 z-[1] grid ${cols} items-center gap-3 border-b border-white/[0.08] bg-[#17171b] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6b6b74]`}>
+    <div className={`sticky top-0 z-[1] grid ${cols} items-center gap-3 border-b border-white/[0.08] bg-[#17171b] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#85858d]`}>
       {labels.map((l, i) => (
         <span key={l} className={i >= 2 || (labels.length === 3 && i === 2) ? "text-right" : ""}>
           {l}
@@ -306,7 +306,7 @@ function LeagueCard({ league, active, onOpen }: { league: LeagueSummary; active:
       <span className="shrink-0 text-right">
         {league.winner && (
           <>
-            <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#6b6b74]">Winner</span>
+            <span className="block font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#85858d]">Winner</span>
             <span className="block text-[13px] font-semibold text-[var(--acid)]">{league.winner}</span>
           </>
         )}

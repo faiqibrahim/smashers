@@ -149,12 +149,12 @@ export function RegisterModal({
       <h3 className="mb-3 pr-8 font-display text-[26px] uppercase leading-[1.05]">{event.title}</h3>
       {/* This event's own details (Events tab) — never another event's. */}
       <dl data-testid="reg-details" className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px]">
-        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">When</dt>
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#85858d]">When</dt>
         <dd data-testid="reg-when" className="text-[#e8e8ec]">{eventWhen(event)}</dd>
-        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Time</dt>
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#85858d]">Time</dt>
         {/* The real start–end from the sheet (the free-text `time` label can be out of date). */}
         <dd data-testid="reg-time" className="text-[#e8e8ec]">{`${clockLabel(event.startMin)} – ${clockLabel(event.endMin)}`}</dd>
-        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#6b6b74]">Fee</dt>
+        <dt className="font-mono text-[10.5px] uppercase tracking-[0.12em] leading-[1.9] text-[#85858d]">Fee</dt>
         <dd data-testid="reg-fee" className="text-[#e8e8ec]">{event.fee > 0 ? `${money(event.fee)} per day` : event.price || "Free"}</dd>
       </dl>
       {event.desc && <p className="mb-4 text-[13px] leading-[1.5] text-[#9d9da6]">{event.desc}</p>}
@@ -245,7 +245,7 @@ export function RegisterModal({
                 ? "Attach screenshot first"
                 : "Pick your days"}
       </button>
-      <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
+      <div className="mt-[13px] text-center font-mono text-[10.5px] tracking-[0.08em] text-[#85858d]">
         {needsPayment || (!picked.length && event.fee > 0)
           ? "Pay by bank transfer · confirmed on WhatsApp"
           : "Free · no payment needed"}

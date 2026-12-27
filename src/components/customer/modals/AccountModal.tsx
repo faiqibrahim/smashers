@@ -150,12 +150,16 @@ export function AccountModal({
     }
   };
 
+  // Log out asks first (client, 2026-12-28): the button is easy to touch by mistake.
+  const [askLogout, setAskLogout] = useState(false);
   const signOut = () => {
     logout.mutate(undefined, {
       onSuccess: () => {
-        toast("Signed out", "info");
+        setAskLogout(false);
+        toast("Logged out", "info");
         onClose();
       },
+      onError: (e) => toast(e.message, "error"),
     });
   };
 
@@ -171,7 +175,7 @@ export function AccountModal({
         <button
           type="button"
           data-testid="account-logout"
-          onClick={signOut}
+          onClick={() => setAskLogout(true)}
           className="rounded-[9px] border border-white/[0.12] bg-white/[0.05] px-3.5 py-[9px] font-mono text-[11px] tracking-[0.1em] text-[#c8c8cf] transition-colors hover:text-white"
         >
           LOG OUT
@@ -303,6 +307,9 @@ export function AccountModal({
           onClose={() => setChangingId(null)}
         />
       )}
+      {askLogout && (
+        <LogoutDialog name={session?.firstName ?? ""} pending={logout.isPending} onConfirm={signOut} onClose={() => setAskLogout(false)} />
+      )}
       {dialog && (
         <CancelDialog
           dialog={dialog}
@@ -365,7 +372,7 @@ function BookingRow({
       <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-2.5">
         {details.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#6b6b74]">{label}</div>
+            <div className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#85858d]">{label}</div>
             <div className="mt-0.5 text-[12.5px] leading-snug text-[#c8c8cf]">{value}</div>
           </div>
         ))}
@@ -499,6 +506,50 @@ function CancelDialog({
             OK
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** "Log out?" — asked before logging out, like other apps. */
+function LogoutDialog({ name, pending, onConfirm, onClose }: { name: string; pending: boolean; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="Log out?"
+      data-testid="logout-dialog"
+      className="fixed inset-0 z-[210] flex animate-[sm-fade-in_0.18s_ease-out] items-center justify-center bg-[rgba(8,8,10,0.78)] p-5 backdrop-blur-[2px] motion-reduce:animate-none"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-[360px] animate-[sm-rise_0.22s_ease-out] rounded-2xl border border-white/10 bg-[#141418] p-5 text-center shadow-[0_20px_60px_rgba(0,0,0,.6)] motion-reduce:animate-none">
+        <h4 className="mb-2 font-display text-[22px] uppercase">Log out?</h4>
+        <p className="mb-5 text-[13.5px] leading-[1.55] text-[#c8c8cf]">
+          {name ? <>You&apos;re logged in as <b className="text-white">{name}</b>. </> : null}
+          You&apos;ll need your phone number and password to log in again.
+        </p>
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            data-testid="logout-no"
+            onClick={onClose}
+            autoFocus
+            className="flex-1 rounded-xl border border-white/15 p-3 text-[14px] font-semibold text-[#f4f4f2] hover:border-white/30"
+          >
+            Stay logged in
+          </button>
+          <button
+            type="button"
+            data-testid="logout-yes"
+            onClick={onConfirm}
+            disabled={pending}
+            className="flex-1 rounded-xl bg-[#ff5e4a] p-3 text-[14px] font-bold text-[#0a0a0c] disabled:opacity-60"
+          >
+            {pending ? "Logging out…" : "Log out"}
+          </button>
+        </div>
       </div>
     </div>
   );

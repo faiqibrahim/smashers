@@ -36,7 +36,7 @@ export function DayPicker({
                   : "border-white/10 bg-white/[0.03] text-[#c8c8cf] hover:border-white/25"
               }`}
             >
-              <div className="font-mono text-[9.5px] tracking-[0.06em] opacity-70 sm:text-[10px] sm:tracking-[0.1em]">
+              <div className="font-mono text-[9.5px] tracking-[0.06em] opacity-90 sm:text-[10px] sm:tracking-[0.1em]">
                 {d.dowLabel}
               </div>
               <div className="mt-[3px] text-[17px] font-bold sm:text-[19px]">{d.num ?? "\u00a0"}</div>

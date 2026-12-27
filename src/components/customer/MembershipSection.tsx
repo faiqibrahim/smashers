@@ -41,7 +41,7 @@ export function MembershipSection({ plans }: { plans: Plan[] }) {
               {p.discount > 0 && <li>· {p.discount}% off table bookings</li>}
               {p.eventDiscount > 0 && <li>· {p.eventDiscount}% off leagues &amp; training</li>}
             </ul>
-            <div className="mt-auto pt-5 font-mono text-[10.5px] tracking-[0.08em] text-[#6b6b74]">
+            <div className="mt-auto pt-5 font-mono text-[10.5px] tracking-[0.08em] text-[#85858d]">
               JOIN AT THE ARENA
             </div>
           </div>

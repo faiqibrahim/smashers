@@ -54,11 +54,14 @@ export function BookingSection({
   session,
   onViewBookings,
   onRequestLogin,
+  loading = false,
 }: {
   config: Config;
   session: Session | null;
   onViewBookings: () => void;
   onRequestLogin: () => void;
+  /** The sheet's config is still loading. */
+  loading?: boolean;
 }) {
   // Refresh every 30 s so holds, approvals and new bookings show up promptly.
   const { data: bookingsData } = useBookings({ pollMs: 30_000 });
@@ -269,12 +272,16 @@ export function BookingSection({
                         aria-checked={on}
                         data-testid={`session-${s.id}`}
                         onClick={() => draft.setSession(s.id)}
-                        className={`min-h-[52px] rounded-[11px] border px-2 py-2 text-center transition-colors ${
+                        className={`min-h-[52px] rounded-[11px] border px-1 py-2 text-center min-[400px]:px-2 transition-colors ${
                           on ? "border-[var(--orange)] bg-[rgba(255,94,26,0.12)]" : "border-white/[0.1] bg-white/[0.03] hover:border-white/25"
                         }`}
                       >
-                        <span className="block text-[14px] font-bold">{s.label}</span>
-                        <span className={`block font-mono text-[11px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
+                        {/* Phones: a long name ("Singles & Doubles Mix") shows its last word, so all three fit on one line. */}
+                        <span className="block text-[14px] font-bold" title={s.label}>
+                          <span className="sm:hidden">{shortSession(s.label)}</span>
+                          <span className="max-sm:hidden">{s.label}</span>
+                        </span>
+                        <span className={`block whitespace-nowrap font-mono text-[10.5px] tracking-[-0.02em] min-[400px]:text-[11px] ${on ? "text-[var(--orange-2)]" : "text-[#a8a8b0]"}`}>{money(s.price)}/hr</span>
                       </button>
                     );
                   })}
@@ -300,6 +307,7 @@ export function BookingSection({
                 staffView={staffView}
                 focusSlot={focusSlot}
                 scrollKey={scrollKey}
+                loading={loading || bookingsData === undefined}
               />
             </>
           )}
@@ -339,4 +347,10 @@ export function BookingSection({
       />
     </section>
   );
+}
+
+/** "Singles & Doubles Mix" → "Mix"; short names stay as they are. */
+function shortSession(label: string): string {
+  const t = label.trim();
+  return t.length <= 10 ? t : (t.split(/\s+/).pop() ?? t);
 }

@@ -5,6 +5,7 @@ import { isLink, socialLinks, telHref } from "@/lib/contact";
 import { Logo } from "./Logo";
 import { SocialIcon } from "./SocialIcon";
 import { InstallAppButton } from "./InstallApp";
+import { FooterFold } from "./FooterFold";
 
 /** Brand colours, used as the hover background of each social button. */
 const BRAND = { ig: "#E4405F", fb: "#0866FF", yt: "#FF0000", wa: "#25D366" } as const;
@@ -35,10 +36,10 @@ export function SiteFooter({
 
   return (
     <footer
-      className="relative z-[2] border-t border-white/[0.07] bg-[#0d0d10] px-5 pb-9 pt-[70px] sm:px-10"
+      className="relative z-[2] border-t border-white/[0.07] bg-[#0d0d10] px-5 pb-9 pt-12 sm:px-10 sm:pt-[70px]"
     >
-      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 min-[560px]:grid-cols-2 min-[860px]:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <div>
+      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 max-[559px]:gap-0 min-[560px]:grid-cols-2 min-[860px]:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <div className="max-[559px]:pb-8">
           <Logo height={70} className="-ml-1 mb-[18px]" />
           <p className="max-w-[280px] text-sm leading-[1.6] text-[#9d9da6]">
             {config.footerBlurb}
@@ -61,7 +62,7 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div>
+        <div className="max-[559px]:border-b max-[559px]:border-white/[0.07] max-[559px]:pb-6">
           <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
             Visit
           </div>
@@ -89,10 +90,15 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div>
-          <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-            Hours
-          </div>
+        <FooterFold
+          title="Hours"
+          testId="footer-hours"
+          aside={
+            <span className="font-mono text-[11px] tracking-[0.1em]" style={{ color: statusColor }}>
+              {statusText}
+            </span>
+          }
+        >
           {weeklyHours(config).map((line) => (
             <div key={line.days} className="flex justify-between gap-4 text-sm leading-[2] text-[#c8c8cf]">
               <span>{line.days}</span>
@@ -109,12 +115,9 @@ export function SiteFooter({
             />
             {statusText}
           </div>
-        </div>
+        </FooterFold>
 
-        <div>
-          <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-            Explore
-          </div>
+        <FooterFold title="Explore" testId="footer-explore">
           <div className="flex flex-col gap-[11px] text-sm">
             {[
               { href: "/#rates", label: "Rates" },
@@ -133,10 +136,10 @@ export function SiteFooter({
               </a>
             ))}
           </div>
-        </div>
+        </FooterFold>
       </div>
 
-      <div className="mx-auto mt-[40px] max-w-[1280px]">
+      <div className="mx-auto mt-8 max-w-[1280px] sm:mt-[40px]">
         <InstallAppButton className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-[14px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]" />
       </div>
 

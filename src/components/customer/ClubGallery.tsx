@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 import { SectionTitle } from "./SectionTitle";
+import { Skeleton } from "./Skeleton";
 
 /** Photos before "View all": one big + four (a full block on every screen). */
 const INITIAL = 5;
@@ -19,7 +20,7 @@ const INITIAL = 5;
  * photo opens it whole, full screen (‹ › / arrow keys / swipe, Esc / ✕ /
  * backdrop to close). Hidden when there are no club photos.
  */
-export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
+export function ClubGallery({ images: listed, loading = false }: { images: SiteImage[]; loading?: boolean }) {
   const images = uniqueBySrc(listed);
   const count = images.length;
   const [showAll, setShowAll] = useState(false);
@@ -33,6 +34,17 @@ export function ClubGallery({ images: listed }: { images: SiteImage[] }) {
     });
   }, [setOpen]);
 
+  if (loading) {
+    return (
+      <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 py-[36px] sm:px-10 sm:py-[52px]">
+        <Skeleton className="mb-8 h-[70px] w-[260px] sm:mb-[42px]" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Skeleton className="col-span-2 aspect-[4/3] rounded-2xl lg:row-span-2" />
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />)}
+        </div>
+      </section>
+    );
+  }
   if (!count) return null;
   const shown = showAll ? images : images.slice(0, INITIAL);
   const wall = count >= INITIAL; // big + four; fewer photos = an even row

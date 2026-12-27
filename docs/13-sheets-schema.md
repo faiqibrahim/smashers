@@ -73,7 +73,9 @@ malformed rows rather than fail.
 | Key | Default | Notes |
 |---|---|---|
 | arena | Smashers Table Tennis Club | Hero headline, footer ©, map title |
-| heroEyebrow, heroSub, footerBlurb | (marketing copy) | |
+| heroEyebrow, heroTagline, heroSub, footerBlurb | (marketing copy) | heroTagline = the line under the club name ("Where Lahore comes to smash."); its **last word is orange**. |
+| heroButton, heroButton2 | Book a table → / View rates | The two hero buttons (main → booking, second → rates). |
+| heroStatTables, heroStatHours | Pro tables / Latest close | Labels under the hero numbers (the numbers come from the Tables and Hours tabs). |
 | closingBuffer | 0 | Minutes before closing by which the last booking must end |
 | slideshowSeconds | 5 | Offers strip: seconds each banner takes to pass (2–60; bigger = slower) |
 | dailyCodeLimit | 200 | Most WhatsApp sign-up / forgot-password codes the whole site sends per day (all customers together — a cost cap against bots using many networks and numbers). Once used up, people see "busy, try later or WhatsApp us" until the next day; the Netlify log says when it was hit. 0 = no codes |

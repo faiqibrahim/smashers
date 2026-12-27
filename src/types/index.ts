@@ -196,7 +196,15 @@ export interface Social {
 export interface Config {
   arena: string;
   heroEyebrow: string;
+  /** "Where Lahore comes to smash." — the last word is orange. */
+  heroTagline: string;
   heroSub: string;
+  /** Hero buttons: main (→ booking) and second (→ rates). */
+  heroButton: string;
+  heroButton2: string;
+  /** Labels under the hero numbers (table count, opening hours). */
+  heroStatTables: string;
+  heroStatHours: string;
   footerBlurb: string;
   /** Table count — always `tableList.length`. */
   tables: number;

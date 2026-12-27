@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 import { SectionTitle } from "./SectionTitle";
+import { Skeleton } from "./Skeleton";
 
 /**
  * "Offers & updates" — offer / announcement banners from the sheet's Images
@@ -15,9 +16,9 @@ import { SectionTitle } from "./SectionTitle";
  * banner). Hover pauses it; "reduce motion" = a still strip you can scroll.
  * Banners are 4:5 posters; the same photo listed twice shows once. Hidden when empty.
  */
-export function ClubSlideshow({ images: listed, seconds }: { images: SiteImage[]; seconds: number }) {
+export function ClubSlideshow({ images: listed, seconds, loading = false }: { images: SiteImage[]; seconds: number; loading?: boolean }) {
   const images = uniqueBySrc(listed);
-  if (!images.length) return null;
+  if (!images.length && !loading) return null;
 
   return (
     <section id="offers" className="relative z-[2] scroll-mt-24 pt-[64px] sm:pt-[90px]">
@@ -27,7 +28,15 @@ export function ClubSlideshow({ images: listed, seconds }: { images: SiteImage[]
         </SectionTitle>
       </div>
       <div data-testid="slideshow" role="region" aria-label="Offers and updates" className="relative overflow-hidden motion-reduce:overflow-x-auto">
-        <Strip images={images} secs={Math.max(2, seconds)} />
+        {loading ? (
+          <div className="flex justify-center gap-3 py-8">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className={`aspect-[4/5] w-[62vw] max-w-[320px] shrink-0 rounded-2xl sm:w-[280px] lg:w-[320px] ${i === 2 ? "" : "scale-[0.8] opacity-60"}`} />
+            ))}
+          </div>
+        ) : (
+          <Strip images={images} secs={Math.max(2, seconds)} />
+        )}
       </div>
     </section>
   );

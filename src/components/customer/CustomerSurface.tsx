@@ -53,6 +53,8 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
   const { data: configData } = useConfig();
   const { data: sessionData } = useSession();
   const config = configData ?? DEFAULT_CONFIG;
+  // Placeholders until the sheet answers (the defaults would flash wrong prices / no photos).
+  const loading = !configData;
   const session = sessionData ?? null;
 
   // Modal state: the auth modal (with its initial tab) and the account modal.
@@ -92,22 +94,24 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
       <main>
         <Hero config={config} />
         <Marquee />
-        <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} />
-        <RatesSection config={config} />
-        <LiveSection config={config} />
+        <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} loading={loading} />
+        <RatesSection config={config} loading={loading} />
+        <LiveSection config={config} loading={loading} />
         <BookingSection
           config={config}
           session={session}
           onViewBookings={openAccount}
           onRequestLogin={() => openAuth("login")}
+          loading={loading}
         />
         <EventsSection
+          loading={loading}
           config={config}
           session={session}
           onRequestLogin={() => openAuth("login")}
         />
         <MembershipSection plans={config.plans} />
-        <ClubGallery images={imagesIn(config.images, "club")} />
+        <ClubGallery images={imagesIn(config.images, "club")} loading={loading} />
         <CTABand />
         <VisitSection config={config} />
       </main>

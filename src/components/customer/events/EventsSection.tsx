@@ -9,6 +9,7 @@ import { buildEventsView } from "@/lib/events";
 import { RegisterModal } from "../modals/RegisterModal";
 import { EventCard } from "./EventCard";
 import { SectionTitle } from "../SectionTitle";
+import { Skeleton } from "../Skeleton";
 
 /**
  * `#events` — the live events catalog. Reads registrations for capacity/state;
@@ -16,10 +17,13 @@ import { SectionTitle } from "../SectionTitle";
  * logged-out attempt routes to the auth modal, then continues after login.
  */
 export function EventsSection({
+  loading = false,
   config,
   session,
   onRequestLogin,
 }: {
+  /** The sheet is still loading: placeholder cards. */
+  loading?: boolean;
   /** Events + the bank-transfer details for paid registrations. */
   config: Config;
   session: Session | null;
@@ -82,7 +86,8 @@ export function EventsSection({
             cards.length >= 3 ? "min-[1180px]:grid-cols-3" : "max-w-[960px]"
           }`}
         >
-          {cards.map((vm) => (
+          {loading && [0, 1].map((i) => <Skeleton key={i} className="h-[170px] rounded-2xl" />)}
+          {!loading && cards.map((vm) => (
             <EventCard key={vm.id} vm={vm} onRegister={() => register(vm.id)} />
           ))}
         </div>

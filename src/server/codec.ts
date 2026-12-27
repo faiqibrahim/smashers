@@ -452,7 +452,7 @@ const NUMERIC_SETTINGS = new Set(["closingBuffer", "cancelCutoff", "slideshowSec
 const OPTIONAL_NUMBER_SETTINGS = new Set(["googleRating", "googleReviews"]);
 const SOCIAL_SETTINGS = new Set(["ig", "fb", "yt", "wa"]);
 const TEXT_SETTINGS = new Set([
-  "arena", "heroEyebrow", "heroSub", "footerBlurb", "contactPhone", "contactEmail", "address",
+  "arena", "heroEyebrow", "heroTagline", "heroSub", "heroButton", "heroButton2", "heroStatTables", "heroStatHours", "footerBlurb", "contactPhone", "contactEmail", "address",
   "mapsUrl", "mapsEmbedQuery", "reviewsUrl",
   "bankName", "bankAccountTitle", "bankAccountNumber", "bankIban",
 ]);

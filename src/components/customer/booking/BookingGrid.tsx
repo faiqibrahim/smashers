@@ -54,7 +54,10 @@ export function BookingGrid({
   staffView = false,
   focusSlot,
   scrollKey,
+  loading = false,
 }: {
+  /** Bookings not loaded yet: cover the grid (taken slots must never look free). */
+  loading?: boolean;
   view: BookingView;
   tablesN: number;
   onPickCell: (table: number, slot: number) => void;
@@ -106,6 +109,15 @@ export function BookingGrid({
         </div>
       </div>
 
+      <div className="relative">
+      {loading && (
+        <div data-testid="grid-loading" className="absolute inset-0 z-[6] flex items-center justify-center rounded-[14px] bg-[rgba(13,13,17,0.82)]">
+          <span className="flex items-center gap-2.5 rounded-full border border-white/10 bg-[#141418] px-4 py-2.5 text-[14px] font-semibold text-[#c8c8cf]">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-[var(--orange)] motion-reduce:animate-none" />
+            Loading free times…
+          </span>
+        </div>
+      )}
       <div
         ref={scroller}
         data-testid="booking-grid-scroll"
@@ -157,6 +169,7 @@ export function BookingGrid({
             </div>
           </div>
         </div>
+      </div>
       </div>
       <div className="mt-2 text-center font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#6b6b74]">
         Scroll the grid for more times ↕

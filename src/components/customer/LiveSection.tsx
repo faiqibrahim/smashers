@@ -5,6 +5,7 @@ import { useBookings } from "@/lib/hooks";
 import { useArenaClock } from "@/lib/hooks/useArenaClock";
 import { buildLiveBoard, type TableNowState } from "@/lib/schedule";
 import { SectionTitle } from "./SectionTitle";
+import { Skeleton } from "./Skeleton";
 
 const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: string }> = {
   playing: { dot: "var(--orange)", label: "In play", text: "text-[var(--orange-2)]" },
@@ -20,12 +21,13 @@ const STATE_STYLE: Record<TableNowState, { dot: string; label: string; text: str
  * public API sends names but never phones or amounts).
  * Refreshes with the bookings query (every minute) and the arena clock.
  */
-export function LiveSection({ config }: { config: Config }) {
+export function LiveSection({ config, loading = false }: { config: Config; loading?: boolean }) {
   const { data: bookingsData } = useBookings();
   const clock = useArenaClock();
+  const waiting = loading || bookingsData === undefined;
 
   // Cheap to derive (a week of rows), so no memo.
-  const board = clock ? buildLiveBoard({ config, bookings: bookingsData ?? [], clock, limit: 30 }) : null;
+  const board = clock && !waiting ? buildLiveBoard({ config, bookings: bookingsData ?? [], clock, limit: 30 }) : null;
 
   return (
     <section
@@ -67,6 +69,7 @@ export function LiveSection({ config }: { config: Config }) {
                       </div>
                     )}
                   </div>
+                  {waiting && <Skeleton className="h-[34px] w-[96px] rounded-lg" />}
                   {board && (
                     <div className="text-right">
                       <div className={`flex items-center justify-end gap-2 font-mono text-[11px] uppercase tracking-[0.14em] ${st.text}`}>
@@ -89,6 +92,11 @@ export function LiveSection({ config }: { config: Config }) {
           <div className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#9d9da6]">
             Coming up
           </div>
+          {waiting && (
+            <div className="flex flex-col gap-2.5">
+              {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[52px] rounded-[10px]" />)}
+            </div>
+          )}
           {board && board.upcoming.length === 0 && (
             <div className="rounded-[10px] border border-[rgba(198,255,0,0.18)] bg-[rgba(198,255,0,0.06)] px-3.5 py-[11px] text-[13.5px] text-[#cfe98a]">
               Nothing booked yet. Every table is open.

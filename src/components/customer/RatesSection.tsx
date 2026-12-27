@@ -3,13 +3,14 @@ import type { Config } from "@/types";
 import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
 import { SectionTitle } from "./SectionTitle";
+import { Skeleton } from "./Skeleton";
 
 /**
  * `#rates`: one card per session type (Singles / Doubles / Mix) with its hourly
  * and half-hour price per table, then the tables with their court sizes. All
  * values come from config (the sheet's Rates + Tables tabs).
  */
-export function RatesSection({ config }: { config: Config }) {
+export function RatesSection({ config, loading = false }: { config: Config; loading?: boolean }) {
   const { sessions } = config.pricing;
 
   return (
@@ -25,7 +26,8 @@ export function RatesSection({ config }: { config: Config }) {
           sessions.length >= 3 ? "min-[760px]:grid-cols-3" : ""
         }`}
       >
-        {sessions.map((s) => (
+        {loading && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[150px] rounded-2xl sm:h-[178px]" />)}
+        {!loading && sessions.map((s) => (
           <RateCard
             key={s.id}
             eyebrow={s.label}
@@ -36,7 +38,12 @@ export function RatesSection({ config }: { config: Config }) {
         ))}
       </div>
 
-      {config.tableList.length > 0 && (
+      {loading && (
+        <div className="mt-10 grid grid-cols-1 gap-[18px] min-[560px]:grid-cols-2 sm:mt-14">
+          {[0, 1].map((i) => <Skeleton key={i} className="h-[300px] rounded-2xl" />)}
+        </div>
+      )}
+      {!loading && config.tableList.length > 0 && (
         <div className="mt-10 sm:mt-14">
           <div className="mb-5 font-mono text-xs uppercase tracking-[0.2em] text-[#9d9da6]">
             Our tables
@@ -102,7 +109,7 @@ function RateCard({
   half: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 transition sm:p-7-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
+    <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 transition-[transform,border-color,box-shadow] duration-200 sm:p-7 hover:-translate-y-1.5 hover:border-[rgba(255,94,26,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,.4)]">
       {/* Two lines reserved so prices align when a long name wraps. */}
       <div className="font-mono text-xs uppercase leading-[1.4] tracking-[0.16em] text-[#9d9da6] min-[760px]:min-h-[2.8em]">
         {eyebrow}

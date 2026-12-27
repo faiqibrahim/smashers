@@ -15,6 +15,11 @@ const WEEKEND_HOURS = { openMin: 15 * 60, closeMin: 28 * 60 }; // 3 PM – 4 AM
 export const DEFAULT_CONFIG: Config = {
   arena: "Smashers Table Tennis Club",
   heroEyebrow: "WAPDA TOWN · LAHORE · OPEN FROM 3PM DAILY",
+  heroTagline: "Where Lahore comes to smash.",
+  heroButton: "Book a table →",
+  heroButton2: "View rates",
+  heroStatTables: "Pro tables",
+  heroStatHours: "Latest close",
   heroSub:
     "Tournament-grade tables. Real-time booking. A weekend ranking league and coached group training — all under one roof in Wapda Town.",
   footerBlurb:

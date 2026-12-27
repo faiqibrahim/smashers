@@ -19,6 +19,9 @@ export function Hero({ config }: { config: Config }) {
   const rating = ratingLine(config);
   // "Smashers Table Tennis Club" → orange "Smashers" + white rest.
   const [first, ...rest] = config.arena.trim().split(/\s+/);
+  // Tagline from the sheet (Settings heroTagline): the last word is orange.
+  const tagWords = config.heroTagline.trim().split(/\s+/);
+  const tagLast = tagWords.pop() ?? "";
 
   return (
     <header
@@ -75,7 +78,7 @@ export function Hero({ config }: { config: Config }) {
           )}
         </h1>
         <p className="mt-5 font-display text-[clamp(22px,2.6vw,36px)] uppercase leading-none tracking-[0.01em] text-[#c8c8cf]">
-          Where Lahore comes to <span className="text-[var(--orange-2)]">smash.</span>
+          {tagWords.join(" ")} <span className="text-[var(--orange-2)]">{tagLast}</span>
         </p>
         <p className="mt-6 max-w-[560px] text-[17px] leading-[1.6] text-[#b6b6bd] sm:text-[18px]">
           {config.heroSub}
@@ -85,13 +88,13 @@ export function Hero({ config }: { config: Config }) {
             href="#booking"
             className="whitespace-nowrap rounded-xl bg-[var(--orange)] px-4 py-4 text-center text-base font-bold sm:px-[30px] text-[#0a0a0c] shadow-[0_10px_36px_rgba(255,94,26,.4)] transition-transform duration-150 hover:-translate-y-[3px] hover:shadow-[0_16px_44px_rgba(255,94,26,.55)]"
           >
-            Book a table →
+            {config.heroButton}
           </a>
           <a
             href="#rates"
             className="whitespace-nowrap rounded-xl border border-white/[0.16] bg-white/[0.04] px-4 py-4 text-center text-base font-semibold sm:px-[30px] text-[var(--text)] transition-colors hover:border-white/30 hover:bg-white/[0.08]"
           >
-            View rates
+            {config.heroButton2}
           </a>
         </div>
 
@@ -117,7 +120,7 @@ export function Hero({ config }: { config: Config }) {
         )}
 
         <div className="mt-9 flex flex-wrap gap-y-6 sm:mt-12">
-          <HeroStat value={tablesLabel} label="Pro tables" valueClass="text-[var(--orange-2)]" className="border-r border-white/10 pr-5 sm:pr-10" />
+          <HeroStat value={tablesLabel} label={config.heroStatTables} valueClass="text-[var(--orange-2)]" className="border-r border-white/10 pr-5 sm:pr-10" />
           {opens != null && closes != null && (
             <HeroStat
               value={
@@ -129,7 +132,7 @@ export function Hero({ config }: { config: Config }) {
                   <span className="text-[22px] text-[#9d9da6]">{short(closes).slice(-2)}</span>
                 </>
               }
-              label="Latest close"
+              label={config.heroStatHours}
               className={`px-5 sm:px-10 ${rating ? "border-r border-white/10" : ""}`}
             />
           )}

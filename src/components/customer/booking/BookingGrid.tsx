@@ -12,9 +12,16 @@ const MINE = "#1fbf75";
 /** Unpaid holds / payments pending approval (may free up). */
 const HOLD = "#f5a524";
 
-/** Row height (px) of one 30-minute slot — bars are positioned by the minute. */
+/**
+ * Row height of one 30-minute slot — bars are positioned by the minute. A CSS
+ * variable: 44 px on phones (bigger to tap, client 2026-12-28), 40 px from `sm:`.
+ */
 const ROW_PX = 40;
-const PX_PER_MIN = ROW_PX / 30;
+const ROW_VAR = "[--row:44px] sm:[--row:40px]";
+/** `n` minutes as a CSS length in rows. */
+const rows = (min: number) => `calc(var(--row) * ${min / 30})`;
+/** The current row height (px) of a grid element. */
+const rowPx = (el: HTMLElement) => parseFloat(getComputedStyle(el).getPropertyValue("--row")) || ROW_PX;
 
 const LEGEND: { label: string; swatch: string; kind?: string }[] = [
   { label: "Free", swatch: "rgba(255,255,255,.12)" },
@@ -55,7 +62,10 @@ export function BookingGrid({
   focusSlot,
   scrollKey,
   loading = false,
+  nowMin = null,
 }: {
+  /** Today: minutes since the grid's first row right now — draws the "now" line (null = none). */
+  nowMin?: number | null;
   /** Bookings not loaded yet: cover the grid (taken slots must never look free). */
   loading?: boolean;
   view: BookingView;
@@ -81,7 +91,7 @@ export function BookingGrid({
     if (!el || view.closed || scrolledFor.current === scrollKey) return;
     scrolledFor.current = scrollKey;
     // One row of context above, so the current slot isn't hidden under the header.
-    el.scrollTo({ top: Math.max(0, (focusSlot - 1) * ROW_PX), behavior: "auto" });
+    el.scrollTo({ top: Math.max(0, (focusSlot - 1) * rowPx(el)), behavior: "auto" });
   }, [scrollKey, focusSlot, view.closed]);
   // Few tables fit any screen; many tables scroll sideways.
   const minWidth = tablesN > 4 ? 560 : undefined;
@@ -101,10 +111,10 @@ export function BookingGrid({
             </>
           )}
         </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1.5 font-mono text-[10.5px] tracking-[0.04em] text-[#a8a8b0]">
+        <div className="flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-[9.5px] tracking-[0.02em] text-[#a8a8b0] sm:gap-x-3 sm:gap-y-1.5 sm:text-[10.5px] sm:tracking-[0.04em]">
           {legend.map((l) => (
             <span key={l.label} className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-[9px] w-[9px] shrink-0 rounded-[3px]" style={{ background: l.swatch }} />
+              <span className="h-2 w-2 shrink-0 rounded-[2px] sm:h-[9px] sm:w-[9px] sm:rounded-[3px]" style={{ background: l.swatch }} />
               {l.label}
             </span>
           ))}
@@ -123,12 +133,14 @@ export function BookingGrid({
       <div
         ref={scroller}
         data-testid="booking-grid-scroll"
-        className={`overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11] sm:max-h-[480px] ${allTimes ? "max-sm:overflow-y-visible" : "max-h-[296px]"}`}
+        className={`${ROW_VAR} overflow-auto rounded-[14px] border border-white/[0.08] bg-[#0d0d11] sm:max-h-[480px] ${
+          allTimes ? (minWidth ? "max-sm:overflow-y-visible" : "max-sm:overflow-visible") : "max-h-[310px]"
+        }`}
       >
         <div style={{ minWidth }}>
           {/* Header: TIME + table toggles */}
           <div
-            className="sticky top-0 z-[4] grid bg-[#0d0d11]"
+            className={`sticky top-0 z-[4] grid bg-[#0d0d11] shadow-[0_6px_14px_rgba(0,0,0,0.45)] ${allTimes && !minWidth ? "max-sm:top-[65px] max-sm:min-[400px]:top-[69px]" : ""}`}
             style={{ gridTemplateColumns: gridCols }}
           >
             <div className="sticky left-0 z-[5] flex min-h-[44px] items-center justify-center border-b border-r border-white/[0.08] bg-[#0d0d11] font-mono text-[9px] tracking-[0.1em] text-[#85858d]">
@@ -144,7 +156,7 @@ export function BookingGrid({
             {view.rows.map((row) => (
               <div key={row.slot} className="grid" style={{ gridTemplateColumns: gridCols }}>
                 <div
-                  className="sticky left-0 z-[2] flex h-10 items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
+                  className="sticky left-0 z-[2] flex h-[var(--row)] items-center justify-end border-b border-r border-white/[0.05] bg-[#0d0d11] pr-2.5 font-mono text-[10px]"
                   style={{ color: row.onHour ? "#c8c8cf" : "#85858d" }}
                 >
                   {row.axisLabel}
@@ -169,6 +181,20 @@ export function BookingGrid({
                 </div>
               ))}
             </div>
+            {nowMin != null && nowMin >= 0 && nowMin < view.rows.length * 30 && (
+              <div
+                aria-hidden
+                data-testid="grid-now"
+                className="pointer-events-none absolute inset-x-0 z-[3] h-0"
+                style={{ top: rows(nowMin) }}
+              >
+                <div className="absolute left-[58px] right-0 top-0 h-[2px] -translate-y-1/2 bg-[#ff3b30] shadow-[0_0_8px_rgba(255,59,48,0.7)]" />
+                <div className="absolute left-[52px] top-0 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-[#ff3b30] shadow-[0_0_8px_rgba(255,59,48,0.8)]" />
+                <div className="absolute left-1 top-0 -translate-y-1/2 rounded-[5px] bg-[#ff3b30] px-1.5 py-[1px] font-mono text-[9px] font-bold tracking-[0.06em] text-white">
+                  NOW
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -184,7 +210,11 @@ export function BookingGrid({
           const next = !allTimes;
           setAllTimes(next);
           // Back to the short window: bring "now" / the chosen start into view again.
-          if (!next) requestAnimationFrame(() => scroller.current?.scrollTo({ top: Math.max(0, (focusSlot - 1) * ROW_PX) }));
+          if (!next)
+            requestAnimationFrame(() => {
+              const el = scroller.current;
+              el?.scrollTo({ top: Math.max(0, (focusSlot - 1) * rowPx(el)) });
+            });
         }}
         className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.03] text-[13.5px] font-semibold text-[#c8c8cf] sm:hidden"
       >
@@ -232,7 +262,7 @@ function Cell({ cell, onPick }: { cell: GridCell; onPick: (table: number, slot: 
       data-testid={`cell-${cell.table}-${cell.slot}`}
       data-state={cell.state}
       onClick={cell.selectable ? () => onPick(cell.table, cell.slot) : undefined}
-      className="h-10 border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
+      className="h-[var(--row)] border-b border-r border-white/[0.04] transition-[filter] hover:brightness-125"
       style={{ background: cellBg(cell.state), cursor: cell.selectable ? "pointer" : "default" }}
     />
   );
@@ -277,8 +307,7 @@ function HoldCountdown({ expiresAt }: { expiresAt: string }) {
 /** One booking / event / closure, spanning its exact minutes on the table's column. */
 function Bar({ bar }: { bar: GridBar }) {
   const { background, edge, text } = barStyle(bar);
-  const height = bar.lengthMin * PX_PER_MIN;
-  const twoLines = height >= 40;
+  const twoLines = bar.lengthMin >= 30;
   // Holds show their countdown instead of the time range (the range is in the tooltip).
   const detail = bar.holdExpiresAt ? <>frees in <HoldCountdown expiresAt={bar.holdExpiresAt} /></> : bar.detail;
   return (
@@ -287,8 +316,8 @@ function Bar({ bar }: { bar: GridBar }) {
       data-testid={`bar-${bar.kind}-${bar.table}`}
       className="pointer-events-auto absolute inset-x-[3px] overflow-hidden rounded-[7px] px-1.5 shadow-[0_2px_10px_rgba(0,0,0,.35)]"
       style={{
-        top: bar.offsetMin * PX_PER_MIN + 1,
-        height: Math.max(height - 2, 10),
+        top: `calc(${rows(bar.offsetMin)} + 1px)`,
+        height: `max(10px, calc(${rows(bar.lengthMin)} - 2px))`,
         background,
         color: text,
         borderLeft: `3px solid ${edge}`,

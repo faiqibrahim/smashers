@@ -313,6 +313,7 @@ export function BookingSection({
                 staffView={staffView}
                 focusSlot={focusSlot}
                 scrollKey={scrollKey}
+                nowMin={sinceOpenNow}
                 loading={loading || bookingsData === undefined}
               />
             </>

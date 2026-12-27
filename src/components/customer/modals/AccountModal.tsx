@@ -11,6 +11,9 @@ import {
   useConfig,
   useSubmitPayment,
 } from "@/lib/hooks";
+import { BOOK_AGAIN_EVENT, type BookAgainDetail } from "@/lib/hooks/useBookingDraft";
+import type { CalendarEvent } from "@/lib/calendar";
+import { CalendarButton } from "./CalendarButton";
 import { useToast } from "@/components/ui";
 import { buildAccountView, cutoffLabel, type AccountBookingRow, type AccountRegRow } from "@/lib/events";
 import { arenaClock } from "@/lib/date";
@@ -150,6 +153,28 @@ export function AccountModal({
     }
   };
 
+  /** A confirmed booking for the phone's calendar (with a 1-hour reminder). */
+  const calendarEvent = (row: AccountBookingRow): CalendarEvent => ({
+    uid: row.id,
+    title: "Table tennis at Smashers",
+    details: [`${row.title}${row.session ? ` · ${row.session}` : ""} · ${row.duration}`, "Smashers Table Tennis Club"].join("\n"),
+    location: config?.address ?? "",
+    dateISO: row.dateISO,
+    startMin: row.startMin,
+    endMin: row.endMin,
+  });
+  /** "Book again": the booking section picks the same tables, session, time and length on the next free day. */
+  const bookAgain = (row: AccountBookingRow) => {
+    const detail: BookAgainDetail = { startMin: row.startMin, durMin: row.endMin - row.startMin, tables: row.tables, sessionId: row.sessionId };
+    onClose();
+    // Not on the home page (Rankings): open it with the slot in the link.
+    if (!document.getElementById("booking")) {
+      window.location.assign(`/?again=${encodeURIComponent(JSON.stringify(detail))}#booking`);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(BOOK_AGAIN_EVENT, { detail }));
+  };
+
   // Log out asks first (client, 2026-12-28): the button is easy to touch by mistake.
   const [askLogout, setAskLogout] = useState(false);
   const signOut = () => {
@@ -235,6 +260,8 @@ export function AccountModal({
             onCancel={tab === "upcoming" ? () => askCancel(row) : undefined}
             onChange={tab === "upcoming" && row.status === "confirmed" && row.canCancel ? () => setChangingId(row.id) : undefined}
             onPay={tab === "upcoming" ? (f) => pay(row.id, f) : undefined}
+            calendar={tab === "upcoming" && row.status === "confirmed" ? calendarEvent(row) : undefined}
+            onAgain={tab === "history" ? () => bookAgain(row) : undefined}
           />
         ))}
         {rows.length === 0 &&
@@ -329,9 +356,15 @@ function BookingRow({
   onCancel,
   onChange,
   onPay,
+  calendar,
+  onAgain,
 }: {
   row: AccountBookingRow;
   past?: boolean;
+  /** Upcoming confirmed: "Add to calendar". */
+  calendar?: CalendarEvent;
+  /** History: "Book again". */
+  onAgain?: () => void;
   onCancel?: () => void;
   /** Confirmed upcoming bookings (before the cutoff): move to another day / time / table. */
   onChange?: () => void;
@@ -382,7 +415,7 @@ function BookingRow({
           {row.cancelNote}
         </div>
       )}
-      {(row.deal || ((row.canCancel || row.cancelBlocked) && onCancel) || onChange || (row.status === "held" && onPay)) && (
+      {(row.deal || ((row.canCancel || row.cancelBlocked) && onCancel) || onChange || calendar || onAgain || (row.status === "held" && onPay)) && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[12px] text-[#7dffc0]">{row.deal}</span>
           {row.status === "held" && onPay && (
@@ -403,6 +436,17 @@ function BookingRow({
             </label>
           )}
           <span className="flex flex-wrap gap-2">
+          {calendar && <CalendarButton event={calendar} testId={`account-calendar-${row.id}`} />}
+          {onAgain && (
+            <button
+              type="button"
+              data-testid={`account-again-${row.id}`}
+              onClick={onAgain}
+              className="rounded-[9px] bg-[var(--orange)] px-3.5 py-[7px] text-xs font-bold text-[#0a0a0c] transition-transform hover:-translate-y-px"
+            >
+              Book again ↻
+            </button>
+          )}
           {onChange && (
             <button
               type="button"

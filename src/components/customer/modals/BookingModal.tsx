@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 import { APPROVAL_MINUTES, approvalDeadline } from "@/lib/bookingStatus";
 import { SentCard } from "./SentCard";
+import { CalendarButton } from "./CalendarButton";
 import { ModalShell, ModalError } from "./ModalShell";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
@@ -257,9 +258,27 @@ export function BookingModal({
         </SentCard>
       )}
       {heldId && status === "confirmed" && (
-        <Note testId="book-confirmed" tone="ok">
-          ✓ You&apos;re booked! Details are in <b>My bookings</b> and on WhatsApp. See you at the club.
-        </Note>
+        <>
+          <Note testId="book-confirmed" tone="ok">
+            ✓ You&apos;re booked! Details are in <b>My bookings</b> and on WhatsApp. See you at the club.
+          </Note>
+          {booking && (
+            <div className="-mt-1 mb-[14px] flex justify-center">
+              <CalendarButton
+                testId="book-calendar"
+                event={{
+                  uid: booking.id,
+                  title: "Table tennis at Smashers",
+                  details: "Smashers Table Tennis Club",
+                  location: config.address,
+                  dateISO: booking.dateISO,
+                  startMin: booking.startMin,
+                  endMin: booking.endMin,
+                }}
+              />
+            </div>
+          )}
+        </>
       )}
       {heldId && status === "denied" && (
         <Note tone="bad">We couldn&apos;t verify this payment. Our team will contact you on WhatsApp about a refund.</Note>

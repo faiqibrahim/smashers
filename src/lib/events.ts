@@ -341,6 +341,13 @@ export function cutoffLabel(min: number): string {
 
 export interface AccountBookingRow {
   id: string;
+  /** The raw booking slot — "Add to calendar" and "Book again" (client, 2026-12-28). */
+  dateISO: string;
+  startMin: number;
+  endMin: number;
+  tables: number[];
+  /** Session type id ("" on old rows). */
+  sessionId: string;
   /** Table name(s), e.g. "DC203" / "Both tables". */
   title: string;
   /** "Mon 7 Dec". */
@@ -451,6 +458,11 @@ function bookingRow(
         : "Confirmed";
   return {
     id: b.id,
+    dateISO: b.dateISO,
+    startMin: b.startMin,
+    endMin: b.endMin,
+    tables: [...b.tables],
+    sessionId: b.session ?? "",
     title: bookingTitle(b.tables, tableList),
     date: isoLabel(b.dateISO),
     time: `${clockLabel(b.startMin)} – ${clockLabel(b.endMin)}`,

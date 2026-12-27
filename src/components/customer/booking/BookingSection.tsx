@@ -5,7 +5,8 @@ import type { Config, Session } from "@/types";
 import { useBookings, useStaffAuth } from "@/lib/hooks";
 import { unavailabilityReason } from "@/lib/occupancy";
 import { clockLabel, SLOT_MINUTES } from "@/lib/time";
-import { useBookingDraft } from "@/lib/hooks/useBookingDraft";
+import { BOOK_AGAIN_EVENT, useBookingDraft, type BookAgainDetail } from "@/lib/hooks/useBookingDraft";
+import { glideTo } from "@/lib/smoothScroll";
 import { buildBookingView, tableName } from "@/lib/grid";
 import { businessNow, dayWindow } from "@/lib/hours";
 import { addDaysISO, arenaClock, fromISODate, minutesUntil, weekdayOf } from "@/lib/date";
@@ -122,6 +123,52 @@ export function BookingSection({
     return w ? { openMin: w.openMin, span: w.lastEndMin - w.openMin } : { openMin: 0, span: 0 };
   };
   const draft = useBookingDraft(windowFor);
+
+  // "Book again" from My bookings (client, 2026-12-28): the same tables, session,
+  // start and length on the first of the next 7 days where it fits and hasn't
+  // started yet. The customer still checks the grid and books as usual.
+  const { applyPreset } = draft;
+  useEffect(() => {
+    if (!today) return;
+    const apply = (p: BookAgainDetail) => {
+      const i = days.findIndex((d, idx) => {
+        const w = dayWindow(config, d.iso, d.dow);
+        if (!w || p.startMin < w.openMin || p.startMin + p.durMin > w.lastEndMin) return false;
+        return idx > 0 || minutesUntil(d.iso, p.startMin, arenaClock()) > 5;
+      });
+      if (i < 0) {
+        toast("That time isn't open in the next 7 days — pick another time.", "info");
+        return;
+      }
+      applyPreset({
+        dateIndex: i,
+        startMin: p.startMin,
+        durSlots: Math.max(1, Math.round(p.durMin / SLOT_MINUTES)),
+        tables: p.tables.filter((t) => t >= 1 && t <= config.tables),
+        sessionId: config.pricing.sessions.some((s) => s.id === p.sessionId) ? p.sessionId : "",
+      });
+      const section = document.getElementById("booking");
+      if (section) glideTo(section);
+      toast(`Same booking picked for ${i === 0 ? "today" : i === 1 ? "tomorrow" : fromISODate(days[i].iso).toLocaleDateString("en-GB", { weekday: "long" })} — check it and book.`, "success");
+    };
+    const onAgain = (e: Event) => {
+      const p = (e as CustomEvent<BookAgainDetail>).detail;
+      if (p) apply(p);
+    };
+    // Came from another page: "/?again={…}#booking".
+    const fromLink = new URLSearchParams(window.location.search).get("again");
+    if (fromLink) {
+      history.replaceState(null, "", `${window.location.pathname}#booking`);
+      try {
+        const p = JSON.parse(fromLink) as BookAgainDetail;
+        if (Number.isFinite(p.startMin) && Number.isFinite(p.durMin) && Array.isArray(p.tables)) apply(p);
+      } catch {
+        // A broken link: just show the booking section.
+      }
+    }
+    window.addEventListener(BOOK_AGAIN_EVENT, onAgain);
+    return () => window.removeEventListener(BOOK_AGAIN_EVENT, onAgain);
+  }, [today, days, config, applyPreset, toast]);
   const selected = days[Math.min(draft.dateIndex, days.length - 1)];
 
   // Minutes since today's opening right now (null before the client clock is

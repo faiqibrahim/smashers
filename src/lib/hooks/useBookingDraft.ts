@@ -5,6 +5,15 @@ import { clampDraft } from "@/lib/grid";
 import { SLOT_MINUTES } from "@/lib/time";
 
 /** The booking grid's local draft state. Pricing/availability derive from this. */
+/** Window event: "Book again" from My bookings → the booking section picks the same slot (client, 2026-12-28). */
+export const BOOK_AGAIN_EVENT = "smashers:book-again";
+export interface BookAgainDetail {
+  startMin: number;
+  durMin: number;
+  tables: number[];
+  sessionId: string;
+}
+
 export interface BookingDraftState {
   dateIndex: number;
   /** Start, in minutes after the selected day's opening time (any minute). */
@@ -147,6 +156,18 @@ export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
     setState((s) => ({ ...s, sessionId, confirmed: false }));
   }, []);
 
+  /** "Book again": the same tables, session, start time and length on a given day. */
+  const applyPreset = useCallback(
+    (p: { dateIndex: number; startMin: number; durSlots: number; tables: number[]; sessionId: string }) => {
+      setState((s) => {
+        const w = windowRef.current(p.dateIndex);
+        const base = { ...s, dateIndex: p.dateIndex, selectedTables: [...p.tables], sessionId: p.sessionId };
+        return fitDraft(base, w, p.startMin - w.openMin, p.durSlots);
+      });
+    },
+    [],
+  );
+
   const setConfirmed = useCallback((confirmed: boolean) => {
     setState((s) => ({ ...s, confirmed }));
   }, []);
@@ -162,5 +183,6 @@ export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
     durSet,
     setSession,
     setConfirmed,
+    applyPreset,
   };
 }

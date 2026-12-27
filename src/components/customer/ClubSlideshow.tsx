@@ -1,26 +1,23 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { Poster } from "./Poster";
 import type { SiteImage } from "@/lib/images";
 import { SectionTitle } from "./SectionTitle";
 
 /**
  * "Offers & updates" — offer / announcement banners from the sheet's Images
- * tab (group = slideshow, in `order`; optional `url` makes a banner clickable),
- * on a slightly tilted strip (like the orange marquee band; client pick
- * 2026-12-26) that flows right-to-left without stopping (`sm-marquee`: the
- * strip is doubled and slides -50%, so it loops seamlessly). `seconds` = how
- * long each banner takes to pass (Settings slideshowSeconds). Hovering an ad
- * gives it an orange edge; "reduce motion" = a still strip you can scroll
- * sideways. Banners are 4:5 posters that fill their frame; the same photo
- * listed twice shows once. Hidden when empty.
+ * tab (group = slideshow, in `order`; optional `url` makes a banner clickable)
+ * on a straight strip that flows right-to-left without stopping (`sm-marquee`:
+ * the strip is doubled and slides -50%); the banner passing the middle of the
+ * screen grows to full size and the others shrink and dim ("spotlight",
+ * client pick 2026-12-27). `seconds` = Settings slideshowSeconds (time per
+ * banner). Hover pauses it; "reduce motion" = a still strip you can scroll.
+ * Banners are 4:5 posters; the same photo listed twice shows once. Hidden when empty.
  */
 export function ClubSlideshow({ images: listed, seconds }: { images: SiteImage[]; seconds: number }) {
   const images = uniqueBySrc(listed);
-  const count = images.length;
-  if (!count) return null;
-  // Repeat the banners so one half of the strip is wider than any screen (≥ 5 banners).
-  const reps = Math.max(1, Math.ceil(5 / count));
-  const half = Array.from({ length: reps }, () => images).flat();
-  const duration = Math.max(2, seconds) * half.length;
+  if (!images.length) return null;
 
   return (
     <section id="offers" className="relative z-[2] scroll-mt-24 pt-[64px] sm:pt-[90px]">
@@ -29,33 +26,77 @@ export function ClubSlideshow({ images: listed, seconds }: { images: SiteImage[]
           Offers &amp; <em>updates</em>
         </SectionTitle>
       </div>
-
-      <div
-        data-testid="slideshow"
-        role="region"
-        aria-label="Offers and updates"
-        className="relative overflow-hidden py-12 motion-reduce:overflow-x-auto"
-      >
-        {/* Soft fade at both screen edges. */}
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-8 bg-[linear-gradient(90deg,#0a0a0c,transparent)] sm:w-20" />
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-8 bg-[linear-gradient(270deg,#0a0a0c,transparent)] sm:w-20" />
-        <div className="-mx-[4%] w-[108%] -rotate-[3deg]">
-          <div
-            data-testid="slideshow-track"
-            className="flex w-max animate-[sm-marquee_linear_infinite] motion-reduce:animate-none"
-            style={{ animationDuration: `${duration}s` }}
-          >
-            {[0, 1].map((copy) =>
-              half.map((img, i) => {
-                // Only the first set is read out / tabbable; the rest are visual repeats.
-                const primary = copy === 0 && i < count;
-                return <Banner key={`${copy}-${i}`} img={img} primary={primary} index={i} />;
-              }),
-            )}
-          </div>
-        </div>
+      <div data-testid="slideshow" role="region" aria-label="Offers and updates" className="relative overflow-hidden motion-reduce:overflow-x-auto">
+        <Strip images={images} secs={Math.max(2, seconds)} />
       </div>
     </section>
+  );
+}
+
+/** Repeat the banners to at least `min` (so strips / rings are full). */
+function fill(images: SiteImage[], min: number): SiteImage[] {
+  const reps = Math.max(1, Math.ceil(min / images.length));
+  return Array.from({ length: reps }, () => images).flat();
+}
+
+const EdgeFades = () => (
+  <>
+    <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-[3] w-8 bg-[linear-gradient(90deg,#0a0a0c,transparent)] sm:w-20" />
+    <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-[3] w-8 bg-[linear-gradient(270deg,#0a0a0c,transparent)] sm:w-20" />
+  </>
+);
+
+// ── the endless strip, the middle banner in the spotlight ──
+function Strip({ images, secs }: { images: SiteImage[]; secs: number }) {
+  const count = images.length;
+  const half = fill(images, 5);
+  const track = useRef<HTMLDivElement>(null);
+
+  // Scale / dim each banner by its distance from the middle of the screen.
+  useEffect(() => {
+    if (!track.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cards = [...track.current.querySelectorAll<HTMLElement>("[data-card]")];
+    let raf = 0;
+    const tick = () => {
+      const mid = window.innerWidth / 2;
+      for (const c of cards) {
+        const r = c.getBoundingClientRect();
+        const d = Math.min(1, Math.abs(r.left + r.width / 2 - mid) / (window.innerWidth * 0.55));
+        const inner = c.firstElementChild as HTMLElement;
+        inner.style.transform = `scale(${1 - 0.2 * d})`;
+        inner.style.opacity = String(1 - 0.55 * d);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [half.length]);
+
+  return (
+    <div className="py-8">
+      <EdgeFades />
+      <div>
+        <div
+          ref={track}
+          data-testid="slideshow-track"
+          className={`flex w-max animate-[sm-marquee_linear_infinite] motion-reduce:animate-none hover:[animation-play-state:paused]`}
+          style={{ animationDuration: `${secs * half.length}s` }}
+        >
+          {[0, 1].map((copy) =>
+            half.map((img, i) => {
+              const primary = copy === 0 && i < count;
+              return (
+                <div key={`${copy}-${i}`} data-card className="mr-[6px] sm:mr-3">
+                  <div className="will-change-transform">
+                    <Banner img={img} primary={primary} index={i} className="w-[62vw] max-w-[320px] sm:w-[280px] lg:w-[320px]" />
+                  </div>
+                </div>
+              );
+            }),
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -65,7 +106,7 @@ function uniqueBySrc(images: SiteImage[]): SiteImage[] {
   return images.filter((i) => (seen.has(i.src) ? false : (seen.add(i.src), true)));
 }
 
-function Banner({ img, primary, index }: { img: SiteImage; primary: boolean; index: number }) {
+function Banner({ img, primary, index, className = "" }: { img: SiteImage; primary: boolean; index: number; className?: string }) {
   const picture = (
     <Poster
       src={img.src}
@@ -82,7 +123,7 @@ function Banner({ img, primary, index }: { img: SiteImage; primary: boolean; ind
     <div
       data-testid={primary ? `slide-${index}` : undefined}
       aria-hidden={primary ? undefined : true}
-      className="group/banner relative mr-[18px] aspect-[4/5] w-[62vw] max-w-[320px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] transition-[border-color] duration-300 hover:border-[rgba(255,94,26,0.5)] sm:w-[280px] lg:w-[320px]"
+      className={`group/banner relative aspect-[4/5] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] transition-[border-color] duration-300 hover:border-[rgba(255,94,26,0.5)] ${className}`}
     >
       {img.url ? (
         <a

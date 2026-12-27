@@ -1,6 +1,6 @@
 import type { Config } from "@/types";
 import { minLabel } from "@/lib/time";
-import { isLink, ratingLine, reviewsHref } from "@/lib/contact";
+import { ratingLine, reviewsHref } from "@/lib/contact";
 
 /**
  * Hero: eyebrow, the club's name as the headline (Anton, orange/white
@@ -101,17 +101,6 @@ export function Hero({ config }: { config: Config }) {
               <PinIcon />
               <span>{config.address.replace(/\n/g, ", ")}</span>
             </span>
-          )}
-          {isLink(config.mapsUrl) && (
-            <a
-              href={config.mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="hero-directions"
-              className="font-mono text-xs uppercase tracking-[0.12em] text-[var(--acid)] no-underline hover:underline"
-            >
-              Get directions →
-            </a>
           )}
         </div>
         {rating && (

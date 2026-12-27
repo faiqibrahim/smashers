@@ -11,7 +11,6 @@ import { SectionTitle } from "./SectionTitle";
 export function VisitSection({ config }: { config: Config }) {
   const embed = mapsEmbedSrc(config.mapsEmbedQuery);
   const rating = ratingLine(config);
-  const wa = config.social.wa;
 
   return (
     <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
@@ -56,16 +55,6 @@ export function VisitSection({ config }: { config: Config }) {
             ) : (
               <p className="whitespace-pre-line text-[15px] leading-[1.6] text-[#c8c8cf]">{config.address}</p>
             )}
-            {rating && (
-              <a
-                href={reviewsHref(config)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 block text-sm text-[#c8c8cf] no-underline hover:text-white"
-              >
-                <span className="text-[var(--acid)]">★ {rating.rating}</span> · {rating.reviews}
-              </a>
-            )}
             <div className="mt-4 flex flex-col gap-1.5 text-sm">
               {config.contactPhone && (
                 <a href={telHref(config.contactPhone)} className="text-[#c8c8cf] no-underline hover:text-[var(--orange-2)]">
@@ -100,17 +89,13 @@ export function VisitSection({ config }: { config: Config }) {
                 data-testid="visit-reviews"
                 className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3.5 text-center text-[15px] font-semibold text-[var(--text)] no-underline transition-colors hover:border-white/30"
               >
-                Read our reviews on Google
-              </a>
-            )}
-            {isLink(wa) && (
-              <a
-                href={wa}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-xl border border-[rgba(198,255,0,0.25)] bg-[rgba(198,255,0,0.06)] px-5 py-3.5 text-center text-[15px] font-semibold text-[var(--acid)] no-underline transition-colors hover:bg-[rgba(198,255,0,0.12)]"
-              >
-                Message us on WhatsApp
+                {rating ? (
+                  <>
+                    <span className="text-[var(--acid)]">★ {rating.rating}</span> · {rating.reviews === "on Google" ? "Read our reviews on Google" : `Read our ${rating.reviews}`}
+                  </>
+                ) : (
+                  "Read our reviews on Google"
+                )}
               </a>
             )}
           </div>

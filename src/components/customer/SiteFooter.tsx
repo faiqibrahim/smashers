@@ -65,18 +65,7 @@ export function SiteFooter({
           <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
             Visit
           </div>
-          {isLink(config.mapsUrl) ? (
-            <a
-              href={config.mapsUrl}
-              {...ext}
-              data-testid="footer-address"
-              className="block whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf] underline decoration-white/20 underline-offset-4 hover:text-white"
-            >
-              {config.address}
-            </a>
-          ) : (
-            <p className="whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf]">{config.address}</p>
-          )}
+          <p data-testid="footer-address" className="whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf]">{config.address}</p>
           {isLink(config.mapsUrl) && (
             <a
               href={config.mapsUrl}
@@ -90,11 +79,6 @@ export function SiteFooter({
             {config.contactPhone && (
               <a href={telHref(config.contactPhone)} className="no-underline hover:text-[var(--orange-2)]">
                 {config.contactPhone}
-              </a>
-            )}
-            {isLink(config.social.wa) && (
-              <a href={config.social.wa} {...ext} className="no-underline hover:text-[var(--orange-2)]">
-                WhatsApp us
               </a>
             )}
             {config.contactEmail && (

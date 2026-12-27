@@ -15,6 +15,8 @@ import { createService, HttpError, type Caller, type Service } from "./service";
 import { createHmac } from "node:crypto";
 import { safeEqual, signToken, verifyToken } from "./crypto";
 import { lazyKV } from "./storage";
+import { createAlerter, errorText, type Alert } from "./alerts";
+import { todayISO } from "@/lib/date";
 import { createCloudWhatsApp, createOutboxWhatsApp, parseAdminNumbers, type WhatsApp } from "./whatsapp";
 
 const CUSTOMER_COOKIE = "smashers_session";
@@ -33,6 +35,28 @@ function env(name: string): string | undefined {
 }
 
 let service: Service | null = null;
+let alerter: Alert | null = null;
+
+/**
+ * Email alerts (server/alerts.ts): on only when RESEND_API_KEY + ALERT_EMAIL are
+ * set — production context only in Netlify, so staging / previews / local stay quiet.
+ * ALERT_EMAIL may list several addresses separated by commas; ALERT_FROM is
+ * optional (a verified Resend sender; default onboarding@resend.dev, which only
+ * delivers to the Resend account's own email).
+ */
+export function getAlert(): Alert {
+  if (!alerter) {
+    alerter = createAlerter({
+      apiKey: env("RESEND_API_KEY"),
+      to: env("ALERT_EMAIL"),
+      from: env("ALERT_FROM"),
+      kv: lazyKV(),
+      site: siteUrl(),
+      today: () => todayISO(new Date()),
+    });
+  }
+  return alerter;
+}
 
 /** The configured service, or a 503 if the Sheets backend isn't configured. */
 export function getService(): Service {
@@ -61,6 +85,7 @@ export function getService(): Service {
     photos: getDrive(),
     // Players' profile pictures: the club's Drive once the owner has given permission, else app storage.
     playerPhotos: playerPhotosFromEnv(kv),
+    alert: getAlert(),
   });
   return service;
 }
@@ -240,6 +265,14 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
       console.error("[api]", e);
+      // Something unexpected (the sheet not answering, a bug…): email the club after the response.
+      const req = args[0] as { method?: string; nextUrl?: { pathname?: string } } | undefined;
+      const where = req?.nextUrl?.pathname ? `${req.method ?? ""} ${req.nextUrl.pathname}`.trim() : "a page";
+      try {
+        after(() => getAlert()("Server error — a customer saw \"Something went wrong\"", `${where}: ${errorText(e)}`));
+      } catch {
+        // Outside a request (tests): nothing to send.
+      }
       return json({ error: "server-error", message: "Something went wrong. Please try again." }, 500);
     }
   };

@@ -89,6 +89,7 @@ Done in code (tests, typecheck, lint, build green):
    - `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID=694061513793944`
    - `WHATSAPP_ADMIN_NUMBERS` (staff numbers)
    - new `WHATSAPP_VERIFY_TOKEN`, `CRON_SECRET`, `STAFF_PASSCODE`
+   - **Email alerts** (optional, free): `RESEND_API_KEY` (resend.com account → API Keys, "Sending access") + `ALERT_EMAIL` (the Resend account's own email, or several separated by commas once a domain is verified there; then also `ALERT_FROM`). Production context only. Sends at most 20 a day, the same problem at most every 30 min (`src/server/alerts.ts`).
 3. **Meta webhook:** App → WhatsApp → Configuration → callback `https://smashers-arena.netlify.app/api/whatsapp/webhook` + the production verify token. Then staging stops receiving taps (one URL per app).
 4. **Production sheet:** run `node --env-file=.env.local scripts/migrate-sheet.mts` with `GOOGLE_SHEETS_ID=<prod id>`, dry run first, then `--write` (the owner's go-ahead). It adds the teammate's pending columns, the WhatsApp booking columns, the bank Settings keys, the **Images** tab and the Events `image` column (site photos: the Drive folder "Smashers images" must be shared with the service account as Viewer — docs/13 "Photos"). Then the owner fills in `bankName`, `bankAccountTitle`, `bankAccountNumber` in Settings.
 5. Mark PR #22 ready → CI → merge → `https://smashers-arena.netlify.app/api/health?deep=1` all green → one real booking end to end.

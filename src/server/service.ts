@@ -5,6 +5,7 @@
  * stay thin and the rules are unit-testable.
  */
 
+import { errorText, type Alert } from "./alerts";
 import { buildDriveNames, isDriveFileId, mayBeFileName } from "@/lib/images";
 import type { Booking, Config, Decider, Registration, Session, User } from "@/types";
 import { createHash, randomInt } from "node:crypto";
@@ -303,6 +304,8 @@ export interface ServiceOptions {
   photos?: { listImages(): Promise<{ id: string; name: string }[]> };
   /** Where players' profile pictures are kept (Drive when set up, else app storage on `kv`). */
   playerPhotos?: PhotoStore;
+  /** Email the club when something breaks (server/alerts.ts); never throws. */
+  alert?: Alert;
 }
 
 export function createService({
@@ -317,6 +320,7 @@ export function createService({
   defer,
   photos,
   playerPhotos,
+  alert = async () => {},
 }: ServiceOptions) {
   const pictures = playerPhotos ?? (kv ? createAppPhotos(kv) : null);
 
@@ -339,7 +343,7 @@ export function createService({
     if (used + n > cap) {
       const flag = `${key}/logged`;
       if (!(await kv.getJSON<boolean>(flag))) {
-        console.error(`[whatsapp] daily message limit reached (${cap}) — not sending ${what} or anything else until tomorrow`);
+        await alert("WhatsApp daily message limit reached", `Limit ${cap} (Settings dailyMessageLimit). No WhatsApp messages (codes, confirmations, staff reviews) go out until tomorrow. Last one held back: ${what}.`);
         await kv.setJSON(flag, true);
       }
       return false;
@@ -540,7 +544,7 @@ export function createService({
     try {
       await fn();
     } catch (e) {
-      console.error(`[whatsapp] ${what} failed`, e);
+      await alert("A WhatsApp message could not be sent", `${what}: ${errorText(e)}`);
     }
   }
 
@@ -697,7 +701,7 @@ export function createService({
   // ── Accounting sync (append-only; see src/server/accounting.ts) ──
   /** Run after the response (or inline in tests); failures are logged and retried by `syncAccounting`. */
   async function later(task: () => Promise<void>): Promise<void> {
-    const run = () => task().catch((e) => console.error("[accounting]", e));
+    const run = () => task().catch((e) => alert("Accounting post failed (it will retry)", errorText(e)));
     if (defer) defer(run);
     else await run();
   }
@@ -780,7 +784,7 @@ export function createService({
       const [no] = await ledger!.post([receiptFor(x, saleNos, customer, acc)]);
       return String(no);
     } catch (e) {
-      console.error(`[accounting] BRV for ${x.id} failed — will retry`, e);
+      await alert("Bank receipt (BRV) post failed — will retry", `${x.id}: ${errorText(e)}`);
       return "pending";
     }
   }
@@ -1507,7 +1511,7 @@ export function createService({
       const sentToday = (await store_.getJSON<number>(dayKey)) ?? 0;
       if (sentToday >= cap) {
         if (sentToday === cap) {
-          console.error(`[codes] daily WhatsApp code limit reached (${cap}) — sign-up / reset codes paused until tomorrow`);
+          await alert("Daily sign-up / reset code limit reached", `Limit ${cap} (Settings dailyCodeLimit). New sign-ups and password resets are paused until tomorrow.`);
           await store_.setJSON(dayKey, cap + 1); // log once
         }
         return { ok: false, error: "busy" };

@@ -3,6 +3,7 @@ import type { Config } from "@/types";
 import { money } from "@/lib/format";
 import { slotPrice } from "@/lib/pricing";
 import { SectionTitle } from "./SectionTitle";
+import { useText } from "./SiteText";
 import { Skeleton } from "./Skeleton";
 import { SwipeRow } from "./SwipeRow";
 
@@ -13,13 +14,12 @@ import { SwipeRow } from "./SwipeRow";
  */
 export function RatesSection({ config, loading = false }: { config: Config; loading?: boolean }) {
   const { sessions } = config.pricing;
+  const t = useText();
 
   return (
     <section id="rates" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-6 sm:mb-[54px]">
-        <SectionTitle label="Rates" sub="Prices per table. Book in half hours — half an hour is half the price.">
-          Pick your <em>session</em>
-        </SectionTitle>
+        <SectionTitle texts="rates" />
       </div>
 
       {/* Phones (client, 2026-12-28): one card listing every session's price. */}
@@ -42,7 +42,7 @@ export function RatesSection({ config, loading = false }: { config: Config; load
             ))}
           </div>
         )}
-        <div className="mt-2.5 px-1 text-[12px] text-[#85858d]">Prices are per table.</div>
+        {t("rates.note") && <div className="mt-2.5 px-1 text-[12px] text-[#85858d]">{t("rates.note")}</div>}
       </div>
 
       <div

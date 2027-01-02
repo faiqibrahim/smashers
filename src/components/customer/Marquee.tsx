@@ -1,15 +1,16 @@
+import { useText } from "./SiteText";
+
 /**
  * Scrolling orange tag band under the hero (design: `sm-marquee`). The list is
  * doubled so the -50% keyframe loops seamlessly.
  */
-const TAGS = [
-  "Live Booking",
-  "Ranking League",
-  "Group Training",
-  "Singles · Doubles · Mix",
-];
+const BAND = ["band.1", "band.2", "band.3", "band.4", "band.5", "band.6"] as const;
 
+/** The words come from the sheet's Texts tab (`band.1`…`band.6`; blank = left out). */
 export function Marquee() {
+  const t = useText();
+  const TAGS = BAND.map((k) => t(k)).filter(Boolean);
+  if (!TAGS.length) return null;
   // Two identical halves: animating to translateX(-50%) lands exactly on the seam.
   const half = TAGS.flatMap((tag) => [tag, "●"]);
   const items = [...half, ...half];

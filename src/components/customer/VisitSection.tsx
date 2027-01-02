@@ -1,6 +1,7 @@
 import type { Config } from "@/types";
 import { isLink, mapsEmbedSrc, ratingLine, reviewsHref, telHref } from "@/lib/contact";
 import { SectionTitle } from "./SectionTitle";
+import { useText } from "./SiteText";
 
 /**
  * `#visit` — where to find the club: a keyless Google Maps embed (Google's own
@@ -11,13 +12,13 @@ import { SectionTitle } from "./SectionTitle";
 export function VisitSection({ config }: { config: Config }) {
   const embed = mapsEmbedSrc(config.mapsEmbedQuery);
   const rating = ratingLine(config);
+  const t = useText();
+  const directions = t("visit.directions");
 
   return (
     <section id="visit" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-6 sm:mb-[34px]">
-        <SectionTitle label="Visit us" sub="Directions, contact and reviews.">
-          Find us in <em>Wapda Town</em>
-        </SectionTitle>
+        <SectionTitle texts="visit" />
       </div>
 
       <div className={`grid grid-cols-1 items-stretch gap-3 sm:gap-[22px] ${embed ? "min-[900px]:grid-cols-[1.5fr_1fr]" : ""}`}>
@@ -79,8 +80,8 @@ export function VisitSection({ config }: { config: Config }) {
                 data-testid="visit-directions"
                 className={`${config.contactPhone ? "" : "col-span-2 "}rounded-xl bg-[var(--orange)] px-5 py-3.5 text-center text-[15px] font-bold text-[#0a0a0c] no-underline shadow-[0_10px_30px_rgba(255,94,26,.35)] transition-transform hover:-translate-y-0.5`}
               >
-                <span className="sm:hidden">Directions</span>
-                <span className="max-sm:hidden">Get directions →</span>
+                <span className="sm:hidden">{directions.replace(/^get\s+/i, "").replace(/\s*→\s*$/, "").replace(/^./, (c) => c.toUpperCase())}</span>
+                <span className="max-sm:hidden">{directions}</span>
               </a>
             )}
             {config.contactPhone && (
@@ -102,10 +103,10 @@ export function VisitSection({ config }: { config: Config }) {
               >
                 {rating ? (
                   <>
-                    <span className="text-[var(--acid)]">★ {rating.rating}</span> · {rating.reviews === "on Google" ? "Read our reviews on Google" : `Read our ${rating.reviews}`}
+                    <span className="text-[var(--acid)]">★ {rating.rating}</span> · {rating.reviews === "on Google" ? t("visit.reviews") : `Read our ${rating.reviews}`}
                   </>
                 ) : (
-                  "Read our reviews on Google"
+                  t("visit.reviews")
                 )}
               </a>
             )}

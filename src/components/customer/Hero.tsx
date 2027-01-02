@@ -9,7 +9,12 @@ import { ratingLine, reviewsHref } from "@/lib/contact";
  * come from config; the Google rating shows only when the owner has entered it
  * (Settings `googleRating` / `googleReviews`) — no made-up numbers.
  */
-export function Hero({ config, openNow = true }: { config: Config; openNow?: boolean }) {
+export function Hero({ config: sheet, openNow = true, loading = false }: { config: Config; openNow?: boolean; loading?: boolean }) {
+  // Until the sheet answers, the lines the owner can switch off stay hidden —
+  // the defaults would flash and then vanish on every refresh. They fade in once known.
+  const config: Config = loading
+    ? { ...sheet, heroEyebrow: "", heroTagline: "", heroSub: "", heroButton2: "" }
+    : sheet;
   const tablesLabel = (config.tables < 10 ? "0" : "") + config.tables;
   // Earliest opening and latest closing across the regular week.
   const regular = config.hours.filter((h) => h.dateISO == null && !h.closed);
@@ -69,7 +74,7 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
 
       <div className="relative z-[2] max-w-[1180px]">
         {config.heroEyebrow && (
-        <div className="mb-6 flex items-center gap-3.5 pr-14 max-sm:hidden font-mono text-[11px] uppercase leading-[1.6] tracking-[0.18em] text-[#9d9da6] [text-wrap:balance] sm:mb-[30px] sm:pr-0 sm:text-xs sm:tracking-[0.22em]">
+        <div className="mb-6 flex animate-[sm-appear_.35s_ease-out] items-center gap-3.5 pr-14 max-sm:hidden font-mono text-[11px] uppercase leading-[1.6] tracking-[0.18em] text-[#9d9da6] [text-wrap:balance] sm:mb-[30px] sm:pr-0 sm:text-xs sm:tracking-[0.22em]">
           <span className="h-px w-[30px] shrink-0 bg-[var(--orange)]" />
           {config.heroEyebrow}
         </div>
@@ -85,12 +90,12 @@ export function Hero({ config, openNow = true }: { config: Config; openNow?: boo
           )}
         </h1>
         {tagLast && (
-          <p className="mt-5 font-display text-[clamp(22px,2.6vw,36px)] uppercase leading-none tracking-[0.01em] text-[#c8c8cf]">
+          <p className="mt-5 animate-[sm-appear_.35s_ease-out] font-display text-[clamp(22px,2.6vw,36px)] uppercase leading-none tracking-[0.01em] text-[#c8c8cf]">
             {tagWords.join(" ")} <span className="text-[var(--orange-2)]">{tagLast}</span>
           </p>
         )}
         {config.heroSub && (
-          <p className="mt-4 max-w-[560px] text-[17px] max-sm:hidden sm:mt-6 leading-[1.6] text-[#b6b6bd] sm:text-[18px]">
+          <p className="mt-4 max-w-[560px] animate-[sm-appear_.35s_ease-out] text-[17px] max-sm:hidden sm:mt-6 leading-[1.6] text-[#b6b6bd] sm:text-[18px]">
             {config.heroSub}
           </p>
         )}

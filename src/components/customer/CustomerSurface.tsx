@@ -33,6 +33,8 @@ import { isLink } from "@/lib/contact";
 import { glideTo, samePageHash } from "@/lib/smoothScroll";
 import { BackToTop } from "./BackToTop";
 import { TabBar } from "./TabBar";
+import { TextsProvider } from "./SiteText";
+import type { Config } from "@/types";
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -44,16 +46,23 @@ function subscribeToClock(onChange: () => void) {
  * Customer site orchestrator. The `ToastProvider` wraps the body so feature
  * components can raise toasts; the actual page lives in `CustomerContent`.
  */
-export function CustomerSurface({ page = "home" }: { page?: "home" | "leagues" }) {
+export function CustomerSurface({
+  page = "home",
+  initialConfig = null,
+}: {
+  page?: "home" | "leagues";
+  /** The sheet's config built into the page (texts show at once); null = load in the browser. */
+  initialConfig?: Config | null;
+}) {
   return (
     <ToastProvider>
-      <CustomerContent page={page} />
+      <CustomerContent page={page} initialConfig={initialConfig} />
     </ToastProvider>
   );
 }
 
-function CustomerContent({ page }: { page: "home" | "leagues" }) {
-  const { data: configData } = useConfig();
+function CustomerContent({ page, initialConfig }: { page: "home" | "leagues"; initialConfig: Config | null }) {
+  const { data: configData } = useConfig(initialConfig);
   const { data: sessionData } = useSession();
   const config = configData ?? DEFAULT_CONFIG;
   // Placeholders until the sheet answers (the defaults would flash wrong prices / no photos).
@@ -100,7 +109,7 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
   }, []);
 
   return (
-    <>
+    <TextsProvider texts={loading ? undefined : config.texts}>
       <NoiseOverlay />
       <SiteNav
         openNow={openNow}
@@ -114,7 +123,7 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
         </main>
       ) : (
       <main>
-        <Hero config={config} openNow={openNow} />
+        <Hero config={config} openNow={openNow} loading={loading} />
         <Marquee />
         <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} loading={loading} />
         <RatesSection config={config} loading={loading} />
@@ -169,6 +178,6 @@ function CustomerContent({ page }: { page: "home" | "leagues" }) {
           openAuth("forgot");
         }}
       />
-    </>
+    </TextsProvider>
   );
 }

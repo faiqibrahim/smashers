@@ -261,6 +261,8 @@ export interface Config {
   plans: Plan[];
   /** Site photos from the Images tab (active only; see `lib/images.ts`). */
   images: SiteImage[];
+  /** Site texts from the sheet's Texts tab (key → text; only keys with a row). See `lib/texts.ts`. */
+  texts: Partial<Record<string, string>>;
 }
 
 export interface Booking {

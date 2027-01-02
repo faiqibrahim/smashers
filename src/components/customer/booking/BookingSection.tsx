@@ -282,9 +282,7 @@ export function BookingSection({
   return (
     <section id="booking" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-[46px]">
-        <SectionTitle label="Book a table" sub="Pick a day, a start time and a table — you see the price before you book.">
-          Grab your <em>table</em>
-        </SectionTitle>
+        <SectionTitle texts="booking" />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1.7fr_1fr]">

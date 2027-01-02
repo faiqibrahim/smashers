@@ -40,16 +40,13 @@ export function LiveSection({ config, loading = false }: { config: Config; loadi
     >
       <div className="mb-[34px]">
         <SectionTitle
-          label="Live schedule"
-          sub="Which tables are free right now, and what's on next."
+          texts="live"
           extra={
             board?.open && (
               <span className="h-2 w-2 animate-[sm-pulse_1.6s_ease-in-out_infinite] rounded-full bg-[var(--acid)] motion-reduce:animate-none" />
             )
           }
-        >
-          On the tables <em>now</em>
-        </SectionTitle>
+        />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-[22px] min-[900px]:grid-cols-[1fr_1.2fr]">

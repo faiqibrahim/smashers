@@ -36,11 +36,8 @@ export function LeaguesPage() {
         <SectionTitle
           as="h1"
           size="page"
-          label="Ranking League"
-          sub="Every league's ranking points, added up. Play more leagues, finish higher, climb the table."
-        >
-          <em>Rankings</em>
-        </SectionTitle>
+          texts="rankings"
+        />
 
         {isPending ? (
           <Note>Loading the rankings…</Note>

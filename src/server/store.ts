@@ -21,6 +21,7 @@ export const TABS = {
   plans: "Plans",
   deals: "Deals",
   images: "Images",
+  texts: "Texts",
   leagues: "Leagues",
   leagueResults: "League Results",
 } as const;
@@ -57,7 +58,7 @@ export interface SheetsCredentials {
 /** Tabs that change rarely: cached briefly to stay under the Sheets read quota. */
 const CACHED_TABS = new Set<TabName>([
   TABS.events, TABS.rates, TABS.hours, TABS.tables, TABS.maintenance, TABS.settings,
-  TABS.plans, TABS.deals, TABS.images, TABS.leagues, TABS.leagueResults,
+  TABS.plans, TABS.deals, TABS.images, TABS.leagues, TABS.leagueResults, TABS.texts,
 ]);
 const CACHE_MS = 30_000;
 

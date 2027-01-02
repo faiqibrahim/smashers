@@ -449,7 +449,7 @@ export function createService({
   async function getConfig(): Promise<Config> {
     // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
     const optional = (tab: (typeof TABS)[keyof typeof TABS]) => store.read(tab).catch(() => []);
-    const [settings, rates, hours, tables, events, maintenance, plans, images] = await Promise.all([
+    const [settings, rates, hours, tables, events, maintenance, plans, images, texts] = await Promise.all([
       store.read(TABS.settings),
       store.read(TABS.rates),
       optional(TABS.hours),
@@ -458,6 +458,7 @@ export function createService({
       store.read(TABS.maintenance),
       optional(TABS.plans),
       optional(TABS.images),
+      optional(TABS.texts),
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     // Only ask Drive for file names when a cell looks like one (links / ids need no lookup).
@@ -476,6 +477,7 @@ export function createService({
       maintenance: rows(maintenance),
       plans: rows(plans),
       images: rows(images),
+      texts: rows(texts),
       driveNames,
     });
   }

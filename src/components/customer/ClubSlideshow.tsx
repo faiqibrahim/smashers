@@ -23,9 +23,7 @@ export function ClubSlideshow({ images: listed, seconds, loading = false }: { im
   return (
     <section id="offers" className="relative z-[2] scroll-mt-24 pt-[52px] sm:pt-[90px]">
       <div className="mx-auto mb-[34px] max-w-[1280px] px-5 sm:px-10">
-        <SectionTitle label="What's new" sub="Deals, leagues and news from the club.">
-          Offers &amp; <em>updates</em>
-        </SectionTitle>
+        <SectionTitle texts="offers" />
       </div>
       <div data-testid="slideshow" role="region" aria-label="Offers and updates" className="relative overflow-hidden motion-reduce:overflow-x-auto">
         {loading ? (

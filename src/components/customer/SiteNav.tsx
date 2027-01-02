@@ -1,5 +1,6 @@
 "use client";
 
+import { useText } from "./SiteText";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -20,29 +21,30 @@ export interface SiteNavProps {
 }
 
 // Full paths so the links also work from the Leagues page ("/#rates" scrolls in place on the home page).
+// Labels come from the sheet's Texts tab (`nav.<key>`, `menu.<key>` + `.hint`).
 const NAV_LINKS = [
-  { href: "/#rates", label: "Rates" },
-  { href: "/#booking", label: "Booking" },
-  { href: "/#events", label: "Events" },
-  { href: "/leagues", label: "Rankings" },
-  { href: "/#visit", label: "Visit" },
-];
+  { href: "/#rates", key: "rates" },
+  { href: "/#booking", key: "booking" },
+  { href: "/#events", key: "events" },
+  { href: "/leagues", key: "rankings" },
+  { href: "/#visit", key: "visit" },
+] as const;
 
 /**
  * Phones / tablets (< 820 px): the three-bar menu lists every section and page
  * (client, 2026-12-26), so nobody has to scroll the whole site to find one.
  */
 const MENU_LINKS = [
-  { href: "/#top", label: "Home", hint: "Back to the top" },
-  { href: "/#offers", label: "Offers & updates", hint: "What's new at the club" },
-  { href: "/#rates", label: "Rates & tables", hint: "Prices per hour" },
-  { href: "/#live", label: "Live schedule", hint: "What's on now" },
-  { href: "/#booking", label: "Book a table", hint: "Pick a day and time" },
-  { href: "/#events", label: "Leagues & training", hint: "Register for an event" },
-  { href: "/leagues", label: "Rankings & results", hint: "Top 5 and league standings" },
-  { href: "/#moments", label: "Gallery", hint: "Smash moments" },
-  { href: "/#visit", label: "Visit us", hint: "Address, map, directions" },
-];
+  { href: "/#top", key: "home" },
+  { href: "/#offers", key: "offers" },
+  { href: "/#rates", key: "rates" },
+  { href: "/#live", key: "live" },
+  { href: "/#booking", key: "booking" },
+  { href: "/#events", key: "events" },
+  { href: "/leagues", key: "rankings" },
+  { href: "/#moments", key: "gallery" },
+  { href: "/#visit", key: "visit" },
+] as const;
 
 /**
  * Sticky translucent nav: logo, anchor links, live open/closed status pill, and
@@ -51,8 +53,10 @@ const MENU_LINKS = [
  */
 export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
-  const statusText = openNow ? "OPEN NOW" : "CLOSED";
   const isUser = !!session;
+  const t = useText();
+  const statusText = t(openNow ? "status.open" : "status.closed").toUpperCase();
+  const [bookFirst, ...bookRest] = t("nav.book").split(/\s+/);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTop, setMenuTop] = useState(64);
   const navRef = useRef<HTMLElement>(null);
@@ -135,7 +139,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
               isActive(l.href) ? "text-white after:scale-x-100" : "text-[#c8c8cf] after:scale-x-0"
             }`}
           >
-            {l.label}
+            {t(`nav.${l.key}`)}
           </Link>
         ))}
       </div>
@@ -151,32 +155,32 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             style={{ background: statusColor, boxShadow: `0 0 10px ${statusColor}` }}
           />
           {/* The smallest phones show just the dot (the menu says open / closed). */}
-          <span className="hidden text-[10px] min-[460px]:inline min-[560px]:text-[11px]">{openNow ? "OPEN" : "CLOSED"}<span className="hidden min-[560px]:inline">{openNow ? " NOW" : ""}</span></span>
+          <span className="hidden text-[10px] min-[460px]:inline min-[560px]:text-[11px]">{statusText.split(/\s+/)[0]}<span className="hidden min-[560px]:inline">{statusText.includes(" ") ? " " + statusText.split(/\s+/).slice(1).join(" ") : ""}</span></span>
         </span>
 
         {isUser ? (
           <button
             type="button"
             onClick={onAccount}
-            aria-label="My bookings"
+            aria-label={t("nav.account")}
             data-testid="nav-account"
             className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.14] bg-white/[0.05] px-3 py-[9px] text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-white/30 sm:px-4"
           >
             <span className="h-[7px] w-[7px] rounded-full bg-[var(--acid)]" />
             <span className="hidden min-[760px]:inline">{session?.firstName} · </span>
-            <span className="hidden min-[480px]:inline">My bookings</span>
+            <span className="hidden min-[480px]:inline">{t("nav.account")}</span>
             <UserIcon className="min-[480px]:hidden" />
           </button>
         ) : (
           <button
             type="button"
             onClick={onLogin}
-            aria-label="Log in"
+            aria-label={t("nav.login")}
             data-testid="nav-login"
             className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.18] bg-transparent px-3 py-2.5 font-mono text-xs uppercase tracking-[0.1em] text-[#c8c8cf] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:px-4"
           >
             <UserIcon className="min-[480px]:hidden" />
-            <span className="hidden min-[480px]:inline">Log in</span>
+            <span className="hidden min-[480px]:inline">{t("nav.login")}</span>
           </button>
         )}
 
@@ -184,7 +188,8 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
           href="/#booking"
           className="whitespace-nowrap rounded-xl bg-[var(--orange)] px-3.5 py-[11px] text-sm font-bold tracking-[0.02em] text-[#0a0a0c] shadow-[0_6px_24px_rgba(255,94,26,.35)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(255,94,26,.5)] sm:px-5"
         >
-          Book<span className="hidden min-[520px]:inline"> a table</span>
+          {bookFirst}
+          {bookRest.length > 0 && <span className="hidden min-[520px]:inline"> {bookRest.join(" ")}</span>}
         </Link>
 
         <button
@@ -230,8 +235,8 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
                   className="flex min-h-[54px] items-center justify-between gap-3 py-2.5 no-underline"
                 >
                   <span>
-                    <span className="block text-[16px] font-semibold text-[var(--text)]">{l.label}</span>
-                    <span className="block text-[12.5px] text-[#9d9da6]">{l.hint}</span>
+                    <span className="block text-[16px] font-semibold text-[var(--text)]">{t(`menu.${l.key}`)}</span>
+                    {t(`menu.${l.key}.hint`) && <span className="block text-[12.5px] text-[#9d9da6]">{t(`menu.${l.key}.hint`)}</span>}
                   </span>
                   <span aria-hidden className="text-[18px] text-[var(--orange-2)]">→</span>
                 </Link>
@@ -246,7 +251,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             }}
             className="mt-4 w-full rounded-xl border border-white/[0.16] bg-white/[0.04] p-3.5 text-[15px] font-semibold text-[var(--text)]"
           >
-            {isUser ? `My bookings · ${session?.firstName ?? ""}` : "Log in / Sign up"}
+            {isUser ? `${t("menu.account")} · ${session?.firstName ?? ""}` : t("menu.login")}
           </button>
           <InstallAppButton
             onDone={close}

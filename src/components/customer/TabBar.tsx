@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useText } from "./SiteText";
 import { useEffect, useState, type ReactNode } from "react";
 
 /**
@@ -21,6 +22,7 @@ export function TabBar({
   meOpen: boolean;
   onMe: () => void;
 }) {
+  const t = useText();
   const [inBooking, setInBooking] = useState(false);
   useEffect(() => {
     if (page !== "home") return;
@@ -39,9 +41,9 @@ export function TabBar({
       data-testid="tab-bar"
       className="fixed inset-x-0 bottom-0 z-[60] grid h-[var(--tabbar-h)] grid-cols-4 border-t border-white/[0.08] bg-[rgba(12,12,15,0.92)] pb-[env(safe-area-inset-bottom)] backdrop-blur-[14px] sm:hidden"
     >
-      <Tab href="/#top" label="Home" on={active === "home"} testId="tab-home" icon={<HomeIcon />} />
-      <Tab href="/#booking" label="Book" on={active === "book"} testId="tab-book" icon={<CalendarIcon />} />
-      <Tab href="/leagues" label="Rankings" on={active === "rankings"} testId="tab-rankings" icon={<TrophyIcon />} />
+      <Tab href="/#top" label={t("tabs.home")} on={active === "home"} testId="tab-home" icon={<HomeIcon />} />
+      <Tab href="/#booking" label={t("tabs.book")} on={active === "book"} testId="tab-book" icon={<CalendarIcon />} />
+      <Tab href="/leagues" label={t("tabs.rankings")} on={active === "rankings"} testId="tab-rankings" icon={<TrophyIcon />} />
       <button
         type="button"
         onClick={onMe}
@@ -49,7 +51,7 @@ export function TabBar({
         aria-current={active === "me" ? "page" : undefined}
         className={tabClass(active === "me")}
       >
-        <TabInner on={active === "me"} icon={<UserIcon />} label={loggedIn ? "Me" : "Log in"} />
+        <TabInner on={active === "me"} icon={<UserIcon />} label={t(loggedIn ? "tabs.me" : "tabs.login")} />
       </button>
     </nav>
   );

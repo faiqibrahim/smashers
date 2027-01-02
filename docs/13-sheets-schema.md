@@ -209,6 +209,19 @@ only files listed in Images / Events are served; cached a day on Netlify's CDN,
 so a replaced photo **with the same file** can take up to a day — use a new
 file/link to change it at once.
 
+### Site texts — Texts tab (owner how-to, client 2027-01-02)
+Columns **key · text · where**. Every heading, the line under it, the small grey
+line above it, the orange scrolling band, the closing "Book a table" box, the
+menu links and the footer's bottom line come from here (`src/lib/texts.ts` lists
+the keys and the defaults). Change **text** only; `where` says what it changes.
+- `*word*` in a title makes that word orange: `Grab your *table*`.
+- Blank text hides the line where the `where` column says "blank = hidden";
+  a heading or button that is left blank uses the default.
+- A deleted row = the default text. New keys are added by `migrate-sheet`.
+- The site shows a change within ~5 minutes (the page is rebuilt every 5 min;
+  the browser also asks the sheet when the page opens).
+- Hero lines, footer blurb and contact details are in **Settings** (as before).
+
 ### Leagues & rankings (owner how-to, client 2026-12-25)
 The **Rankings** page (`/leagues`, linked from the menu, the "Leagues &
 training" section and the footer) is built from two tabs — no website editing:

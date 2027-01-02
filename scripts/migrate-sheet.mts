@@ -78,7 +78,12 @@ const OLD_EVENT_PRICE: Record<string, string> = {
 const DROPPED_SETTINGS = new Set([
   "openFrom", "openTo", "hoursWeekday", "hoursWeekend", "defaultRate", "membership", "coaching", "tables",
 ]);
-const NEW_TABS = ["Hours", "Tables", "Plans", "Deals", "Images", "Leagues", "League Results"];
+/** Settings the owner empties to hide a line on the site — a blank one is left blank. */
+const BLANK_HIDES = new Set([
+  "contactEmail", "mapsEmbedQuery", "reviewsUrl", "ig", "fb", "yt", "wa",
+  "heroEyebrow", "heroTagline", "heroSub", "heroButton2", "heroStatTables", "heroStatHours",
+]);
+const NEW_TABS = ["Hours", "Tables", "Plans", "Deals", "Images", "Leagues", "League Results", "Texts"];
 /** Revenue accounts in the books for the default events (accounting sync). */
 const EVENT_ACCOUNTS: Record<string, string> = { "ranking-league": "Leagues", "group-training": "Training Session" };
 
@@ -204,6 +209,21 @@ async function main() {
         body: JSON.stringify({ values: [missing] }),
       });
     });
+  }
+
+  // 2b. Texts tab: add rows for text keys added since (the owner's own texts are kept).
+  if (existing.has("Texts")) {
+    const have = new Set((await readTab("Texts")).slice(1).map((r) => (r[0] ?? "").trim()));
+    const add = TABS.Texts.slice(1).filter((r) => !have.has(String(r[0])));
+    if (add.length) {
+      plan.push(`+ Texts: add ${add.length} row(s) (${add.map((r) => r[0]).join(", ")})`);
+      steps.push(async () => {
+        await api(`/values/${range("Texts", "A1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+          method: "POST",
+          body: JSON.stringify({ values: add }),
+        });
+      });
+    }
   }
 
   // 3. Rates → session types
@@ -332,7 +352,9 @@ async function main() {
       const have = current.get(key);
       const isOldCopy = have != null && OLD_COPY[key] != null && have.trim() === OLD_COPY[key];
       const isPlaceholder = have != null && (PLACEHOLDERS[key] ?? []).some((p) => norm(p) === norm(have));
-      if (have == null || have.trim() === "") {
+      if (have != null && have.trim() === "" && BLANK_HIDES.has(key)) {
+        next.push([key, ""]); // emptied on purpose = hidden on the site (client, 2026-12-28)
+      } else if (have == null || have.trim() === "") {
         next.push([key, def]);
         if (have == null) changes.push(`add ${key}=${JSON.stringify(def)}`);
         else if (String(def) !== "") changes.push(`fill blank ${key}=${JSON.stringify(def)}`);

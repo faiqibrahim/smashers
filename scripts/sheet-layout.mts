@@ -6,6 +6,7 @@
  */
 
 import { DEFAULT_CONFIG } from "../src/lib/config.ts";
+import { TEXT_DEFAULTS } from "../src/lib/texts.ts";
 
 // ── Value formatting (must match src/server/codec.ts) ──
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -28,6 +29,12 @@ export type Cell = string | number | boolean;
 const c = DEFAULT_CONFIG;
 
 export const TABS: Record<string, Cell[][]> = {
+  // Site texts (client, 2027-01-02): headings, lines and buttons. Blank text = hidden
+  // where possible; *word* = orange. A deleted row = the default text.
+  Texts: [
+    ["key", "text", "where"],
+    ...Object.entries(TEXT_DEFAULTS).map(([key, d]) => [key, d.text, d.where + ("hide" in d && d.hide ? " · blank = hidden" : "")]),
+  ],
   Bookings: [
     ["id", "createdAt", "date", "start", "end", "tables", "phone", "firstName", "lastName",
      "session", "players", "durLabel", "baseTotal", "total", "status", "cancelledBy", "source",

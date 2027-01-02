@@ -67,9 +67,7 @@ export function EventsSection({
     >
       <div className="mx-auto max-w-[1280px]">
         <div className="mb-6 flex flex-col gap-5 sm:mb-[50px] sm:flex-row sm:items-end sm:justify-between">
-          <SectionTitle label="What's on" sub="Weekend Ranking League and Group Training — register by the day.">
-            Leagues &amp; <em>training</em>
-          </SectionTitle>
+          <SectionTitle texts="events" />
           <a
             href="/leagues"
             data-testid="events-rankings-link"

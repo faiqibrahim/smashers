@@ -62,9 +62,7 @@ export function ClubGallery({ images: listed, loading = false }: { images: SiteI
   return (
     <section id="moments" className="relative z-[2] mx-auto max-w-[1280px] scroll-mt-24 px-5 sm:px-10 py-[36px] sm:py-[52px]">
       <div className="mb-6 flex flex-col gap-3 sm:mb-[42px] sm:flex-row sm:items-end sm:justify-between sm:gap-5">
-        <SectionTitle label="Gallery" sub="Life at Smashers Table Tennis Club.">
-          Smash <em>moments</em>
-        </SectionTitle>
+        <SectionTitle texts="gallery" />
         <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#9d9da6] max-sm:hidden">
           {count} {count === 1 ? "photo" : "photos"} · tap to view
         </div>

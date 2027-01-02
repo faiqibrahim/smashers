@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { SocialIcon } from "./SocialIcon";
 import { InstallAppButton } from "./InstallApp";
 import { FooterFold } from "./FooterFold";
+import { useText } from "./SiteText";
 
 /** Brand colours, used as the hover background of each social button. */
 const BRAND = { ig: "#E4405F", fb: "#0866FF", yt: "#FF0000", wa: "#25D366" } as const;
@@ -29,7 +30,8 @@ export function SiteFooter({
   onStaff?: () => void;
 }) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
-  const statusText = openNow ? "OPEN NOW" : "CLOSED";
+  const t = useText();
+  const statusText = t(openNow ? "status.open" : "status.closed").toUpperCase();
 
   const socials = socialLinks(config);
   const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
@@ -119,20 +121,22 @@ export function SiteFooter({
 
         <FooterFold title="Explore" testId="footer-explore">
           <div className="flex flex-col gap-[11px] text-sm max-sm:gap-0">
-            {[
-              { href: "/#rates", label: "Rates" },
-              { href: "/#booking", label: "Book a table" },
-              { href: "/#live", label: "Live schedule" },
-              { href: "/#events", label: "League & training" },
-              { href: "/leagues", label: "Rankings & results" },
-              { href: "/#visit", label: "Visit us" },
-            ].map((l, i) => (
+            {(
+              [
+                { href: "/#rates", key: "menu.rates" },
+                { href: "/#booking", key: "menu.booking" },
+                { href: "/#live", key: "menu.live" },
+                { href: "/#events", key: "menu.events" },
+                { href: "/leagues", key: "menu.rankings" },
+                { href: "/#visit", key: "menu.visit" },
+              ] as const
+            ).map((l, i) => (
               <a
                 key={i}
                 href={l.href}
                 className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)] max-sm:py-2.5 max-sm:text-[15px]"
               >
-                {l.label}
+                {t(l.key)}
               </a>
             ))}
           </div>
@@ -146,7 +150,7 @@ export function SiteFooter({
       <div className="mx-auto mt-6 flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#85858d]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
         <span className="flex items-center gap-4">
-          <span>LAHORE · PAKISTAN</span>
+          {t("footer.bottom") && <span>{t("footer.bottom")}</span>}
           {onStaff && (
             <button
               type="button"

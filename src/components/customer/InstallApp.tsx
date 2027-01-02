@@ -1,5 +1,6 @@
 "use client";
 
+import { useText } from "./SiteText";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
 
@@ -60,6 +61,7 @@ function detect(): Mode {
  * opened as the installed app. Free — no app store.
  */
 export function InstallAppButton({ className, onDone }: { className?: string; onDone?: () => void }) {
+  const t = useText();
   const [mode, setMode] = useState<Mode | null>(null);
   const [help, setHelp] = useState(false);
 
@@ -95,7 +97,7 @@ export function InstallAppButton({ className, onDone }: { className?: string; on
             <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
           </svg>
         </span>
-        Install the Smashers app
+        {t("install.button")}
       </button>
       <Modal open={help} onClose={() => setHelp(false)} title="Add Smashers to your phone">
         <div className="text-[14.5px] leading-[1.6] text-[#c8c8cf]" data-testid="install-help">

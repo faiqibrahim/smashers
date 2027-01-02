@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import { CustomerSurface } from "@/components/customer";
+import { siteConfig } from "@/server/siteConfig";
+
+// Built ahead with the sheet's texts (like the home page); rebuilt at most every 5 minutes.
+export const revalidate = 300;
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Rankings & league results · Smashers Table Tennis Club",
@@ -7,6 +12,6 @@ export const metadata: Metadata = {
 };
 
 /** The Ranking League page: Top 5, overall ranking, previous leagues + standings (from the sheet). */
-export default function LeaguesRoute() {
-  return <CustomerSurface page="leagues" />;
+export default async function LeaguesRoute() {
+  return <CustomerSurface page="leagues" initialConfig={await siteConfig()} />;
 }

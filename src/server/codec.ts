@@ -23,6 +23,7 @@ import type {
   Weekday,
 } from "@/types";
 import { mergeConfig } from "@/lib/config";
+import { textsFromRows } from "@/lib/texts";
 import type { Deal, DealScope } from "@/lib/discounts";
 import { clockLabel } from "@/lib/time";
 
@@ -443,6 +444,8 @@ export interface ConfigTabs {
   plans?: Row[];
   /** Site photos: id · link · group · title · order · active · note (Drive links or file names). */
   images?: Row[];
+  /** Site texts: key · text · where (lib/texts.ts). */
+  texts?: Row[];
   /** File names in the shared Drive folder → file id (lets cells hold `league.jpg`). */
   driveNames?: DriveNames;
 }
@@ -671,6 +674,7 @@ export function configFromTabs(t: ConfigTabs): Config {
 
   const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
   raw.images = images;
+  raw.texts = textsFromRows(t.texts ?? []);
   // Table photos: resolved like an event's image; one that can't be found is left out.
   if (Array.isArray(raw.tableList)) {
     raw.tableList = (raw.tableList as TableInfo[]).map(({ image, ...rest }) => {

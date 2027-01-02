@@ -23,7 +23,7 @@ import type {
   Weekday,
 } from "@/types";
 import { mergeConfig } from "@/lib/config";
-import { textsFromRows } from "@/lib/texts";
+import { textFor, textsFromRows, TEXTS_FOR_CONFIG } from "@/lib/texts";
 import type { Deal, DealScope } from "@/lib/discounts";
 import { clockLabel } from "@/lib/time";
 
@@ -674,7 +674,12 @@ export function configFromTabs(t: ConfigTabs): Config {
 
   const images = (t.images ?? []).map((r) => imageFromRow(r, t.driveNames)).filter((x): x is SiteImage => x !== null);
   raw.images = images;
-  raw.texts = textsFromRows(t.texts ?? []);
+  const texts = textsFromRows(t.texts ?? []);
+  raw.texts = texts;
+  // Hero lines + footer blurb: the Texts tab wins over the old Settings rows.
+  for (const [field, key] of Object.entries(TEXTS_FOR_CONFIG)) {
+    if (texts[key] != null) raw[field] = textFor(texts, key);
+  }
   // Table photos: resolved like an event's image; one that can't be found is left out.
   if (Array.isArray(raw.tableList)) {
     raw.tableList = (raw.tableList as TableInfo[]).map(({ image, ...rest }) => {

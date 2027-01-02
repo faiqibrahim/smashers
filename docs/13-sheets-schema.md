@@ -220,7 +220,10 @@ the keys and the defaults). Change **text** only; `where` says what it changes.
 - A deleted row = the default text. New keys are added by `migrate-sheet`.
 - The site shows a change within ~5 minutes (the page is rebuilt every 5 min;
   the browser also asks the sheet when the page opens).
-- Hero lines, footer blurb and contact details are in **Settings** (as before).
+- **All wording is here** — hero lines (`hero.*`) and the footer blurb too
+  (moved from Settings on 2027-01-02; `migrate-sheet` copies the owner's values
+  across and removes the old Settings rows). **Settings** keeps the club's
+  details and numbers: name, address, phone, email, map, rating, bank, links, limits.
 
 ### Leagues & rankings (owner how-to, client 2026-12-25)
 The **Rankings** page (`/leagues`, linked from the menu, the "Leagues &

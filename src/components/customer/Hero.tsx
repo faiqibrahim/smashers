@@ -1,6 +1,7 @@
 import type { Config } from "@/types";
 import { minLabel } from "@/lib/time";
 import { ratingLine, reviewsHref } from "@/lib/contact";
+import { Em } from "./SiteText";
 
 /**
  * Hero: eyebrow, the club's name as the headline (Anton, orange/white
@@ -24,7 +25,7 @@ export function Hero({ config: sheet, openNow = true, loading = false }: { confi
   const rating = ratingLine(config);
   // "Smashers Table Tennis Club" → orange "Smashers" + white rest.
   const [first, ...rest] = config.arena.trim().split(/\s+/);
-  // Tagline from the sheet (Settings heroTagline): the last word is orange.
+  // Tagline from the sheet (Texts hero.tagline): *word* is orange, else the last word.
   const tagWords = config.heroTagline.trim().split(/\s+/);
   const tagLast = tagWords.pop() ?? "";
 
@@ -91,7 +92,15 @@ export function Hero({ config: sheet, openNow = true, loading = false }: { confi
         </h1>
         {tagLast && (
           <p className="mt-5 animate-[sm-appear_.35s_ease-out] font-display text-[clamp(22px,2.6vw,36px)] uppercase leading-none tracking-[0.01em] text-[#c8c8cf]">
-            {tagWords.join(" ")} <span className="text-[var(--orange-2)]">{tagLast}</span>
+            {config.heroTagline.includes("*") ? (
+              <span className="[&_em]:not-italic [&_em]:text-[var(--orange-2)]">
+                <Em text={config.heroTagline.trim()} />
+              </span>
+            ) : (
+              <>
+                {tagWords.join(" ")} <span className="text-[var(--orange-2)]">{tagLast}</span>
+              </>
+            )}
           </p>
         )}
         {config.heroSub && (

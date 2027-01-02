@@ -6,8 +6,12 @@
  *  - a blank `text` → the line is hidden where it can be (`hide: true`),
  *    otherwise the default (a heading or button can't be empty);
  *  - `*word*` in a title → that word is orange.
- * Hero lines, the footer blurb, contact details etc. stay in Settings.
+ * All wording lives here (2027-01-02: "half on Settings, half on Texts is
+ * confusing"); Settings keeps the club's details and numbers (name, address,
+ * phone, rating, bank, links, limits).
  */
+
+import { DEFAULT_CONFIG as C } from "./config.ts";
 
 export interface TextDef {
   text: string;
@@ -25,6 +29,15 @@ const section = <N extends string>(name: N, label: string, title: string, sub: s
   }) as Record<`${N}.${"label" | "title" | "sub"}`, TextDef>;
 
 export const TEXT_DEFAULTS = {
+  // ── Top of the home page (hero) ──
+  "hero.eyebrow": { text: C.heroEyebrow, where: "Top of the page — small line above the club's name (computers)", hide: true },
+  "hero.tagline": { text: C.heroTagline, where: "Top of the page — line under the club's name (*word* = orange; else the last word)", hide: true },
+  "hero.sub": { text: C.heroSub, where: "Top of the page — paragraph (computers)", hide: true },
+  "hero.button": { text: C.heroButton, where: "Top of the page — orange button" },
+  "hero.button2": { text: C.heroButton2, where: "Top of the page — second button (rates)", hide: true },
+  "hero.statTables": { text: C.heroStatTables, where: "Top of the page — label under the number of tables", hide: true },
+  "hero.statHours": { text: C.heroStatHours, where: "Top of the page — label under the opening hours", hide: true },
+
   // ── Orange band under the hero (one row per word group; blank = left out) ──
   "band.1": { text: "Live Booking", where: "Orange scrolling band under the top", hide: true },
   "band.2": { text: "Ranking League", where: "Orange scrolling band under the top", hide: true },
@@ -98,10 +111,23 @@ export const TEXT_DEFAULTS = {
   "tabs.login": { text: "Log in", where: "Phone tab bar (logged out)" },
 
   // ── Footer ──
+  "footer.blurb": { text: C.footerBlurb, where: "Footer — text under the logo", hide: true },
   "footer.bottom": { text: "LAHORE · PAKISTAN", where: "Footer — bottom line, right", hide: true },
 } satisfies Record<string, TextDef>;
 
 export type TextKey = keyof typeof TEXT_DEFAULTS;
+
+/** Config fields that used to be Settings rows → their Texts key (the Texts row wins). */
+export const TEXTS_FOR_CONFIG = {
+  heroEyebrow: "hero.eyebrow",
+  heroTagline: "hero.tagline",
+  heroSub: "hero.sub",
+  heroButton: "hero.button",
+  heroButton2: "hero.button2",
+  heroStatTables: "hero.statTables",
+  heroStatHours: "hero.statHours",
+  footerBlurb: "footer.blurb",
+} as const satisfies Record<string, TextKey>;
 /** What the sheet said: key → text ("" = blank). Only keys that have a row. */
 export type SheetTexts = Partial<Record<string, string>>;
 

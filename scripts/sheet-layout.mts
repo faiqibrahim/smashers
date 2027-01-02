@@ -93,14 +93,7 @@ export const TABS: Record<string, Cell[][]> = {
   Settings: [
     ["key", "value"],
     ["arena", c.arena],
-    ["heroEyebrow", c.heroEyebrow],
-    ["heroTagline", c.heroTagline],
-    ["heroSub", c.heroSub],
-    ["heroButton", c.heroButton],
-    ["heroButton2", c.heroButton2],
-    ["heroStatTables", c.heroStatTables],
-    ["heroStatHours", c.heroStatHours],
-    ["footerBlurb", c.footerBlurb],
+    // Hero lines + footer blurb moved to the Texts tab (2027-01-02).
     ["closingBuffer", c.closingBuffer],
     ["cancelCutoff", c.cancelCutoff],
     ["slideshowSeconds", c.slideshowSeconds],

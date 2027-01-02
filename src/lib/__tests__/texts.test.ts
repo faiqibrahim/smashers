@@ -24,4 +24,16 @@ describe("site texts (Texts tab)", () => {
     const cfg = configFromTabs({ settings: [], rates: [], hours: [], tables: [], events: [], maintenance: [], texts: rows });
     expect(cfg.texts["cta.title"]).toBe("Come play");
   });
+
+  it("hero lines + footer blurb: the Texts row wins over the old Settings row; blank hides", () => {
+    const cfg = configFromTabs({
+      settings: [{ key: "heroTagline", value: "Old line" }, { key: "heroSub", value: "Old sub" }, { key: "footerBlurb", value: "Old blurb" }],
+      rates: [], hours: [], tables: [], events: [], maintenance: [],
+      texts: [{ key: "hero.tagline", text: "New *line*" }, { key: "hero.sub", text: "" }, { key: "hero.button", text: "" }],
+    });
+    expect(cfg.heroTagline).toBe("New *line*");
+    expect(cfg.heroSub).toBe("");
+    expect(cfg.heroButton).toBe(TEXT_DEFAULTS["hero.button"].text);
+    expect(cfg.footerBlurb).toBe("Old blurb"); // no Texts row yet → Settings (sheets not migrated)
+  });
 });

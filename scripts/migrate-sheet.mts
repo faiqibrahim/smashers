@@ -36,6 +36,7 @@
 
 import { createSign } from "node:crypto";
 import { TABS, type Cell } from "./sheet-layout.mts";
+import { TEXTS_FOR_CONFIG } from "../src/lib/texts.ts";
 
 const SHEET_ID = need("GOOGLE_SHEETS_ID");
 const SA_EMAIL = need("GOOGLE_SERVICE_ACCOUNT_EMAIL");
@@ -142,6 +143,19 @@ async function main() {
   const plan: string[] = [];
   const steps: (() => Promise<void>)[] = [];
 
+  // Wording moved from Settings to Texts (2027-01-02): the owner's current Settings
+  // value goes into the Texts row (an emptied one stays empty = hidden).
+  const oldSettings = existing.has("Settings")
+    ? new Map((await readTab("Settings")).slice(1).filter((r) => r[0]?.trim()).map((r) => [r[0].trim(), r[1] ?? ""]))
+    : new Map<string, string>();
+  const movedFrom = new Map<string, string>(Object.entries(TEXTS_FOR_CONFIG).map(([field, key]) => [key, field]));
+  const textRow = (r: Cell[]): Cell[] => {
+    const field = movedFrom.get(String(r[0]));
+    const have = field != null ? oldSettings.get(field) : undefined;
+    if (have == null || (OLD_COPY[field!] != null && have.trim() === OLD_COPY[field!])) return r;
+    return [r[0], have, r[2]];
+  };
+
   // 1. New tabs
   const missingTabs = NEW_TABS.filter((t) => !existing.has(t));
   for (const tab of missingTabs) {
@@ -182,7 +196,7 @@ async function main() {
             ]),
         }),
       });
-      for (const tab of missingTabs) await writeTab(tab, TABS[tab]);
+      for (const tab of missingTabs) await writeTab(tab, tab === "Texts" ? TABS.Texts.map((r, i) => (i ? textRow(r) : r)) : TABS[tab]);
     });
   }
 
@@ -214,7 +228,7 @@ async function main() {
   // 2b. Texts tab: add rows for text keys added since (the owner's own texts are kept).
   if (existing.has("Texts")) {
     const have = new Set((await readTab("Texts")).slice(1).map((r) => (r[0] ?? "").trim()));
-    const add = TABS.Texts.slice(1).filter((r) => !have.has(String(r[0])));
+    const add = TABS.Texts.slice(1).filter((r) => !have.has(String(r[0]))).map(textRow);
     if (add.length) {
       plan.push(`+ Texts: add ${add.length} row(s) (${add.map((r) => r[0]).join(", ")})`);
       steps.push(async () => {
@@ -371,6 +385,7 @@ async function main() {
     // Keep any unknown custom keys the owner may have added; drop obsolete ones.
     for (const [key, value] of current) {
       if (DROPPED_SETTINGS.has(key)) changes.push(`remove ${key}`);
+      else if (key in TEXTS_FOR_CONFIG) changes.push(`move ${key} → Texts`);
       else if (!TABS.Settings.some((r) => r[0] === key)) next.push([key, value]);
     }
     if (changes.length) {

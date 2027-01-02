@@ -10,6 +10,7 @@ import { APPROVAL_MINUTES, approvalDeadline } from "@/lib/bookingStatus";
 import { SentCard } from "./SentCard";
 import { CalendarButton } from "./CalendarButton";
 import { ModalShell, ModalError } from "./ModalShell";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PromoPrice } from "./PromoPrice";
 import { BankTransfer } from "./BankTransfer";
 import { codeRejected } from "@/lib/discounts";
@@ -58,6 +59,8 @@ export function BookingModal({
   const [file, setFile] = useState<File | null>(null);
   const [promo, setPromo] = useState("");
   const [err, setErr] = useState("");
+  // Closing mid-payment (a stray tap outside, ×, Esc) asks first (client, 2027-01-02).
+  const [askLeave, setAskLeave] = useState(false);
   const announced = useRef<string | null>(null);
 
   // Follow our booking live while it's held / awaiting approval.
@@ -164,7 +167,27 @@ export function BookingModal({
   const total = booking?.total ?? quote.data?.total ?? pending.total;
 
   return (
-    <ModalShell open={open} onClose={onClose} maxWidth="max-w-[460px]" testId="booking-modal">
+    <ModalShell
+      open={open}
+      onClose={() => (heldId && status === "held" && !submitPayment.isPending ? setAskLeave(true) : onClose())}
+      maxWidth="max-w-[460px]"
+      testId="booking-modal"
+    >
+      {askLeave && heldId && status === "held" && (
+        <ConfirmDialog
+          title="Leave payment?"
+          testId="leave-dialog"
+          keepLabel="Stay"
+          confirmLabel="Leave"
+          onClose={() => setAskLeave(false)}
+          onConfirm={() => {
+            setAskLeave(false);
+            onClose();
+          }}
+        >
+          Your table stays on hold for the rest of the 10 minutes. You can finish paying from <b className="text-white">My bookings</b>.
+        </ConfirmDialog>
+      )}
       <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
         {!heldId ? "Book this slot" : status === "confirmed" ? "Confirmed" : "Complete your booking"}
       </div>

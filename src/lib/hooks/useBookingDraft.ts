@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clampDraft } from "@/lib/grid";
 import { SLOT_MINUTES } from "@/lib/time";
 
@@ -42,6 +42,25 @@ const INITIAL: BookingDraftState = {
   confirmed: false,
 };
 
+/**
+ * The customer's last session type + length, remembered on the device (client,
+ * 2027-01-02): the form starts with them next time. Saved when they pick one.
+ */
+const LAST_CHOICE = "smashers:last-booking-choice";
+interface LastChoice {
+  sessionId: string;
+  durSlots: number;
+}
+function readLastChoice(): LastChoice | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_CHOICE) ?? "null") as Partial<LastChoice> | null;
+    if (!v || typeof v.sessionId !== "string" || !Number.isInteger(v.durSlots)) return null;
+    return { sessionId: v.sessionId, durSlots: Math.min(16, Math.max(1, v.durSlots!)) };
+  } catch {
+    return null;
+  }
+}
+
 /** Apply a change to start/duration, then fit it into the day. */
 function fitDraft(
   s: BookingDraftState,
@@ -73,6 +92,26 @@ export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
   useLayoutEffect(() => {
     windowRef.current = windowFor;
   });
+
+  // Last time's session + length: applied right after the first paint (the page is
+  // built ahead without them), unless the customer or "Book again" already chose.
+  const chose = useRef(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const last = readLastChoice();
+      if (!last || chose.current) return;
+      setState((s) => withDuration({ ...s, sessionId: last.sessionId }, windowRef.current(s.dateIndex), last.durSlots));
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useEffect(() => {
+    if (!chose.current) return;
+    try {
+      localStorage.setItem(LAST_CHOICE, JSON.stringify({ sessionId: state.sessionId, durSlots: state.durSlots }));
+    } catch {
+      /* private mode */
+    }
+  }, [state.sessionId, state.durSlots]);
 
   const fit = (s: BookingDraftState, startOffset: number, durSlots: number) =>
     fitDraft(s, windowRef.current(s.dateIndex), startOffset, durSlots);
@@ -145,20 +184,24 @@ export function useBookingDraft(windowFor: (dateIndex: number) => DraftWindow) {
     withDuration(s, windowRef.current(s.dateIndex), slots);
 
   const durStep = useCallback((delta: number) => {
+    chose.current = true;
     setState((s) => withDur(s, s.durSlots + delta));
   }, []);
 
   const durSet = useCallback((slots: number) => {
+    chose.current = true;
     setState((s) => withDur(s, slots));
   }, []);
 
   const setSession = useCallback((sessionId: string) => {
+    chose.current = true;
     setState((s) => ({ ...s, sessionId, confirmed: false }));
   }, []);
 
   /** "Book again": the same tables, session, start time and length on a given day. */
   const applyPreset = useCallback(
     (p: { dateIndex: number; startMin: number; durSlots: number; tables: number[]; sessionId: string }) => {
+      chose.current = true; // "Book again" wins over last time's choice (and becomes it)
       setState((s) => {
         const w = windowRef.current(p.dateIndex);
         const base = { ...s, dateIndex: p.dateIndex, selectedTables: [...p.tables], sessionId: p.sessionId };

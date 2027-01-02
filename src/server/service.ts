@@ -447,18 +447,17 @@ export function createService({
   }
   // ── Readers ──
   async function getConfig(): Promise<Config> {
-    // Hours / Tables are newer tabs: if a sheet doesn't have them yet, use the defaults.
-    const optional = (tab: (typeof TABS)[keyof typeof TABS]) => store.read(tab).catch(() => []);
-    const [settings, rates, hours, tables, events, maintenance, plans, images, texts] = await Promise.all([
-      store.read(TABS.settings),
-      store.read(TABS.rates),
-      optional(TABS.hours),
-      optional(TABS.tables),
-      store.read(TABS.events),
-      store.read(TABS.maintenance),
-      optional(TABS.plans),
-      optional(TABS.images),
-      optional(TABS.texts),
+    // One Sheets request for all 9 tabs (quota); a tab the sheet doesn't have yet reads as empty → defaults.
+    const [settings, rates, hours, tables, events, maintenance, plans, images, texts] = await store.readMany([
+      TABS.settings,
+      TABS.rates,
+      TABS.hours,
+      TABS.tables,
+      TABS.events,
+      TABS.maintenance,
+      TABS.plans,
+      TABS.images,
+      TABS.texts,
     ]);
     const rows = (xs: { row: Record<string, string> }[]) => xs.map((x) => x.row);
     // Only ask Drive for file names when a cell looks like one (links / ids need no lookup).
@@ -1598,10 +1597,10 @@ export function createService({
     // ── Leagues: rankings + results (public; no phones leave the server) ──
     async getLeagueBoard(): Promise<LeagueBoard> {
       if (boardCache && now().getTime() - boardCache.at < 60_000) return boardCache.board;
-      const readOr = async (tab: (typeof TABS)[keyof typeof TABS]) =>
-        (await store.read(tab).catch(() => [])).map((x) => x.row); // tab not made yet → empty
-      const leagues = (await readOr(TABS.leagues)).map(leagueFromRow).filter((x): x is League => x !== null);
-      const results = (await readOr(TABS.leagueResults)).map(leagueResultFromRow).filter((x): x is LeagueResult => x !== null);
+      // Both tabs in one request; a tab not made yet reads as empty.
+      const [leagueRows, resultRows] = await store.readMany([TABS.leagues, TABS.leagueResults]);
+      const leagues = leagueRows.map((x) => x.row).map(leagueFromRow).filter((x): x is League => x !== null);
+      const results = resultRows.map((x) => x.row).map(leagueResultFromRow).filter((x): x is LeagueResult => x !== null);
       // Photos: by phone; a row without a phone by the account's exact full name (only when one account has it).
       const byPhone = new Map<string, string>();
       const byName = new Map<string, string | null>();

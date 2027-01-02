@@ -33,6 +33,7 @@ import { isLink } from "@/lib/contact";
 import { glideTo, samePageHash } from "@/lib/smoothScroll";
 import { BackToTop } from "./BackToTop";
 import { TabBar } from "./TabBar";
+import { AppStatus } from "./AppStatus";
 import { TextsProvider } from "./SiteText";
 import type { Config, LeagueBoard } from "@/types";
 
@@ -195,6 +196,7 @@ function CustomerContent({
       </main>
       )}
       <AppServiceWorker />
+      <AppStatus />
       <BackToTop />
       <TabBar
         page={page}

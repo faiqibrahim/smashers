@@ -40,14 +40,32 @@ function fallbackMessage(status: number): string {
   return "Something went wrong. Please try again.";
 }
 
+/** No answer at all (no internet, weak signal): a clear message instead of "Something went wrong" (client, 2027-01-02). */
+export const OFFLINE_CODE = "offline";
+function offlineError(method: string): ApiError {
+  const write = method !== "GET";
+  return new ApiError(
+    0,
+    OFFLINE_CODE,
+    write
+      ? "No internet connection — check your signal and try again. If you were booking or paying, check My bookings first: it may have gone through."
+      : "No internet connection — check your signal and try again.",
+  );
+}
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    ...init,
-    // FormData (screenshot upload) sets its own multipart content-type.
-    headers: typeof init.body === "string" ? { "content-type": "application/json" } : undefined,
-    credentials: "same-origin",
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      // FormData (screenshot upload) sets its own multipart content-type.
+      headers: typeof init.body === "string" ? { "content-type": "application/json" } : undefined,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw offlineError((init.method ?? "GET").toUpperCase());
+  }
   const data = (await res.json().catch(() => null)) as
     | (T & { error?: string; message?: string })
     | null;

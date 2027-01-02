@@ -40,6 +40,13 @@ export interface TableStore {
    * public bookings list, client 2026-12-28). Never use `maxAgeMs` before a write.
    */
   read(tab: TabName, opts?: { fresh?: boolean; maxAgeMs?: number }): Promise<StoredRow[]>;
+  /**
+   * Several tabs in **one** Sheets request (cached ones skipped); a tab the sheet
+   * doesn't have reads as empty. The config needs 9 tabs: 9 reads → 1 (the Sheets
+   * quota is 60 reads a minute for the app's Google account — local, staging and
+   * production share it; 2027-01-02 it ran out and pages failed).
+   */
+  readMany(tabs: TabName[], opts?: { fresh?: boolean }): Promise<StoredRow[][]>;
   append(tab: TabName, row: Row): Promise<void>;
   update(tab: TabName, rowNumber: number, row: Row): Promise<void>;
   /** Replace every data row (keeps the header row). */
@@ -99,17 +106,24 @@ export function createSheetsClient(creds: SheetsCredentials): SheetsClient {
 
   return {
     async api<T>(path: string, init: RequestInit = {}): Promise<T> {
-      const res = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${creds.sheetId}${path}`,
-        {
+      const send = async () =>
+        fetch(`https://sheets.googleapis.com/v4/spreadsheets/${creds.sheetId}${path}`, {
           ...init,
           headers: {
             authorization: `Bearer ${await accessToken()}`,
             "content-type": "application/json",
           },
           cache: "no-store",
-        },
-      );
+        });
+      let res = await send();
+      // "Too many requests" (per-minute quota): Google rejected it, so trying again is
+      // safe — twice, after ~1.5 s and ~3.5 s, before the visitor sees an error.
+      for (const wait of [1500, 3500]) {
+        if (res.status !== 429) break;
+        await res.body?.cancel().catch(() => {});
+        await new Promise((r) => setTimeout(r, wait + Math.random() * 500));
+        res = await send();
+      }
       if (!res.ok) {
         const body = await res.text();
         throw new Error(`Sheets ${init.method ?? "GET"} ${res.status}: ${body.slice(0, 300)}`);
@@ -158,7 +172,44 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
     const data = await api<{ values?: string[][] }>(
       `/values/${range(tab)}?valueRenderOption=FORMATTED_VALUE`,
     );
-    const values = data.values ?? [];
+    return parse(tab, data.values ?? [], gen);
+  }
+
+  // The sheet's tab names (one small request, kept 5 minutes): a batch read fails as
+  // a whole if one tab is missing (e.g. a sheet not migrated yet), so ask only for tabs it has.
+  let present: { at: number; tabs: Set<string> } | null = null;
+  async function presentTabs(): Promise<Set<string>> {
+    if (present && Date.now() - present.at < 5 * 60_000) return present.tabs;
+    const meta = await api<{ sheets?: { properties?: { title?: string } }[] }>("?fields=sheets.properties.title");
+    present = { at: Date.now(), tabs: new Set((meta.sheets ?? []).map((s) => s.properties?.title ?? "")) };
+    return present.tabs;
+  }
+
+  async function readMany(tabs: TabName[], opts: { fresh?: boolean } = {}): Promise<StoredRow[][]> {
+    const out = new Map<TabName, StoredRow[]>();
+    const need: TabName[] = [];
+    for (const tab of new Set(tabs)) {
+      const hit = cache.get(tab);
+      if (!opts.fresh && hit && CACHED_TABS.has(tab) && Date.now() - hit.at < CACHE_MS) out.set(tab, hit.rows);
+      else need.push(tab);
+    }
+    if (need.length) {
+      const have = await presentTabs();
+      const get = need.filter((t) => have.has(t));
+      for (const t of need) if (!have.has(t)) out.set(t, []);
+      if (get.length) {
+        const gens = get.map((t) => writes.get(t) ?? 0);
+        const q = get.map((t) => `ranges=${range(t)}`).join("&");
+        const data = await api<{ valueRanges?: { values?: string[][] }[] }>(
+          `/values:batchGet?${q}&valueRenderOption=FORMATTED_VALUE`,
+        );
+        get.forEach((t, i) => out.set(t, parse(t, data.valueRanges?.[i]?.values ?? [], gens[i])));
+      }
+    }
+    return tabs.map((t) => out.get(t) ?? []);
+  }
+
+  function parse(tab: TabName, values: string[][], gen: number): StoredRow[] {
     const head = (values[0] ?? []).map((h) => h.trim());
     headers.set(tab, head);
     const rows: StoredRow[] = [];
@@ -185,6 +236,7 @@ export function createSheetsStore(creds: SheetsCredentials | SheetsClient): Tabl
 
   return {
     read,
+    readMany,
     async append(tab, row) {
       const head = await headerOf(tab);
       await api(`/values/${range(tab, "A1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
@@ -229,6 +281,9 @@ export function createMemoryStore(initial: Partial<Record<TabName, Row[]>> = {})
   return {
     async read(tab) {
       return rows(tab).map((row, i) => ({ rowNumber: i + 2, row: { ...row } }));
+    },
+    async readMany(tabs) {
+      return tabs.map((tab) => rows(tab).map((row, i) => ({ rowNumber: i + 2, row: { ...row } })));
     },
     async append(tab, row) {
       rows(tab).push({ ...row });

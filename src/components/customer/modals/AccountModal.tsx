@@ -16,6 +16,7 @@ import type { CalendarEvent } from "@/lib/calendar";
 import { CalendarButton } from "./CalendarButton";
 import { useToast } from "@/components/ui";
 import { buildAccountView, cutoffLabel, type AccountBookingRow, type AccountRegRow } from "@/lib/events";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { arenaClock } from "@/lib/date";
 import { money } from "@/lib/format";
 import { ModalShell } from "./ModalShell";
@@ -60,6 +61,8 @@ export function AccountModal({
   const { data: regsData } = useRegistrations({ pollMs: open && pollRegs ? 5000 : undefined });
   const updateBooking = useUpdateBooking();
   const updateReg = useUpdateRegistration();
+  /** An unpaid hold the customer asked to release ("Release this table?"). */
+  const [releaseRow, setReleaseRow] = useState<AccountBookingRow | null>(null);
   /** The cancel popup: confirm, "too late" or "cancelled" (with the refund note). */
   const [dialog, setDialog] = useState<
     | { kind: "booking" | "registration"; id: string; step: "confirm" | "blocked" | "done"; title: string }
@@ -121,13 +124,26 @@ export function AccountModal({
   const askCancel = (row: AccountBookingRow) => {
     setClock(arenaClock());
     if (row.cancelBlocked) return setDialog({ kind: "booking", id: row.id, step: "blocked", title: row.date });
-    if (row.status === "held") {
-      return updateBooking.mutate(
-        { id: row.id, patch: { status: "cancelled", cancelledBy: "user" } },
-        { onSuccess: () => toast("Hold released", "info"), onError: (e) => toast(e.message, "error") },
-      );
-    }
+    // An unpaid hold asks too — one stray tap would give the table away (client, 2027-01-02).
+    if (row.status === "held") return setReleaseRow(row);
     setDialog({ kind: "booking", id: row.id, step: "confirm", title: `${row.date} · ${row.time}` });
+  };
+
+  const releaseHold = () => {
+    if (!releaseRow) return;
+    updateBooking.mutate(
+      { id: releaseRow.id, patch: { status: "cancelled", cancelledBy: "user" } },
+      {
+        onSuccess: () => {
+          setReleaseRow(null);
+          toast("Hold released", "info");
+        },
+        onError: (e) => {
+          setReleaseRow(null);
+          toast(e.message, "error");
+        },
+      },
+    );
   };
 
   const askCancelReg = (r: AccountRegRow) => {
@@ -333,6 +349,20 @@ export function AccountModal({
           config={config}
           onClose={() => setChangingId(null)}
         />
+      )}
+      {releaseRow && (
+        <ConfirmDialog
+          title="Release this table?"
+          testId="release-dialog"
+          keepLabel="Keep it"
+          confirmLabel="Release"
+          pendingLabel="Releasing…"
+          pending={updateBooking.isPending}
+          onClose={() => setReleaseRow(null)}
+          onConfirm={releaseHold}
+        >
+          <b className="text-white">{releaseRow.date} · {releaseRow.time}</b> isn&apos;t paid yet. Releasing it lets someone else book it.
+        </ConfirmDialog>
       )}
       {askLogout && (
         <LogoutDialog name={session?.firstName ?? ""} pending={logout.isPending} onConfirm={signOut} onClose={() => setAskLogout(false)} />

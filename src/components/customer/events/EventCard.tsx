@@ -67,20 +67,58 @@ export function EventCard({ vm, onRegister }: { vm: EventCardVM; onRegister: () 
             <span className="font-mono text-[11px] text-[#c8c8cf]">{vm.time}</span>
             <span className="text-[13px] font-semibold text-[var(--orange-2)]">{vm.price}</span>
           </div>
-          <button
-            type="button"
-            data-testid={`event-register-${vm.id}`}
-            onClick={vm.canRegister ? onRegister : undefined}
-            aria-disabled={!vm.canRegister}
-            className={`min-h-[40px] w-full rounded-[9px] px-3 py-2 text-[13.5px] font-bold transition-transform ${btnClass}`}
-          >
-            {vm.btnLabel}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid={`event-register-${vm.id}`}
+              onClick={vm.canRegister ? onRegister : undefined}
+              aria-disabled={!vm.canRegister}
+              className={`min-h-[40px] min-w-0 flex-1 rounded-[9px] px-3 py-2 text-[13.5px] font-bold transition-transform ${btnClass}`}
+            >
+              {vm.btnLabel}
+            </button>
+            <button
+              type="button"
+              data-testid={`event-share-${vm.id}`}
+              aria-label={`Share ${vm.title}`}
+              title="Share"
+              onClick={() => shareEvent(vm)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-white/[0.14] bg-white/[0.04] text-[#c8c8cf] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]"
+            >
+              <ShareIcon />
+            </button>
+          </div>
           {vm.regNote && (
             <div className="mt-1.5 text-center font-mono text-[9.5px] tracking-[0.08em] text-[#85858d]">{vm.regNote}</div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Share an event (client, 2027-01-02): the phone's share sheet (WhatsApp, Instagram…)
+ * where there is one, else WhatsApp in a new tab. The link opens the events section.
+ */
+function shareEvent(vm: EventCardVM) {
+  const url = `${window.location.origin}/#events`;
+  const when = [vm.when, vm.time].filter(Boolean).join(" · ");
+  const text = `${vm.title}${when ? ` — ${when}` : ""} at Smashers. Register here:`;
+  if (typeof navigator.share === "function") {
+    navigator.share({ title: vm.title, text, url }).catch(() => {}); // cancelled = fine
+    return;
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "_blank", "noopener,noreferrer");
+}
+
+function ShareIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+    </svg>
   );
 }

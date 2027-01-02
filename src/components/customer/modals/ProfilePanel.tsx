@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui";
 import { fromISODate } from "@/lib/date";
 import { ModalError, modalInputClass } from "./ModalShell";
 import { ViewablePhoto } from "../PhotoViewer";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const MIN_PASSWORD = 6;
 
@@ -81,6 +82,8 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
   // Phones / tablets: "Take a photo" or "Choose from gallery" (client, 2026-12-28); computers open the file picker.
   const [choosing, setChoosing] = useState(false);
   const [err, setErr] = useState("");
+  // Remove asks first — a stray tap shouldn't delete the photo (client, 2027-01-02).
+  const [askRemove, setAskRemove] = useState(false);
   const busy = upload.isPending || remove.isPending;
 
   const pick = async (file: File | undefined) => {
@@ -129,13 +132,40 @@ function PhotoCard({ photo, name }: { photo?: string; name: string }) {
               type="button"
               data-testid="profile-photo-remove"
               disabled={busy}
-              onClick={() => remove.mutate(undefined, { onError: (e) => setErr(errorText(e)) })}
+              onClick={() => setAskRemove(true)}
               className="rounded-[9px] border border-white/15 px-3.5 py-[7px] text-[12.5px] font-semibold text-[#c8c8cf] hover:text-white disabled:opacity-50"
             >
               Remove
             </button>
           )}
         </div>
+        {askRemove && photo && (
+          <ConfirmDialog
+            title="Remove photo?"
+            testId="photo-remove-dialog"
+            keepLabel="Keep photo"
+            confirmLabel="Remove"
+            pendingLabel="Removing…"
+            pending={remove.isPending}
+            onClose={() => setAskRemove(false)}
+            onConfirm={() =>
+              remove.mutate(undefined, {
+                onSuccess: () => {
+                  setAskRemove(false);
+                  toast("Profile photo removed", "success");
+                },
+                onError: (e) => {
+                  setAskRemove(false);
+                  setErr(errorText(e));
+                },
+              })
+            }
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- own API route / demo data URL */}
+            <img src={photo} alt="" className="mx-auto mb-3 h-16 w-16 rounded-full border border-white/15 object-cover" />
+            It will be taken off your profile and the league rankings. You can add a new one any time.
+          </ConfirmDialog>
+        )}
         {choosing && !busy && (
           <div className="mt-2.5 flex animate-[sm-appear_0.22s_ease-out] flex-col gap-2 rounded-xl border border-white/10 bg-[#16161b] p-2 motion-reduce:animate-none" data-testid="photo-source">
             <button

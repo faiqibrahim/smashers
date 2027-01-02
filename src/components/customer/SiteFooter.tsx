@@ -4,6 +4,9 @@ import { weeklyHours } from "@/lib/hours";
 import { isLink, socialLinks, telHref } from "@/lib/contact";
 import { Logo } from "./Logo";
 import { SocialIcon } from "./SocialIcon";
+import { InstallAppButton } from "./InstallApp";
+import { FooterFold } from "./FooterFold";
+import { useText } from "./SiteText";
 
 /** Brand colours, used as the hover background of each social button. */
 const BRAND = { ig: "#E4405F", fb: "#0866FF", yt: "#FF0000", wa: "#25D366" } as const;
@@ -27,17 +30,18 @@ export function SiteFooter({
   onStaff?: () => void;
 }) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
-  const statusText = openNow ? "OPEN NOW" : "CLOSED";
+  const t = useText();
+  const statusText = t(openNow ? "status.open" : "status.closed").toUpperCase();
 
   const socials = socialLinks(config);
   const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
 
   return (
     <footer
-      className="relative z-[2] border-t border-white/[0.07] bg-[#0d0d10] px-5 pb-9 pt-[70px] sm:px-10"
+      className="relative z-[2] border-t border-white/[0.07] bg-[#0d0d10] px-5 pb-9 pt-12 sm:px-10 sm:pt-[70px]"
     >
-      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 min-[560px]:grid-cols-2 min-[860px]:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <div>
+      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 max-[559px]:gap-0 min-[560px]:grid-cols-2 min-[860px]:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <div className="max-[559px]:pb-8">
           <Logo height={70} className="-ml-1 mb-[18px]" />
           <p className="max-w-[280px] text-sm leading-[1.6] text-[#9d9da6]">
             {config.footerBlurb}
@@ -51,7 +55,7 @@ export function SiteFooter({
                 aria-label={s.name}
                 title={s.name}
                 data-testid={`social-${s.key}`}
-                className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.05] text-[#e6e6ea] no-underline transition-colors hover:border-transparent hover:bg-[var(--brand)] hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-[10px] border sm:h-10 sm:w-10 border-white/10 bg-white/[0.05] text-[#e6e6ea] no-underline transition-colors hover:border-transparent hover:bg-[var(--brand)] hover:text-white"
                 style={{ "--brand": BRAND[s.key] } as CSSProperties}
               >
                 <SocialIcon name={s.key} size={19} />
@@ -60,22 +64,11 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div>
+        <div className="max-[559px]:border-b max-[559px]:border-white/[0.07] max-[559px]:pb-6">
           <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
             Visit
           </div>
-          {isLink(config.mapsUrl) ? (
-            <a
-              href={config.mapsUrl}
-              {...ext}
-              data-testid="footer-address"
-              className="block whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf] underline decoration-white/20 underline-offset-4 hover:text-white"
-            >
-              {config.address}
-            </a>
-          ) : (
-            <p className="whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf]">{config.address}</p>
-          )}
+          <p data-testid="footer-address" className="whitespace-pre-line text-sm leading-[1.7] text-[#c8c8cf]">{config.address}</p>
           {isLink(config.mapsUrl) && (
             <a
               href={config.mapsUrl}
@@ -87,27 +80,27 @@ export function SiteFooter({
           )}
           <div className="mt-3 flex flex-col text-sm leading-[1.8] text-[#9d9da6]">
             {config.contactPhone && (
-              <a href={telHref(config.contactPhone)} className="no-underline hover:text-[var(--orange-2)]">
+              <a href={telHref(config.contactPhone)} className="no-underline hover:text-[var(--orange-2)] max-sm:inline-block max-sm:py-2">
                 {config.contactPhone}
               </a>
             )}
-            {isLink(config.social.wa) && (
-              <a href={config.social.wa} {...ext} className="no-underline hover:text-[var(--orange-2)]">
-                WhatsApp us
-              </a>
-            )}
             {config.contactEmail && (
-              <a href={`mailto:${config.contactEmail}`} className="no-underline hover:text-[var(--orange-2)]">
+              <a href={`mailto:${config.contactEmail}`} className="no-underline hover:text-[var(--orange-2)] max-sm:inline-block max-sm:py-2">
                 {config.contactEmail}
               </a>
             )}
           </div>
         </div>
 
-        <div>
-          <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-            Hours
-          </div>
+        <FooterFold
+          title="Hours"
+          testId="footer-hours"
+          aside={
+            <span className="font-mono text-[11px] tracking-[0.1em]" style={{ color: statusColor }}>
+              {statusText}
+            </span>
+          }
+        >
           {weeklyHours(config).map((line) => (
             <div key={line.days} className="flex justify-between gap-4 text-sm leading-[2] text-[#c8c8cf]">
               <span>{line.days}</span>
@@ -124,42 +117,46 @@ export function SiteFooter({
             />
             {statusText}
           </div>
-        </div>
+        </FooterFold>
 
-        <div>
-          <div className="mb-[18px] font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--orange-2)]">
-            Explore
-          </div>
-          <div className="flex flex-col gap-[11px] text-sm">
-            {[
-              { href: "#rates", label: "Rates" },
-              { href: "#booking", label: "Book a table" },
-              { href: "#live", label: "Live schedule" },
-              { href: "#events", label: "League & training" },
-              { href: "#visit", label: "Visit us" },
-            ].map((l, i) => (
+        <FooterFold title="Explore" testId="footer-explore">
+          <div className="flex flex-col gap-[11px] text-sm max-sm:gap-0">
+            {(
+              [
+                { href: "/#rates", key: "menu.rates" },
+                { href: "/#booking", key: "menu.booking" },
+                { href: "/#live", key: "menu.live" },
+                { href: "/#events", key: "menu.events" },
+                { href: "/leagues", key: "menu.rankings" },
+                { href: "/#visit", key: "menu.visit" },
+              ] as const
+            ).map((l, i) => (
               <a
                 key={i}
                 href={l.href}
-                className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)]"
+                className="text-[#c8c8cf] no-underline transition-colors hover:text-[var(--orange-2)] max-sm:py-2.5 max-sm:text-[15px]"
               >
-                {l.label}
+                {t(l.key)}
               </a>
             ))}
           </div>
-        </div>
+        </FooterFold>
       </div>
 
-      <div className="mx-auto mt-[46px] flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#6b6b74]">
+      <div className="mx-auto mt-8 max-w-[1280px] sm:mt-[40px]">
+        <InstallAppButton className="rounded-xl border border-white/[0.16] bg-white/[0.04] px-5 py-3 text-[14px] font-semibold text-[var(--text)] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)]" />
+      </div>
+
+      <div className="mx-auto mt-6 flex max-w-[1280px] flex-wrap justify-between gap-3 border-t border-white/[0.07] pt-6 font-mono text-[11px] tracking-[0.1em] text-[#85858d]">
         <span>© 2026 {config.arena.toUpperCase()}</span>
         <span className="flex items-center gap-4">
-          <span>LAHORE · PAKISTAN</span>
+          {t("footer.bottom") && <span>{t("footer.bottom")}</span>}
           {onStaff && (
             <button
               type="button"
               data-testid="staff-link"
               onClick={onStaff}
-              className="uppercase tracking-[0.1em] text-[#55555c] transition-colors hover:text-[var(--orange-2)]"
+              className="border-l border-white/10 pl-4 uppercase tracking-[0.1em] text-[#7d7d86] transition-colors hover:text-[var(--orange-2)]"
             >
               {staffView ? "Staff view · lock" : "Staff"}
             </button>

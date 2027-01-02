@@ -61,7 +61,40 @@ export interface DiscountContext {
   plan: Plan | null;
 }
 
-export type CodeStatus = "none" | "applied" | "invalid" | "not-better";
+/**
+ * What happened to a typed promo code: none typed, applied, a bigger discount
+ * won, or rejected — unknown code (`invalid`), switched off in the sheet
+ * (`inactive`), past its `to` date (`expired`), or its conditions (day, time,
+ * session, event, customer, start date) don't fit this purchase (`not-eligible`).
+ */
+export type CodeStatus = "none" | "applied" | "not-better" | "invalid" | "inactive" | "expired" | "not-eligible";
+
+/** Rejected codes refuse the booking / registration. */
+export const codeRejected = (s: CodeStatus | undefined) =>
+  s === "invalid" || s === "inactive" || s === "expired" || s === "not-eligible";
+
+/** Customer-facing message for a rejected code. */
+export function codeMessage(s: CodeStatus, code: string, what = "booking"): string {
+  switch (s) {
+    case "inactive":
+      return `Code ${code} is no longer active.`;
+    case "expired":
+      return `Code ${code} has expired.`;
+    case "not-eligible":
+      return `Code ${code} isn't valid for this ${what} (check its day, time or dates).`;
+    default:
+      return `Code ${code} isn't a valid promo code.`;
+  }
+}
+
+/** Why a code that exists in the Deals tab didn't apply. */
+function codeRejection(deals: Deal[], code: string, ctx: DiscountContext): CodeStatus {
+  const same = deals.filter((d) => d.code && sameCode(d.code, code));
+  if (!same.length) return "invalid";
+  if (same.every((d) => !d.active)) return "inactive";
+  if (same.filter((d) => d.active).every((d) => d.to && ctx.dateISO > d.to)) return "expired";
+  return "not-eligible";
+}
 
 export interface Discount {
   /** Rs off (0 = no discount). */
@@ -140,7 +173,7 @@ export function bestDiscount(deals: Deal[], ctx: DiscountContext): Discount {
   const codeStatus: CodeStatus = !code
     ? "none"
     : !codeMatched
-      ? "invalid"
+      ? codeRejection(deals, code, ctx)
       : best?.fromCode
         ? "applied"
         : "not-better";

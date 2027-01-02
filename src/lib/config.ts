@@ -15,6 +15,11 @@ const WEEKEND_HOURS = { openMin: 15 * 60, closeMin: 28 * 60 }; // 3 PM – 4 AM
 export const DEFAULT_CONFIG: Config = {
   arena: "Smashers Table Tennis Club",
   heroEyebrow: "WAPDA TOWN · LAHORE · OPEN FROM 3PM DAILY",
+  heroTagline: "Where Lahore comes to smash.",
+  heroButton: "Book a table →",
+  heroButton2: "View rates",
+  heroStatTables: "Pro tables",
+  heroStatHours: "Latest close",
   heroSub:
     "Tournament-grade tables. Real-time booking. A weekend ranking league and coached group training — all under one roof in Wapda Town.",
   footerBlurb:
@@ -40,7 +45,11 @@ export const DEFAULT_CONFIG: Config = {
     note: "",
   })),
   closingBuffer: 0,
-  cancelCutoff: 60,
+  cancelCutoff: 90, // 1 h 30 min (client, 2026-12-06)
+  slideshowSeconds: 5,
+  dailyCodeLimit: 200, // club-wide WhatsApp codes per day (client, 2026-12-25)
+  dailyMessageLimit: 1000, // all WhatsApp messages per day
+  dailyPaymentsPerCustomer: 3, // payment screenshots per customer per day
   contactPhone: "+92 370 7350426",
   contactEmail: "",
   address: "2nd Floor, 336-K2, Chashma Road, Wapda Town, Lahore.",
@@ -50,6 +59,12 @@ export const DEFAULT_CONFIG: Config = {
   googleRating: null,
   googleReviews: null,
   reviewsUrl: "",
+  // Bank-transfer details for paying a held booking (owner fills these in the Settings tab).
+  bankName: "",
+  bankAccountTitle: "",
+  bankAccountNumber: "",
+  bankIban: "",
+  bankQr: "",
   social: {
     ig: "https://www.instagram.com/smashers_tt",
     fb: "https://www.facebook.com/share/1KAQNugALJ/",
@@ -102,6 +117,8 @@ export const DEFAULT_CONFIG: Config = {
   maintenance: [],
   // No membership yet (client spec 2026-12-03); add rows to the Plans tab to offer one.
   plans: [],
+  images: [],
+  texts: {},
 };
 
 /** Structured clone via JSON (matches the design's `clone`). */
@@ -143,6 +160,17 @@ export function mergeConfig(raw: unknown): Config {
   if (typeof merged.cancelCutoff !== "number" || !Number.isFinite(merged.cancelCutoff) || merged.cancelCutoff < 0) {
     merged.cancelCutoff = DEFAULT_CONFIG.cancelCutoff;
   }
+  for (const k of ["dailyCodeLimit", "dailyMessageLimit", "dailyPaymentsPerCustomer"] as const) {
+    if (typeof merged[k] !== "number" || !Number.isFinite(merged[k]) || merged[k] < 0) merged[k] = DEFAULT_CONFIG[k];
+  }
+  if (
+    typeof merged.slideshowSeconds !== "number" ||
+    !Number.isFinite(merged.slideshowSeconds) ||
+    merged.slideshowSeconds < 2 ||
+    merged.slideshowSeconds > 60
+  ) {
+    merged.slideshowSeconds = DEFAULT_CONFIG.slideshowSeconds;
+  }
   if (typeof merged.closingBuffer !== "number" || !Number.isFinite(merged.closingBuffer)) {
     merged.closingBuffer = DEFAULT_CONFIG.closingBuffer;
   }
@@ -168,6 +196,8 @@ export function mergeConfig(raw: unknown): Config {
     };
   });
   if (!Array.isArray(merged.plans)) merged.plans = [];
+  if (!Array.isArray(merged.images)) merged.images = [];
+  if (!merged.texts || typeof merged.texts !== "object" || Array.isArray(merged.texts)) merged.texts = {};
   for (const k of ["googleRating", "googleReviews"] as const) {
     const v = merged[k];
     if (typeof v !== "number" || !Number.isFinite(v)) merged[k] = null;

@@ -7,6 +7,7 @@
 
 import type { Booking, Config, DateISO } from "@/types";
 import { closureOn, closureRange, eventOn } from "./occupancy";
+import { blocksSlot } from "./bookingStatus";
 import { addDaysISO, weekdayOf } from "./date";
 import { businessNow, dayWindow } from "./hours";
 import { clockLabel } from "./time";
@@ -67,7 +68,7 @@ function slotsOn(config: Config, bookings: Booking[], dateISO: DateISO): Slot[] 
   // Only tables that exist now (old rows may reference since-removed tables).
   const known = new Set(config.tableList.map((t) => t.number));
   const out: Slot[] = bookings
-    .filter((b) => b.status === "confirmed" && b.dateISO === dateISO)
+    .filter((b) => blocksSlot(b) && b.dateISO === dateISO)
     .map((b) => ({ ...b, tables: b.tables.filter((t) => known.has(t)) }))
     .filter((b) => b.tables.length > 0)
     // Old rows from before the current hours (e.g. 9 AM test bookings) are noise.

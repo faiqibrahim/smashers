@@ -9,7 +9,10 @@
  *   B Date · C V. Type (SJV / BRV / CRV / JV …) · D V. No. · E Account ·
  *   F Debit · G Credit · H Detail / Narration
  * Voucher numbers run on across all types within a financial year (1 July –
- * 30 June), one tab per year: "General Entries 2026- 2027".
+ * 30 June), one tab per year: "General Entries 2026- 2027". An entry is always
+ * written to its own date's year; the first entry of a new year (1 July on)
+ * creates that year's tab — a copy of the previous year's layout with the
+ * entries emptied, numbers starting again at 1 (client, 2026-12-25).
  */
 
 import type { SheetsClient } from "./store";
@@ -48,6 +51,31 @@ export function journalTab(dateISO: string): string {
 
 export const CHART_TAB = "Chart of Accounts";
 
+/** "General Entries 2026- 2027" → 2026 (the year it starts); null for other tabs. */
+export function journalYear(title: string): number | null {
+  const m = /^General Entries\s*(\d{4})\s*-\s*(\d{4})\s*$/.exec(title);
+  return m && Number(m[2]) === Number(m[1]) + 1 ? Number(m[1]) : null;
+}
+
+/** The journal tab to copy the layout from for `target`: the latest year before it (else the latest one). */
+export function templateJournal(titles: string[], target: string): string | null {
+  const want = journalYear(target) ?? Infinity;
+  const years = titles
+    .map((t) => ({ t, y: journalYear(t) }))
+    .filter((x): x is { t: string; y: number } => x.y != null && x.t !== target)
+    .sort((a, b) => b.y - a.y);
+  return (years.find((x) => x.y < want) ?? years[0])?.t ?? null;
+}
+
+/** How many rows at the top of a journal are headings (before the first row with a voucher number in D). */
+export function headingRows(rowsBtoE: unknown[][]): number {
+  const first = rowsBtoE.findIndex((r) => {
+    const n = Number(r[2]);
+    return Number.isInteger(n) && n > 0;
+  });
+  return first === -1 ? rowsBtoE.length : first;
+}
+
 /** Throws unless debits = credits and every line has an account. */
 export function assertBalanced(v: Voucher): void {
   const dr = v.lines.reduce((s, l) => s + (l.debit ?? 0), 0);
@@ -61,7 +89,9 @@ export function assertBalanced(v: Voucher): void {
 // ── Google Sheets implementation ──
 
 interface SheetMeta {
-  sheets: { properties: { sheetId: number; title: string } }[];
+  sheets: {
+    properties: { sheetId: number; title: string; index?: number; gridProperties?: { rowCount?: number; columnCount?: number } };
+  }[];
 }
 
 export function createSheetsLedger(client: SheetsClient): Ledger {
@@ -77,30 +107,92 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
     return run;
   };
 
-  async function sheetId(title: string): Promise<number> {
-    if (!ids?.has(title)) {
-      const meta = await api<SheetMeta>("?fields=sheets.properties(sheetId,title)");
-      ids = new Map(meta.sheets.map((s) => [s.properties.title, s.properties.sheetId]));
-    }
-    const id = ids.get(title);
-    if (id == null) throw new Error(`Tab "${title}" not found — create it in the books first`);
-    return id;
+  async function readMeta(): Promise<SheetMeta> {
+    const meta = await api<SheetMeta>("?fields=sheets.properties(sheetId,title,index,gridProperties)");
+    ids = new Map(meta.sheets.map((s) => [s.properties.title, s.properties.sheetId]));
+    return meta;
   }
 
-  /** 1-based number of the last row with a date or an account, and the highest voucher number. */
-  async function tail(tab: string): Promise<{ lastRow: number; maxNo: number }> {
+  async function sheetId(title: string): Promise<number> {
+    if (!ids?.has(title)) await readMeta();
+    const id = ids!.get(title);
+    if (id != null) return id;
+    if (journalYear(title) == null) throw new Error(`Tab "${title}" not found — create it in the books first`);
+    return createYear(title);
+  }
+
+  /**
+   * A new financial year's journal: duplicate the previous year's tab (column
+   * widths, headings, formatting stay the accountant's), then empty every row
+   * below the headings (values only; formats kept).
+   */
+  async function createYear(title: string): Promise<number> {
+    const meta = await readMeta();
+    const from = templateJournal(meta.sheets.map((s) => s.properties.title), title);
+    const src = meta.sheets.find((s) => s.properties.title === from)?.properties;
+    if (!src) throw new Error(`Tab "${title}" not found and no earlier "General Entries" tab to copy — create it in the books first`);
+    const head = await api<{ values?: unknown[][] }>(
+      `/values/${range(`'${src.title}'!B1:E40`)}?valueRenderOption=UNFORMATTED_VALUE`,
+    );
+    const keep = headingRows(head.values ?? []);
+    let newId: number;
+    try {
+      const res = await api<{ replies?: { duplicateSheet?: { properties?: { sheetId?: number } } }[] }>(":batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({
+          requests: [{ duplicateSheet: { sourceSheetId: src.sheetId, insertSheetIndex: (src.index ?? 0) + 1, newSheetName: title } }],
+        }),
+      });
+      const id = res.replies?.[0]?.duplicateSheet?.properties?.sheetId;
+      if (id == null) throw new Error("duplicateSheet returned no sheet id");
+      newId = id;
+    } catch (e) {
+      // Another server instance may have just made it.
+      await readMeta();
+      const id = ids!.get(title);
+      if (id != null) return id;
+      throw e;
+    }
+    const rows = src.gridProperties?.rowCount ?? 1000;
+    const cols = src.gridProperties?.columnCount ?? 26;
+    if (rows > keep) {
+      await api(":batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({
+          requests: [{
+            updateCells: {
+              range: { sheetId: newId, startRowIndex: keep, endRowIndex: rows, startColumnIndex: 0, endColumnIndex: cols },
+              fields: "userEnteredValue,note",
+            },
+          }],
+        }),
+      });
+    }
+    ids!.set(title, newId);
+    console.info(`[accounting] created "${title}" from "${src.title}" (${keep} heading rows kept)`);
+    return newId;
+  }
+
+  /**
+   * 1-based number of the last row with a date or an account, the highest
+   * voucher number, and the last row that is an entry (has a voucher number —
+   * 0 in a new year's tab, where only headings are above).
+   */
+  async function tail(tab: string): Promise<{ lastRow: number; maxNo: number; entryRow: number }> {
     const data = await api<{ values?: unknown[][] }>(
       `/values/${range(`'${tab}'!B1:E`)}?valueRenderOption=UNFORMATTED_VALUE`,
     );
     let lastRow = 0;
     let maxNo = 0;
+    let entryRow = 0;
     (data.values ?? []).forEach((r, i) => {
       const [date, , no, account] = r;
       if (String(date ?? "").trim() || String(account ?? "").trim()) lastRow = i + 1;
       const n = Number(no);
+      if (Number.isInteger(n) && n > 0) entryRow = i + 1;
       if (Number.isInteger(n) && n > maxNo) maxNo = n;
     });
-    return { lastRow, maxNo };
+    return { lastRow, maxNo, entryRow };
   }
 
   return {
@@ -115,7 +207,7 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
       });
       for (const [tab, idx] of byTab) {
         const gid = await sheetId(tab);
-        const { lastRow, maxNo } = await tail(tab);
+        const { lastRow, maxNo, entryRow } = await tail(tab);
         const rows: (string | number)[][] = [];
         idx.forEach((i, k) => {
           const v = vouchers[i];
@@ -137,15 +229,16 @@ export function createSheetsLedger(client: SheetsClient): Ledger {
           method: "PUT",
           body: JSON.stringify({ values: rows }),
         });
-        // Match the accountant's formatting: copy the previous entry's row format.
-        if (first > 1) {
+        // Match the accountant's formatting: copy the last entry's row format
+        // (none yet in a new year's tab — the duplicated tab's formats stay).
+        if (entryRow > 0) {
           await api(":batchUpdate", {
             method: "POST",
             body: JSON.stringify({
               requests: [
                 {
                   copyPaste: {
-                    source: { sheetId: gid, startRowIndex: first - 2, endRowIndex: first - 1, startColumnIndex: 0, endColumnIndex: 8 },
+                    source: { sheetId: gid, startRowIndex: entryRow - 1, endRowIndex: entryRow, startColumnIndex: 0, endColumnIndex: 8 },
                     destination: { sheetId: gid, startRowIndex: first - 1, endRowIndex: last, startColumnIndex: 0, endColumnIndex: 8 },
                     pasteType: "PASTE_FORMAT",
                   },

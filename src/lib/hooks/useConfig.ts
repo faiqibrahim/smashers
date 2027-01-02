@@ -6,10 +6,13 @@ import type { Config } from "@/types";
 import { queryKeys } from "./queryKeys";
 
 /** The staff-managed CMS config. Read by both surfaces. */
-export function useConfig() {
+export function useConfig(initial?: Config | null) {
   return useQuery({
     queryKey: queryKeys.config,
     queryFn: () => getRepository().getConfig(),
+    // A copy built into the page (home / Rankings): shown at once, but counted as
+    // old, so the live config is fetched straight away.
+    ...(initial ? { initialData: initial, initialDataUpdatedAt: 0 } : {}),
   });
 }
 

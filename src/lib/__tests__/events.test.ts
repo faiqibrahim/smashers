@@ -147,14 +147,30 @@ describe("buildAccountView", () => {
     expect(v.stats).toEqual({ sessions: 2, hours: 2.5, spent: 2400 });
   });
 
-  it("online cancellation closes 1 hour before the start", () => {
-    const soon = booking({ id: "soon", dateISO: today, startMin: 1110, endMin: 1170 }); // 6:30 PM
-    const later = booking({ id: "later", dateISO: today, startMin: 1200, endMin: 1260 }); // 8:00 PM
+  it("upcoming and registrations list the most recently made first (pending ones included)", () => {
+    const t0 = Date.UTC(2026, 5, 20, 10, 0);
+    const bookings = [
+      booking({ id: `b${t0}-aaa`, dateISO: "2026-07-01" }), // made first, plays later
+      booking({ id: `b${t0 + 3_600_000}-bbb`, dateISO: "2026-06-29", status: "held" }), // made last
+      booking({ id: `b${t0 + 60_000}-ccc`, dateISO: "2026-06-30", status: "awaiting" }),
+    ];
+    const regs = [
+      reg({ id: `r${t0}`, phone: SESSION.phone }),
+      reg({ id: `r${t0 + 120_000}`, phone: SESSION.phone, status: "awaiting" }),
+    ];
+    const v = buildAccountView({ bookings, registrations: regs, events: EVENTS, session: SESSION, today, nowMin: 1080 });
+    expect(v.upcoming.map((r) => r.id)).toEqual([`b${t0 + 3_600_000}-bbb`, `b${t0 + 60_000}-ccc`, `b${t0}-aaa`]);
+    expect(v.regs.map((r) => r.id)).toEqual([`r${t0 + 120_000}`, `r${t0}`]);
+  });
+
+  it("online cancellation closes 1 h 30 min before the start (the button then explains why)", () => {
+    const soon = booking({ id: "soon", dateISO: today, startMin: 1140, endMin: 1200 }); // 7:00 PM, 60 min away
+    const later = booking({ id: "later", dateISO: today, startMin: 1170, endMin: 1230 }); // 7:30 PM, exactly 90 min
     const v = buildAccountView({ bookings: [soon, later], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080 });
     const byId = Object.fromEntries(v.upcoming.map((r) => [r.id, r]));
-    expect(byId.soon).toMatchObject({ canCancel: false });
-    expect(byId.soon.cancelNote).toMatch(/closes 1 hour before/);
-    expect(byId.later).toMatchObject({ canCancel: true, cancelNote: "" });
+    expect(byId.soon).toMatchObject({ canCancel: false, cancelBlocked: true });
+    expect(byId.soon.cancelNote).toMatch(/closes 1 hr 30 min before/);
+    expect(byId.later).toMatchObject({ canCancel: true, cancelBlocked: false, cancelNote: "" });
     const v2 = buildAccountView({ bookings: [soon], registrations: [], events: EVENTS, session: SESSION, today, nowMin: 1080, cancelCutoff: 15 });
     expect(v2.upcoming[0].canCancel).toBe(true);
   });
@@ -219,7 +235,45 @@ describe("registration by day", () => {
       buildEventsView({ events: [GT], registrations: regs, session: SESSION, today: FRI })[0];
     expect(view([r({ dates: ["2026-12-05"] })]).state).toBe("register");
     expect(view([r({ dates: ["2026-12-05", "2026-12-06", "2026-12-12", "2026-12-13"] })]).state).toBe("registered");
-    expect(view([r({})]).state).toBe("registered"); // legacy undated registration
+    // A legacy undated registration covers only the week it was made in — not every later day.
+    expect(view([r({})]).state).toBe("register");
+    expect(regDayOptions({ event: GT, registrations: [r({})], phone: "0300", today: FRI }).map((o) => o.registered))
+      .toEqual([true, true, false, false]);
+  });
+
+  it("registration stays open on the day until the event starts (5 PM)", () => {
+    const SAT = "2026-12-05";
+    expect(eventOccurrences(GT, SAT, undefined, undefined, 16 * 60 + 59)[0]).toBe(SAT);
+    expect(eventOccurrences(GT, SAT, undefined, undefined, 17 * 60)[0]).toBe("2026-12-06");
+    const oneOff = { ...GT, dateISO: SAT };
+    expect(eventOccurrences(oneOff, SAT, undefined, undefined, 9 * 60)).toEqual([SAT]);
+    expect(eventOccurrences(oneOff, SAT, undefined, undefined, 18 * 60)).toEqual([]);
+  });
+
+  it("each event keeps its own Registered state (two leagues on different dates)", () => {
+    const a = { ...GT, id: "league-jan", dateISO: "2026-12-12" };
+    const b = { ...GT, id: "league-feb", dateISO: "2026-12-19" };
+    const cards = buildEventsView({
+      events: [a, b],
+      registrations: [r({ eventName: "league-jan", dates: ["2026-12-12"] })],
+      session: SESSION,
+      today: FRI,
+    });
+    expect(cards.map((c) => c.state)).toEqual(["registered", "register"]);
+  });
+
+  it("cancelling closes when the event day arrives", () => {
+    const v = (today: string, nowMin: number) =>
+      buildAccountView({
+        bookings: [],
+        registrations: [r({ dates: ["2026-12-05"], total: 2500 })],
+        events: [GT],
+        session: SESSION,
+        today,
+        nowMin,
+      }).regs[0];
+    expect(v("2026-12-04", 23 * 60 + 59)).toMatchObject({ canCancel: true, cancelBlocked: false }); // Fri 11:59 PM
+    expect(v("2026-12-05", 9 * 60)).toMatchObject({ canCancel: false, cancelBlocked: true }); // Sat 9 AM, the event day
   });
 
   it("account view shows the days and total", () => {
@@ -231,5 +285,22 @@ describe("registration by day", () => {
       today: FRI,
     });
     expect(v.regs[0]).toMatchObject({ name: "Group Training", dates: "Sat 5 Dec · Sun 6 Dec", total: "Rs 5,000" });
+  });
+});
+
+describe("catalog: past and started one-off events", () => {
+  const base = {
+    id: "wed", title: "Wednesday League", desc: "", color: "#ff5e1a", time: "", price: "", public: true,
+    capacity: 12, fee: 700, startMin: 22 * 60, endMin: 24 * 60, tables: [0], days: [],
+  } as unknown as import("@/types").ArenaEvent;
+  it("drops a dated event once its day has passed", () => {
+    const vm = buildEventsView({ events: [{ ...base, dateISO: "2026-12-23" }], registrations: [], session: null, today: "2026-12-25", nowMin: 600 });
+    expect(vm).toHaveLength(0);
+  });
+  it("shows 'Registration closed' on the day after the start", () => {
+    const [vm] = buildEventsView({ events: [{ ...base, dateISO: "2026-12-25" }], registrations: [], session: null, today: "2026-12-25", nowMin: 22 * 60 + 5 });
+    expect(vm.state).toBe("closed");
+    expect(vm.canRegister).toBe(false);
+    expect(vm.btnLabel).toBe("Registration closed");
   });
 });

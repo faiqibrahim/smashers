@@ -13,6 +13,11 @@ function makeRepo(): { repo: SmashersRepository; storage: StorageLike } {
   return { repo, storage };
 }
 
+/** Demo login: the seeded player's phone + password. */
+async function login(repo: SmashersRepository, phone = "03001234567") {
+  return repo.login(phone, "smash");
+}
+
 describe("localAdapter — first-run seeding", () => {
   let repo: SmashersRepository;
   beforeEach(() => ({ repo } = makeRepo()));
@@ -37,12 +42,12 @@ describe("localAdapter — bookings", () => {
     const [existing] = await repo.listBookings();
     const input = { ...existing, id: undefined, phone: "03119998888", firstName: "X" };
     await expect(repo.createBooking(input)).rejects.toThrow(/log in/i);
-    await repo.login(user.phone, user.password!);
+    await login(repo, user.phone);
     await expect(repo.createBooking(input)).resolves.toMatchObject({ phone: user.phone, firstName: "Ali" });
   });
 
   it("mints distinct ids for bookings created in the same millisecond", async () => {
-    await repo.login("03001234567", "smash");
+    await login(repo);
     const [existing] = await repo.listBookings();
     const guest = { ...existing, id: undefined, phone: "03119998888" };
     const a = await repo.createBooking(guest);
@@ -52,7 +57,7 @@ describe("localAdapter — bookings", () => {
   });
 
   it("creates a booking with generated id and createdAt", async () => {
-    await repo.login("03001234567", "smash");
+    await login(repo);
     const created = await repo.createBooking({
       phone: "03001234567",
       firstName: "Ali",
@@ -68,6 +73,10 @@ describe("localAdapter — bookings", () => {
     });
     expect(created.id).toMatch(/^b/);
     expect(created.createdAt).toBe("2026-06-28");
+    // Customers hold first (10 minutes to pay), like the API.
+    expect(created.status).toBe("held");
+    const paid = await repo.submitPayment(created.id, new Blob(["x"], { type: "image/png" }));
+    expect(paid.status).toBe("awaiting");
     expect(await repo.listBookings()).toHaveLength(4);
   });
 
@@ -83,97 +92,41 @@ describe("localAdapter — bookings", () => {
   });
 });
 
-describe("localAdapter — auth", () => {
+describe("localAdapter — password login + WhatsApp-code sign-up / reset (demo)", () => {
   let repo: SmashersRepository;
   beforeEach(() => ({ repo } = makeRepo()));
 
-  it("logs in the seed user with correct credentials", async () => {
-    const res = await repo.login("03001234567", "smash");
-    expect(res.ok).toBe(true);
+  it("logs in the seed user with phone + password; a wrong password fails", async () => {
+    expect(await repo.login("0300-1234567", "nope")).toMatchObject({ ok: false, error: "bad-login" });
+    const res = await repo.login("0300-1234567", "smash");
     expect(res.session).toMatchObject({ role: "user", phone: "03001234567" });
     expect(await repo.getSession()).not.toBeNull();
   });
 
-  it("rejects wrong password and unknown phone", async () => {
-    expect(await repo.login("03001234567", "wrong")).toMatchObject({
-      ok: false,
-      error: "bad-password",
-    });
-    expect(await repo.login("00000000000", "x")).toMatchObject({
-      ok: false,
-      error: "not-found",
-    });
+  it("sign-up: code shown on screen, registered numbers refused", async () => {
+    expect(await repo.requestCode("12345", "signup")).toMatchObject({ ok: false, error: "invalid-phone" });
+    expect(await repo.requestCode("03001234567", "signup")).toMatchObject({ ok: false, error: "exists" });
+    expect(await repo.phoneRegistered("03001234567")).toBe(true);
+    const { devCode } = await repo.requestCode("03009998888", "signup");
+    expect(devCode).toMatch(/^\d{6}$/);
+    const form = { firstName: "Sara", lastName: "Malik", phone: "03009998888", email: "s@example.com", password: "secret1" };
+    expect(await repo.register({ ...form, code: devCode === "123456" ? "654321" : "123456" })).toMatchObject({ ok: false, error: "bad-code" });
+    const res = await repo.register({ ...form, code: devCode! });
+    expect(res.session).toMatchObject({ phone: "03009998888", firstName: "Sara" });
+    expect((await repo.login("03009998888", "secret1")).ok).toBe(true);
   });
 
-  it("registers a new member and starts a session", async () => {
-    const res = await repo.register({
-      firstName: "Sara",
-      lastName: "Malik",
-      phone: "03009998888",
-      email: "sara@example.com",
-      password: "pw",
-    });
-    expect(res.ok).toBe(true);
-    expect(await repo.getUser("03009998888")).toMatchObject({ password: "pw", email: "sara@example.com" });
-  });
-
-  it("rejects registering an existing member's phone", async () => {
-    expect(
-      await repo.register({
-        firstName: "X",
-        lastName: "Y",
-        phone: "03001234567",
-        email: "x@example.com",
-        password: "pw",
-      }),
-    ).toMatchObject({ ok: false, error: "exists" });
-  });
-
-  it("upgrades a walk-in (no password) to a member in place", async () => {
-    await repo.saveUser({
-      firstName: "Walk",
-      lastName: "In",
-      phone: "03007776666",
-      password: null,
-      walkIn: true,
-    });
-    const res = await repo.register({
-      firstName: "Walk",
-      lastName: "In",
-      phone: "03007776666",
-      email: "walk@example.com",
-      password: "now",
-    });
-    expect(res.ok).toBe(true);
-    expect(await repo.getUser("03007776666")).toMatchObject({ password: "now" });
-    // No duplicate user created.
-    expect(
-      (await repo.listUsers()).filter((u) => u.phone === "03007776666"),
-    ).toHaveLength(1);
-  });
-
-  it("forgot password: demo code resets the password and logs in", async () => {
-    const res = await repo.requestPasswordReset("03001234567");
-    expect(res.ok).toBe(true);
-    expect(res.devCode).toMatch(/^\d{6}$/);
-    expect(await repo.resetPassword("03001234567", "000000" === res.devCode ? "111111" : "000000", "new"))
-      .toMatchObject({ ok: false, error: "bad-code" });
-    const ok = await repo.resetPassword("03001234567", res.devCode!, "new");
-    expect(ok.ok).toBe(true);
-    expect((await repo.login("03001234567", "new")).ok).toBe(true);
-    // Unknown phones get the same generic answer, without a code.
-    const unknown = await repo.requestPasswordReset("03110000000");
-    expect(unknown).toMatchObject({ ok: true, message: res.message });
-    expect(unknown.devCode).toBeUndefined();
+  it("forgot password: code → verify → new password", async () => {
+    expect(await repo.requestCode("03009998888", "reset")).toMatchObject({ ok: false, error: "not-found" });
+    const { devCode } = await repo.requestCode("03001234567", "reset");
+    expect((await repo.verifyResetCode("03001234567", devCode!)).ok).toBe(true);
+    expect((await repo.resetPassword("newpass1")).ok).toBe(true);
+    expect((await repo.login("03001234567", "smash")).ok).toBe(false);
+    expect((await repo.login("03001234567", "newpass1")).ok).toBe(true);
   });
 
   it("wipes a non-customer session on read", async () => {
-    await repo.setSession({
-      role: "admin",
-      phone: "x",
-      firstName: "A",
-      lastName: "B",
-    } as never);
+    await repo.setSession({ role: "admin", phone: "x", firstName: "A", lastName: "B" } as never);
     expect(await repo.getSession()).toBeNull();
   });
 });
@@ -196,7 +149,7 @@ describe("localAdapter — staff gate", () => {
 });
 
 describe("localAdapter — registrations", () => {
-  it("requires login and bills fee × chosen days", async () => {
+  it("requires login, bills fee × chosen days, and a paid one waits for approval", async () => {
     const { repo } = makeRepo(); // 2026-06-28 is a Sunday
     const input = {
       phone: "03001234567",
@@ -205,13 +158,38 @@ describe("localAdapter — registrations", () => {
       dates: ["2026-07-04", "2026-07-05", "2026-07-01"], // Sat, Sun + a Wednesday (not an event day)
     };
     await expect(repo.createRegistration(input)).rejects.toThrow(/log in/i);
-    await repo.login("03001234567", "smash");
-    const reg = await repo.createRegistration(input);
+    await login(repo);
+    await expect(repo.createRegistration(input)).rejects.toThrow(/payment screenshot/i);
+    const reg = await repo.createRegistration(input, new Blob(["x"], { type: "image/png" }));
     expect(reg.id).toMatch(/^r/);
     expect(reg.createdAt).toBe("2026-06-28");
-    expect(reg.status).toBe("confirmed");
+    expect(reg.status).toBe("awaiting");
     expect(reg.dates).toEqual(["2026-07-04", "2026-07-05"]);
     expect(reg.total).toBe(5000);
     expect(await repo.listRegistrations()).toHaveLength(1);
+  });
+});
+
+describe("localAdapter — profile (demo)", () => {
+  let repo: SmashersRepository;
+  beforeEach(() => ({ repo } = makeRepo()));
+
+  it("reads + edits the logged-in user's details and session", async () => {
+    expect(await repo.getProfile()).toBeNull();
+    await login(repo);
+    expect(await repo.getProfile()).toMatchObject({ phone: "03001234567" });
+    const res = await repo.updateProfile({ firstName: "Aly", lastName: "Khan", email: "aly@example.com" });
+    expect(res).toMatchObject({ ok: true, session: { firstName: "Aly" } });
+    expect(await repo.getSession()).toMatchObject({ firstName: "Aly" });
+    expect(await repo.getProfile()).toMatchObject({ firstName: "Aly", email: "aly@example.com" });
+    await expect(repo.updateProfile({ firstName: "", lastName: "K", email: "a@b.co" })).rejects.toThrow();
+  });
+
+  it("changes the password with the current one", async () => {
+    await login(repo);
+    expect(await repo.changePassword("wrong", "newpass")).toEqual({ ok: false, error: "bad-password" });
+    expect(await repo.changePassword("smash", "newpass")).toEqual({ ok: true });
+    expect(await repo.login("03001234567", "smash")).toMatchObject({ ok: false });
+    expect(await repo.login("03001234567", "newpass")).toMatchObject({ ok: true });
   });
 });

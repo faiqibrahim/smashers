@@ -5,6 +5,10 @@ const statusStyles: Record<BookingStatus, { chip: string; label: string }> = {
   confirmed: { chip: "bg-[#e7f6ee] text-[#1f9d57]", label: "Confirmed" },
   cancelled: { chip: "bg-[#fdeceb] text-[#d8453d]", label: "Cancelled" },
   "no-show": { chip: "bg-[#fbf2dc] text-[#c98a00]", label: "No-show" },
+  held: { chip: "bg-[#eef1fb] text-[#3d5bd8]", label: "Held" },
+  awaiting: { chip: "bg-[#fbf2dc] text-[#c98a00]", label: "Awaiting approval" },
+  denied: { chip: "bg-[#fdeceb] text-[#d8453d]", label: "Payment denied" },
+  expired: { chip: "bg-[#efefef] text-[#77777f]", label: "Expired" },
 };
 
 export interface StatusPillProps {

@@ -140,6 +140,24 @@ the port — see Phase 4.)
   2026-12-02; the old workbook becomes an archive) — see [13-sheets-schema.md](./13-sheets-schema.md). Revisit (real DB, sheet as mirror) if traffic or
   double-booking becomes a problem.
 
+- **Booking via WhatsApp payment approval** — ✅ decided 2026-12-02, updated
+  2026-12-05 (spec: [14-whatsapp-booking.md](./14-whatsapp-booking.md)):
+  1. **Login = WhatsApp one-time code** (no passwords, no reset — the owner
+     overrode the interim password accounts on 2026-12-05; email still required
+     at sign-up). "Keep me logged in" defaults on (30 days): every login is a
+     paid code.
+  2. A slot is **held for 10 min** while the customer uploads a bank-transfer
+     screenshot; unpaid holds expire.
+  3. **Sender = the main number 03707350426 via coexistence** (stays in the
+     WhatsApp Business app; owner declined a new SIM). Confirm / Deny go to
+     **staff personal numbers** (`WHATSAPP_ADMIN_NUMBERS`, first tap wins);
+     Deny → manual refund.
+  4. **No admin response in 15 min → auto-confirm.**
+  5. Accounting: a booking is a sale only once confirmed.
+  6. Ownership: teammates own UI/experience; auth + payment follow docs/14.
+- **Staging** = dedicated `staging` branch (dev sheet + real WhatsApp); PR
+  previews stay demo-only — ✅ decided 2026-12-02.
+
 ### Still open with the product owner
 - Whether the standalone (no-backend) build ships to anyone, or is dev-only.
 - Multi-staff roles in future (affects how strict `lib/auth` should be now).

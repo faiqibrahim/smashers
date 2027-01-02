@@ -13,12 +13,13 @@ import { useEffect, useState, type ReactNode } from "react";
  */
 export function TabBar({
   page,
-  loggedIn,
+  auth,
   meOpen,
   onMe,
 }: {
   page: "home" | "leagues";
-  loggedIn: boolean;
+  /** Logged in / out, or still checking (the label waits, invisible). */
+  auth: "in" | "out" | "unknown";
   meOpen: boolean;
   onMe: () => void;
 }) {
@@ -51,7 +52,7 @@ export function TabBar({
         aria-current={active === "me" ? "page" : undefined}
         className={tabClass(active === "me")}
       >
-        <TabInner on={active === "me"} icon={<UserIcon />} label={t(loggedIn ? "tabs.me" : "tabs.login")} />
+        <TabInner on={active === "me"} icon={<UserIcon />} label={auth === "unknown" ? "\u00a0" : t(auth === "in" ? "tabs.me" : "tabs.login")} />
       </button>
     </nav>
   );

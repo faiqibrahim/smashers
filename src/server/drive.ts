@@ -32,8 +32,8 @@ export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
  * px on the long side): a 108-MP phone photo is 20+ MB, its copy ~700 KB and
  * looks the same on any screen (client photos, 2026-12-26).
  */
-export const RESIZE_ABOVE_BYTES = 3 * 1024 * 1024;
-const RESIZED = 2000;
+export const RESIZE_ABOVE_BYTES = 700 * 1024; // was 3 MB; 2 MB posters made the first view take ~6 s (2027-01-02)
+const RESIZED = 1600;
 const MEMORY_TTL_MS = 10 * 60_000;
 const MEMORY_MAX = 40;
 const LIST_TTL_MS = 60_000;

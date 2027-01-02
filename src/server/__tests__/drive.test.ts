@@ -53,14 +53,14 @@ describe("Drive client (site photos)", () => {
     expect(g.calls.filter((u) => u.includes("alt=media"))).toHaveLength(1);
   });
 
-  it("a huge camera photo is served as Drive's 2000 px copy instead of the original", async () => {
+  it("a huge camera photo is served as Drive's 1600 px copy instead of the original", async () => {
     const g = fakeGoogle({
       big: { mimeType: "image/jpeg", size: 22 * 1024 * 1024, thumb: true },
-      small: { mimeType: "image/jpeg", size: 1024 * 1024, thumb: true },
+      small: { mimeType: "image/jpeg", size: 300 * 1024, thumb: true },
     });
     const drive = createDriveClient({ clientEmail: "robot@example.com", privateKey: pem }, g.impl);
     expect(await drive.getImage("big")).toEqual({ data: new Uint8Array([9, 9]), contentType: "image/jpeg" });
-    expect(g.calls).toContain("https://lh3.example/big=s2000");
+    expect(g.calls).toContain("https://lh3.example/big=s1600");
     expect(g.calls.some((u) => u.includes("big?alt=media"))).toBe(false); // the 22 MB original is never downloaded
     expect(await drive.getImage("small")).toEqual({ data: new Uint8Array([1, 2, 3]), contentType: "image/jpeg" });
   });

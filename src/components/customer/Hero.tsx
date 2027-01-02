@@ -10,7 +10,18 @@ import { Em } from "./SiteText";
  * come from config; the Google rating shows only when the owner has entered it
  * (Settings `googleRating` / `googleReviews`) — no made-up numbers.
  */
-export function Hero({ config: sheet, openNow = true, loading = false }: { config: Config; openNow?: boolean; loading?: boolean }) {
+export function Hero({
+  config: sheet,
+  openNow = true,
+  statusReady = true,
+  loading = false,
+}: {
+  config: Config;
+  openNow?: boolean;
+  /** False until the browser's clock is known (open / closed waits, invisible). */
+  statusReady?: boolean;
+  loading?: boolean;
+}) {
   // Until the sheet answers, the lines the owner can switch off stay hidden —
   // the defaults would flash and then vanish on every refresh. They fade in once known.
   const config: Config = loading
@@ -114,7 +125,7 @@ export function Hero({ config: sheet, openNow = true, loading = false }: { confi
           className="mt-8 grid grid-cols-3 divide-x divide-white/[0.08] rounded-2xl border border-white/[0.1] bg-[linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.02))] py-4 text-center shadow-[0_16px_40px_rgba(0,0,0,0.35)] backdrop-blur-[10px] sm:hidden"
         >
           <div className="px-2">
-            <div className={`flex items-center justify-center gap-1.5 font-display text-[19px] uppercase leading-none ${openNow ? "text-[var(--acid)]" : "text-[var(--orange-2)]"}`}>
+            <div className={`flex items-center justify-center gap-1.5 font-display text-[19px] uppercase leading-none ${openNow ? "text-[var(--acid)]" : "text-[var(--orange-2)]"} ${statusReady ? "animate-[sm-fade-in_0.3s_ease-out]" : "invisible"}`}>
               <span className="h-[7px] w-[7px] rounded-full bg-current" />
               {openNow ? "Open" : "Closed"}
             </div>

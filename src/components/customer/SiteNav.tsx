@@ -4,7 +4,6 @@ import { useText } from "./SiteText";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import type { Session } from "@/types";
 import { Logo } from "./Logo";
 import { InstallAppButton } from "./InstallApp";
 import { glideTo } from "@/lib/smoothScroll";
@@ -12,8 +11,12 @@ import { glideTo } from "@/lib/smoothScroll";
 export interface SiteNavProps {
   /** Whether the arena is currently open (drives the status pill). */
   openNow: boolean;
-  /** Current session, or null when logged out. */
-  session: Session | null;
+  /** Logged in / out, or still checking (the button waits, invisible). */
+  auth: "in" | "out" | "unknown";
+  /** The customer's first name (from the session or the phone's last answer). */
+  firstName: string;
+  /** False until the browser's clock is known (the open / closed pill waits). */
+  statusReady?: boolean;
   /** Open the auth modal (logged-out CTA). Wired in the booking checkpoint. */
   onLogin?: () => void;
   /** Open the account modal (logged-in CTA). */
@@ -51,9 +54,10 @@ const MENU_LINKS = [
  * a context-aware right side (Log in + CTA when logged out; account + CTA when
  * logged in). Links collapse under 820px (design `navLinks`).
  */
-export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) {
+export function SiteNav({ openNow, auth, firstName, statusReady = true, onLogin, onAccount }: SiteNavProps) {
   const statusColor = openNow ? "var(--acid)" : "var(--orange)";
-  const isUser = !!session;
+  const isUser = auth === "in";
+  const authWait = auth === "unknown" ? "invisible" : "animate-[sm-fade-in_0.2s_ease-out]";
   const t = useText();
   const statusText = t(openNow ? "status.open" : "status.closed").toUpperCase();
   const [bookFirst, ...bookRest] = t("nav.book").split(/\s+/);
@@ -146,7 +150,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
 
       <div className="flex shrink-0 items-center gap-2.5 sm:gap-[18px]">
         <span
-          className="flex items-center gap-2 font-mono text-[11px] tracking-[0.16em]"
+          className={`flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] ${statusReady ? "animate-[sm-fade-in_0.3s_ease-out]" : "invisible"}`}
           style={{ color: statusColor }}
           title={statusText}
         >
@@ -164,10 +168,10 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             onClick={onAccount}
             aria-label={t("nav.account")}
             data-testid="nav-account"
-            className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.14] bg-white/[0.05] px-3 py-[9px] text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-white/30 sm:px-4"
+            className={`${authWait} flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.14] bg-white/[0.05] px-3 py-[9px] text-[13px] font-semibold text-[var(--text)] transition-colors hover:border-white/30 sm:px-4`}
           >
             <span className="h-[7px] w-[7px] rounded-full bg-[var(--acid)]" />
-            <span className="hidden min-[760px]:inline">{session?.firstName} · </span>
+            {firstName && <span className="hidden min-[760px]:inline">{firstName} · </span>}
             <span className="hidden min-[480px]:inline">{t("nav.account")}</span>
             <UserIcon className="min-[480px]:hidden" />
           </button>
@@ -177,7 +181,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             onClick={onLogin}
             aria-label={t("nav.login")}
             data-testid="nav-login"
-            className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.18] bg-transparent px-3 py-2.5 font-mono text-xs uppercase tracking-[0.1em] text-[#c8c8cf] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:px-4"
+            className={`${authWait} flex items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.18] bg-transparent px-3 py-2.5 font-mono text-xs uppercase tracking-[0.1em] text-[#c8c8cf] transition-colors hover:border-[var(--orange-2)] hover:text-[var(--orange-2)] sm:px-4`}
           >
             <UserIcon className="min-[480px]:hidden" />
             <span className="hidden min-[480px]:inline">{t("nav.login")}</span>
@@ -251,7 +255,7 @@ export function SiteNav({ openNow, session, onLogin, onAccount }: SiteNavProps) 
             }}
             className="mt-4 w-full rounded-xl border border-white/[0.16] bg-white/[0.04] p-3.5 text-[15px] font-semibold text-[var(--text)]"
           >
-            {isUser ? `${t("menu.account")} · ${session?.firstName ?? ""}` : t("menu.login")}
+            {isUser ? `${t("menu.account")}${firstName ? ` · ${firstName}` : ""}` : t("menu.login")}
           </button>
           <InstallAppButton
             onDone={close}

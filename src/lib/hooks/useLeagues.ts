@@ -3,13 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRepository } from "@/lib/data";
 import { queryKeys } from "./queryKeys";
+import type { LeagueBoard } from "@/types";
 
 /** The Leagues page: overall ranking + every league's standings. */
-export function useLeagues() {
+export function useLeagues(initial?: LeagueBoard | null) {
   return useQuery({
     queryKey: queryKeys.leagues,
     queryFn: () => getRepository().getLeagues(),
     staleTime: 60_000,
+    // Built into the Rankings page: shown at once, refreshed straight away.
+    ...(initial ? { initialData: initial, initialDataUpdatedAt: 0 } : {}),
   });
 }
 

@@ -34,7 +34,21 @@ import { glideTo, samePageHash } from "@/lib/smoothScroll";
 import { BackToTop } from "./BackToTop";
 import { TabBar } from "./TabBar";
 import { TextsProvider } from "./SiteText";
-import type { Config } from "@/types";
+import type { Config, LeagueBoard } from "@/types";
+
+const SESSION_HINT = "smashers:me";
+function subscribeToStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+function readSessionHint(): string | null {
+  try {
+    return localStorage.getItem(SESSION_HINT);
+  } catch {
+    return null;
+  }
+}
+const subscribeToNothing = () => () => {};
 
 /** Re-check the open/closed status once a minute. */
 function subscribeToClock(onChange: () => void) {
@@ -49,25 +63,56 @@ function subscribeToClock(onChange: () => void) {
 export function CustomerSurface({
   page = "home",
   initialConfig = null,
+  initialLeagues = null,
 }: {
   page?: "home" | "leagues";
   /** The sheet's config built into the page (texts show at once); null = load in the browser. */
   initialConfig?: Config | null;
+  /** The Rankings board built into the Rankings page; null = load in the browser. */
+  initialLeagues?: LeagueBoard | null;
 }) {
   return (
     <ToastProvider>
-      <CustomerContent page={page} initialConfig={initialConfig} />
+      <CustomerContent page={page} initialConfig={initialConfig} initialLeagues={initialLeagues} />
     </ToastProvider>
   );
 }
 
-function CustomerContent({ page, initialConfig }: { page: "home" | "leagues"; initialConfig: Config | null }) {
+function CustomerContent({
+  page,
+  initialConfig,
+  initialLeagues,
+}: {
+  page: "home" | "leagues";
+  initialConfig: Config | null;
+  initialLeagues: LeagueBoard | null;
+}) {
   const { data: configData } = useConfig(initialConfig);
-  const { data: sessionData } = useSession();
+  const sessionQuery = useSession();
+  const sessionData = sessionQuery.data;
   const config = configData ?? DEFAULT_CONFIG;
   // Placeholders until the sheet answers (the defaults would flash wrong prices / no photos).
   const loading = !configData;
   const session = sessionData ?? null;
+  // Logged in or not: the server check takes ~1 s, so the phone remembers the last
+  // answer (first name only) and the nav shows it at once — never a wrong "Log in"
+  // flashing before "My bookings" (client, 2027-01-02). Unknown = the button waits, invisible.
+  const sessionKnown = sessionQuery.isSuccess || sessionQuery.isError;
+  const hintName = useSyncExternalStore(subscribeToStorage, readSessionHint, () => null);
+  useEffect(() => {
+    if (!sessionKnown) return;
+    try {
+      if (session) localStorage.setItem(SESSION_HINT, session.firstName || " ");
+      else localStorage.removeItem(SESSION_HINT);
+    } catch {
+      /* private mode: no hint */
+    }
+  }, [sessionKnown, session]);
+  const auth: "in" | "out" | "unknown" = sessionKnown ? (session ? "in" : "out") : hintName != null ? "in" : "unknown";
+  const firstName = (session?.firstName ?? hintName ?? "").trim();
+  // The clock only runs in the browser: open / closed waits for it (a page built
+  // ahead can't know, and would flash "OPEN" before "CLOSED").
+  const clockReady = useSyncExternalStore(subscribeToNothing, () => true, () => false);
 
   // Modal state: the auth modal (with its initial tab) and the account modal.
   const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
@@ -113,17 +158,19 @@ function CustomerContent({ page, initialConfig }: { page: "home" | "leagues"; in
       <NoiseOverlay />
       <SiteNav
         openNow={openNow}
-        session={session}
+        statusReady={clockReady}
+        auth={auth}
+        firstName={firstName}
         onAccount={openAccount}
         onLogin={() => openAuth("login")}
       />
       {page === "leagues" ? (
         <main>
-          <LeaguesPage />
+          <LeaguesPage initial={initialLeagues} />
         </main>
       ) : (
       <main>
-        <Hero config={config} openNow={openNow} loading={loading} />
+        <Hero config={config} openNow={openNow} statusReady={clockReady} loading={loading} />
         <Marquee />
         <ClubSlideshow images={imagesIn(config.images, "slideshow")} seconds={config.slideshowSeconds} loading={loading} />
         <RatesSection config={config} loading={loading} />
@@ -151,9 +198,9 @@ function CustomerContent({ page, initialConfig }: { page: "home" | "leagues"; in
       <BackToTop />
       <TabBar
         page={page}
-        loggedIn={!!session}
+        auth={auth}
         meOpen={accountOpen || authOpen}
-        onMe={() => (session ? openAccount() : openAuth("login"))}
+        onMe={() => (auth === "in" ? openAccount() : openAuth("login"))}
       />
       {isLink(config.social.wa) && <WhatsAppButton href={config.social.wa.trim()} />}
       <SiteFooter

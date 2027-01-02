@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
-import type { LeagueStanding, LeagueSummary, RankedPlayer } from "@/types";
+import type { LeagueBoard, LeagueStanding, LeagueSummary, RankedPlayer } from "@/types";
 import { useLeagues } from "@/lib/hooks";
 import { initials } from "@/lib/leagues";
 import { fromISODate } from "@/lib/date";
@@ -16,8 +16,8 @@ import { ViewablePhoto } from "../PhotoViewer";
  * standings. All of it comes from the sheet (Leagues + League Results tabs);
  * staff never edit the site.
  */
-export function LeaguesPage() {
-  const { data, isPending, isError, refetch } = useLeagues();
+export function LeaguesPage({ initial = null }: { initial?: LeagueBoard | null }) {
+  const { data, isPending, isError, refetch } = useLeagues(initial);
   const [picked, setPicked] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 

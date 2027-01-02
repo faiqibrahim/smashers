@@ -1,5 +1,5 @@
 import "server-only";
-import type { Config } from "@/types";
+import type { Config, LeagueBoard } from "@/types";
 import { getService } from "@/server/http";
 
 /**
@@ -9,12 +9,21 @@ import { getService } from "@/server/http";
  * still asks for the live config straight away. `null` in demo mode or when the
  * sheet is slow / not set up (the page then loads it in the browser as before).
  */
-export async function siteConfig(): Promise<Config | null> {
+export function siteConfig(): Promise<Config | null> {
+  return fromSheet(() => getService().getConfig());
+}
+
+/** The Rankings board for the page built ahead (no "Loading the rankings…" first). */
+export function siteLeagues(): Promise<LeagueBoard | null> {
+  return fromSheet(() => getService().getLeagueBoard());
+}
+
+async function fromSheet<T>(read: () => Promise<T>): Promise<T | null> {
   if (process.env.NEXT_PUBLIC_DATA_BACKEND !== "sheets") return null;
   try {
     return await Promise.race([
-      getService().getConfig(),
-      new Promise<Config>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
+      read(),
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4000)),
     ]);
   } catch {
     return null;

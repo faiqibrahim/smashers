@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CustomerSurface } from "@/components/customer";
-import { siteConfig } from "@/server/siteConfig";
+import { siteConfig, siteLeagues } from "@/server/siteConfig";
 
 // Built ahead with the sheet's texts (like the home page); rebuilt at most every 5 minutes.
 export const revalidate = 300;
@@ -13,5 +13,6 @@ export const metadata: Metadata = {
 
 /** The Ranking League page: Top 5, overall ranking, previous leagues + standings (from the sheet). */
 export default async function LeaguesRoute() {
-  return <CustomerSurface page="leagues" initialConfig={await siteConfig()} />;
+  const [config, leagues] = await Promise.all([siteConfig(), siteLeagues()]);
+  return <CustomerSurface page="leagues" initialConfig={config} initialLeagues={leagues} />;
 }

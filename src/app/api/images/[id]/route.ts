@@ -32,7 +32,8 @@ export const GET = handle(async (_req: NextRequest, ctx: { params: Promise<{ id:
     headers: {
       "content-type": image.contentType,
       "cache-control": CACHE,
-      "netlify-cdn-cache-control": "public, max-age=86400, stale-while-revalidate=604800",
+      // durable: one copy shared by every Netlify edge (a cold region doesn't go back to Drive).
+      "netlify-cdn-cache-control": "public, durable, max-age=86400, stale-while-revalidate=604800",
       "x-content-type-options": "nosniff",
     },
   });
